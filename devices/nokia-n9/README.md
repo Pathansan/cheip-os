@@ -14,15 +14,15 @@ backups, or tokens).
 
 | Subsystem | Status | Verified detail |
 |---|---|---|
-| Display | Working | `nokia,pyrenees` 480×854 AMOLED DSI command-mode (`panel-dsi-cm`, `omapdrm`) |
-| Touchscreen | Working | `atmel_mxt_ts` at `1-004b` (requires `maxtouch.cfg` -> `X479Y853`) |
+| Display | Working | `nokia,pyrenees` 480×854 AMOLED DSI command-mode (`panel-dsi-cm`, `omapdrm`; verified rev `fe.91.96` on CI `6.6.166-dirty` RAM-boot) |
+| Touchscreen | Working | `atmel_mxt_ts` at `1-004b` (`Family: 128 Variant: 1 V1.6.AB`, native `X479Y853`; `maxtouch.cfg` optional/not committed) |
 | Wi-Fi | Working | **SDIO on `&mmc3`** (NOT `&mcspi4` — only N950 uses SPI), `ti1273.bin` |
 | GPU | Working on 6.6 + `pvrsgx` | PowerVR SGX530; postmarketOS/Nura default uses `linuxkms-software` via `files/shell.env` until `pvrsgx` is packaged |
 | Audio | Working | `0x19` (`tlv320dac33`), `0x60` (`tpa6130a2`), `sound/soc/ti/n950.c` + `ucm2/` |
 | Battery / Charging | Working | `0x55` (`bq27521` fuel gauge), `0x6b` (`bq24156` USB charger) |
 | USB Gadget | Working | `g_ether` (`0525:a4a2`), static `192.168.42.1/24` on `usb0` |
 | eMMC | Working | `/dev/mmcblk1` (`p1` VFAT `MyDocs`, `p2` rootfs, `p3` `/home`) |
-| Watchdogs | Working | `omap_wdt` + `twl4030_wdt` (`WDOG_HW_RUNNING` auto-ping, stable 45+ min) |
+| Watchdogs | Working | `omap_wdt` (`initial timeout 30s`) + `twl4030_wdt` (`cfg before=0x1c after_stop=0x1c`, stable 21+ min on CI `6.6.166-dirty` RAM-boot) |
 | Proximity (`apds990x`) | Detected | `0x39` on `&i2c2`; driver/DT wiring pending |
 | Modem / BT / Camera / Suspend | Missing | Not yet brought up |
 

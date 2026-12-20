@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: nokia-n9-pmos-${{ github.ref }}
@@ -22,6 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       kernel: ${{ steps.filter.outputs.kernel }}
+      rootfs: ${{ steps.filter.outputs.rootfs }}
       devicepkg: ${{ steps.filter.outputs.devicepkg }}
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +33,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "kernel=true" >> "$GITHUB_OUTPUT"
+            echo "rootfs=true" >> "$GITHUB_OUTPUT"
             echo "devicepkg=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -41,6 +44,11 @@ jobs:
             echo "kernel=true" >> "$GITHUB_OUTPUT"
           else
             echo "kernel=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(files|ucm2|pmaports|APKBUILD|deviceinfo)|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+            echo "rootfs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rootfs=false" >> "$GITHUB_OUTPUT"
           fi
           if echo "$CHANGED" | grep -qE '^devices/nokia-n9/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
             echo "devicepkg=true" >> "$GITHUB_OUTPUT"
@@ -160,4 +168,137 @@ jobs:
             out/initramfs.cpio
             out/kernel.release
             out/modules.tar.gz
+          retention-days: 30
+
+  build-rootfs:
+    name: Build Alpine/postmarketOS-base armv7 rootfs
+    runs-on: ubuntu-24.04
+    needs: [changes, check-device, build-kernel]
+    if: |
+      always() &&
+      needs.check-device.result == 'success' &&
+      needs.changes.outputs.rootfs == 'true' &&
+      (needs.build-kernel.result == 'success' || needs.build-kernel.result == 'skipped')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and ext4 image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl e2fsprogs qemu-user-static binfmt-support
+
+      - name: Download kernel modules from current run
+        if: needs.build-kernel.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: nokia-n9-linux-6.6-kernel
+          path: /tmp/n9-kernel
+
+      - name: Reuse latest kernel modules artifact (when kernel unchanged)
+        if: needs.build-kernel.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/n9-kernel
+          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
+            --json databaseId --jq '.[0].databaseId')
+          echo "Downloading kernel artifact from run $RUN_ID"
+          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+
+      - name: Build Alpine 3.20 armv7 rootfs (postmarketOS/Nura base)
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/pmos-root"
+          IMG="$GITHUB_WORKSPACE/out/nokia-n9-pmos-armv7.ext4"
+          mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
+
+          ALPINE_VER=3.20.6
+          curl -fsSL -o "$RUNNER_TEMP/alpine.tar.gz" \
+            "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/armv7/alpine-minirootfs-${ALPINE_VER}-armv7.tar.gz"
+          sudo tar -xzpf "$RUNNER_TEMP/alpine.tar.gz" -C "$ROOT"
+
+          # Enable armv7 chroot via qemu-arm-static
+          sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
+          sudo cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+          sudo mount --bind /proc "$ROOT/proc"
+          sudo mount --bind /sys "$ROOT/sys"
+          sudo mount --bind /dev "$ROOT/dev"
+
+          cleanup() {
+            sudo umount "$ROOT/dev" 2>/dev/null || true
+            sudo umount "$ROOT/sys" 2>/dev/null || true
+            sudo umount "$ROOT/proc" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo chroot "$ROOT" /bin/sh -euxc '
+            apk update
+            apk add --no-cache \
+              openrc alpine-base eudev openssh iproute2 \
+              wpa_supplicant alsa-utils networkmanager \
+              linux-firmware-ti-connectivity busybox-openrc
+            rc-update add devfs sysinit
+            rc-update add dmesg sysinit
+            rc-update add mdev sysinit
+            rc-update add udev sysinit
+            rc-update add udev-trigger sysinit
+            rc-update add modules boot
+            rc-update add hostname boot
+            rc-update add bootmisc boot
+            rc-update add networking boot
+            rc-update add sshd default
+            rc-update add local default
+            echo "nokia-n9" > /etc/hostname
+            echo "root:n9" | chpasswd
+            adduser -D -G video user 2>/dev/null || true
+            echo "user:n9" | chpasswd
+            mkdir -p /etc/ssh/sshd_config.d
+            printf "PermitRootLogin yes\nPasswordAuthentication yes\n" > /etc/ssh/sshd_config.d/10-n9.conf
+            mkdir -p /var/lib/n9 /var/lib/cheip
+          '
+
+          # Install kernel modules from CI build
+          sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
+
+          # Install verified N9 device configuration files
+          sudo install -Dm644 devices/nokia-n9/files/shell.env "$ROOT/var/lib/cheip/shell.env"
+          sudo install -Dm644 devices/nokia-n9/files/91-n9-backlight.rules "$ROOT/etc/udev/rules.d/91-n9-backlight.rules"
+          sudo install -Dm644 devices/nokia-n9/files/92-n9-torch.rules "$ROOT/etc/udev/rules.d/92-n9-torch.rules"
+          sudo install -Dm644 devices/nokia-n9/files/modules-load-nokia-n9.conf "$ROOT/etc/modules-load.d/nokia-n9.conf"
+          sudo install -Dm644 devices/nokia-n9/files/modprobe-nokia-n9.conf "$ROOT/etc/modprobe.d/nokia-n9.conf"
+          sudo install -Dm644 devices/nokia-n9/files/10-unmanaged-usb0.conf "$ROOT/etc/NetworkManager/conf.d/10-unmanaged-usb0.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/N950.conf "$ROOT/usr/share/alsa/ucm2/conf.d/N950/N950.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
+
+          # Bring up USB gadget networking (192.168.42.1/24) and clear boot-tries
+          sudo tee "$ROOT/etc/local.d/10-n9-usb0.start" >/dev/null <<'EOF'
+          #!/bin/sh
+          for i in $(seq 1 20); do
+            [ -d /sys/class/net/usb0 ] && break
+            sleep 1
+          done
+          ip addr replace 192.168.42.1/24 dev usb0 2>/dev/null || true
+          ip link set usb0 up 2>/dev/null || true
+          rm -f /var/lib/n9/boot-tries
+          EOF
+          sudo chmod +x "$ROOT/etc/local.d/10-n9-usb0.start"
+
+          # Clean qemu helper before packing
+          sudo rm -f "$ROOT/usr/bin/qemu-arm-static"
+          cleanup
+          trap - EXIT
+
+          # Pack as a 1.5 GiB ext4 image (compressed)
+          truncate -s 1536M "$IMG"
+          sudo mkfs.ext4 -F -L pmos-n9 -d "$ROOT" "$IMG"
+          gzip -6 "$IMG"
+          ls -lh "${IMG}.gz"
+
+      - name: Upload rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-pmos-armv7-rootfs
+          path: out/nokia-n9-pmos-armv7.ext4.gz
           retention-days: 30
