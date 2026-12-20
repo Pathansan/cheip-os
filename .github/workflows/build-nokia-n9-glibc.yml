@@ -144,10 +144,30 @@ jobs:
           IMG="$GITHUB_WORKSPACE/out/nokia-n9-debian-glibc-gles2.ext4"
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
+          # A small base, then apt for the rest: debootstrap does not resolve
+          # virtual packages (dconf-service wants "default-dbus-session-bus")
           sudo debootstrap --arch=armhf --variant=minbase \
             --components=main,non-free-firmware \
-            --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity,dbus,xauth,libxkbcommon-x11-0,procps \
+            --include=ca-certificates,systemd-sysv \
             bookworm "$ROOT" https://deb.debian.org/debian
+          # nothing may start inside the chroot
+          printf '#!/bin/sh\nexit 101\n' | sudo tee "$ROOT/usr/sbin/policy-rc.d" >/dev/null
+          sudo chmod 755 "$ROOT/usr/sbin/policy-rc.d"
+          sudo rm -f "$ROOT/etc/resolv.conf"
+          sudo cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
+          sudo chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C /bin/sh -euc '
+            apt-get -q update
+            apt-get -q -y --no-install-recommends install \
+              udev openssh-server iproute2 wpasupplicant alsa-utils kmod sudo procps \
+              dbus dbus-user-session xauth xserver-xorg-core xserver-xorg-input-libinput openbox \
+              libegl1 libgles2 libgl1-mesa-dri libx11-6 libx11-xcb1 libxcursor1 libxi6 \
+              libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 \
+              libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+              fonts-dejavu-core firmware-ti-connectivity
+            apt-get clean
+            rm -rf /var/lib/apt/lists/*
+          '
+          sudo rm -f "$ROOT/usr/sbin/policy-rc.d" "$ROOT/etc/resolv.conf"
 
           # Install kernel modules (includes pvrsrvkm_omap3630_sgx530_125.ko when built from >= a65deba)
           sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
