@@ -113,8 +113,11 @@ Updated 2026-12-20. Steps 1 to 4 are the list this port started with.
 
 1. **`linux-nokia-n9` package**: written, see above. Rebasing the patch onto
    `linux-postmarketos-omap` 7.1.5 is not started.
-2. **`maxtouch.cfg`**: the owner decides. It comes from the phone and may not be
-   redistributed, so it cannot go into this public repository or its images.
+2. **`maxtouch.cfg`**: the owner decides whether the images may carry it. The
+   file in use is byte for byte the one postmarketOS already publishes from its
+   old N9 port (pmaports, `device/archived/linux-nokia-n9/RM-696_Pyrenees_SMD_V1_6.raw`),
+   under no stated licence. It would go into the initramfs as
+   `/lib/firmware/maxtouch.cfg` (`kernel/make-initramfs.sh`).
 3. **GPU**: kernel driver in the kernel build; Debian image ready for TI's
    user-space driver. To decide: ship it with its licence, or fetch it on the
    phone. The speed-ups for the SGX530 (`femtovg` and `winit` patches,
