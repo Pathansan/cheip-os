@@ -327,24 +327,6 @@ index cba8ba516..c217094b5 100644
  		};
  	};
  
-diff --git a/drivers/gpu/drm/Kconfig b/drivers/gpu/drm/Kconfig
-index a2b4c97bc..089bb1226 100644
---- a/drivers/gpu/drm/Kconfig
-+++ b/drivers/gpu/drm/Kconfig
-@@ -436,3 +436,4 @@ config DRM_LIB_RANDOM
- config DRM_PRIVACY_SCREEN
- 	bool
- 	default n
-+source "drivers/gpu/drm/pvrsgx/Kconfig"
-diff --git a/drivers/gpu/drm/Makefile b/drivers/gpu/drm/Makefile
-index 7a84b3cdd..1c446c2ac 100644
---- a/drivers/gpu/drm/Makefile
-+++ b/drivers/gpu/drm/Makefile
-@@ -198,3 +198,4 @@ obj-$(CONFIG_DRM_HYPERV) += hyperv/
- obj-y			+= solomon/
- obj-$(CONFIG_DRM_SPRD) += sprd/
- obj-$(CONFIG_DRM_LOONGSON) += loongson/
-+obj-y			+= pvrsgx/
 diff --git a/drivers/gpu/drm/omapdrm/dss/dispc.c b/drivers/gpu/drm/omapdrm/dss/dispc.c
 index c26aab493..33226c7b2 100644
 --- a/drivers/gpu/drm/omapdrm/dss/dispc.c

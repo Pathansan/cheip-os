@@ -17,9 +17,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed modules
+    runs-on: ubuntu-24.04
+    outputs:
+      kernel: ${{ steps.filter.outputs.kernel }}
+      devicepkg: ${{ steps.filter.outputs.devicepkg }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "kernel=true" >> "$GITHUB_OUTPUT"
+            echo "devicepkg=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only HEAD~1 HEAD || true)
+          echo "Changed files:"
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/kernel/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+            echo "kernel=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "kernel=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+            echo "devicepkg=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "devicepkg=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check-device:
     name: Validate device folder & APKBUILDs
     runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.devicepkg == 'true'
     steps:
       - uses: actions/checkout@v4
       - name: Run device_check.py
@@ -35,7 +68,11 @@ jobs:
   build-kernel:
     name: Build Linux 6.6 LTS (omap3-n9)
     runs-on: ubuntu-24.04
-    needs: check-device
+    needs: [changes, check-device]
+    if: needs.changes.outputs.kernel == 'true'
+    env:
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
 
@@ -43,8 +80,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential flex gcc-arm-linux-gnueabihf \
+            bc bison build-essential ccache flex gcc-arm-linux-gnueabihf \
             libssl-dev libelf-dev libncurses-dev xz-utils cpio u-boot-tools
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.ccache
+          key: nokia-n9-ccache-6.6-${{ hashFiles('devices/nokia-n9/kernel/**') }}
+          restore-keys: |
+            nokia-n9-ccache-6.6-
 
       - name: Clone Linux 6.6 LTS and apply RM-696 patch
         run: |
@@ -59,7 +104,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/linux-src"
           export ARCH=arm
-          export CROSS_COMPILE=arm-linux-gnueabihf-
+          export CROSS_COMPILE="ccache arm-linux-gnueabihf-"
           make omap2plus_defconfig
           ./scripts/kconfig/merge_config.sh -m .config \
             "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/nokia-n9.config"
@@ -73,6 +118,7 @@ jobs:
           make -s kernelrelease > "$GITHUB_WORKSPACE/out/kernel.release"
           tar -czf "$GITHUB_WORKSPACE/out/modules.tar.gz" -C "$GITHUB_WORKSPACE/out/modules" .
           rm -rf "$GITHUB_WORKSPACE/out/modules"
+          ccache -s || true
           ls -lh "$GITHUB_WORKSPACE/out"
 
       - name: Upload kernel artifacts
