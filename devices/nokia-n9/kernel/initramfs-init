@@ -1,0 +1,89 @@
+#!/bin/sh
+# Nokia N9 startup. Finds the system, in this order:
+#   1. a partition labelled "cheip" (single-OS install)
+#   2. an image file in MyDocs/linux (next to MeeGo)
+# Rescue without hardware keys: a root shell on USB (telnet 192.168.42.1), when
+#   - /rescue exists in this initramfs (the rescue/installer kernel), or
+#   - the system asked for it (/var/lib/n9/rescue, one boot), or
+#   - the last 4 starts never reached the desktop (/var/lib/n9/boot-tries), or
+#   - no system is found.
+# /dev/watchdog* is left alone: the kernel feeds it until the system opens it.
+export PATH=/bin:/sbin
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sysfs /sys
+$B mount -t devtmpfs devtmpfs /dev
+$B mkdir -p /dev/pts /mnt/mydocs /newroot
+$B mount -t devpts devpts /dev/pts
+say() { echo "n9-init: $*"; echo "n9-init: $*" > /dev/kmsg 2>/dev/null; }
+
+rescue() {
+    say "RESCUE: $1"
+    $B sync
+    # started from an image: MyDocs was moved under it, so take it back out first
+    $B mount --move /newroot/mnt/mydocs /mnt/mydocs 2>/dev/null
+    $B umount /newroot 2>/dev/null; $B umount /mnt/mydocs 2>/dev/null
+    $B --install -s /bin
+    i=0
+    while ! $B ifconfig usb0 192.168.42.1 netmask 255.255.255.0 up 2>/dev/null && [ $i -lt 20 ]; do $B sleep 1; i=$((i + 1)); done
+    # give the computer its address, so it needs no set-up there
+    $B mkdir -p /var/lib/misc /var/run; : > /var/lib/misc/udhcpd.leases
+    printf 'start 192.168.42.2\nend 192.168.42.2\ninterface usb0\noption subnet 255.255.255.0\n' > /udhcpd.conf
+    $B udhcpd /udhcpd.conf
+    echo; echo "  Rescue mode. Connect USB to a computer:"; echo "    telnet 192.168.42.1"; echo "  It restarts in 10 minutes unless you type: touch /stay"; echo "  To restart now: reboot -f"; echo
+    # nobody connected and said "stay" within 10 minutes: restart, so a rescue
+    # that cannot be reached never needs the battery pulled
+    ( $B sleep 600; [ -e /stay ] || { $B sync; $B reboot -f; } ) &
+    while :; do $B telnetd -F -l /bin/sh; $B sleep 1; done
+}
+
+# Four starts in a row that never got to the desktop: stop and wait for help.
+# The running system removes boot-tries once the desktop is up.
+start_root() {
+    S=/newroot/var/lib/n9
+    if [ -e $S/rescue ]; then $B rm -f $S/rescue; rescue "asked for by the system"; fi
+    $B mkdir -p $S 2>/dev/null
+    n=$($B cat $S/boot-tries 2>/dev/null); case "$n" in ''|*[!0-9]*) n=0;; esac
+    if [ "$n" -ge 4 ]; then $B rm -f $S/boot-tries; rescue "$n starts did not reach the desktop"; fi
+    echo $((n + 1)) > $S/boot-tries; $B sync
+    say "starting $1"
+    $B umount /dev/pts 2>/dev/null
+    # if this fails the kernel panics and restarts, and boot-tries counts it
+    exec $B switch_root /newroot /sbin/init
+}
+
+[ -e /rescue ] && rescue "rescue kernel"
+
+i=0
+while [ $i -lt 20 ]; do
+    set -- /dev/mmcblk*p1
+    if [ ! -b "$1" ]; then $B sleep 1; i=$((i + 1)); continue; fi
+    dev=
+    # ext4 keeps its label 1144 bytes in (this busybox has no blkid)
+    for d in /dev/mmcblk*p*; do
+        [ "$($B dd if="$d" bs=1 skip=1144 count=16 2>/dev/null | $B tr -d '\000')" = cheip ] && dev=$d && break
+    done
+    if [ -n "$dev" ]; then
+        if $B mount -t ext4 -o rw,noatime "$dev" /newroot; then
+            [ -x /newroot/sbin/init ] && start_root "$dev"
+            $B umount /newroot
+        fi
+        rescue "$dev is labelled cheip but does not start"
+    fi
+    dev=$1
+    break
+done
+
+if [ -b "$dev" ] && $B mount -t vfat -o rw "$dev" /mnt/mydocs; then
+    $B mkdir -p /mnt/mydocs/linux
+    $B dmesg > /mnt/mydocs/linux/boot.log 2>&1; $B sync
+    for img in nokia-n9-leste.ext4 nokia-n9-debian12-phosh.ext4 nokia-n9-debian12-xfce.ext4 nokia-n9-rootfs.ext4; do
+        [ -f "/mnt/mydocs/linux/$img" ] || continue
+        if $B mount -t ext4 -o loop,rw "/mnt/mydocs/linux/$img" /newroot; then
+            $B mkdir -p /newroot/mnt/mydocs
+            $B mount --move /mnt/mydocs /newroot/mnt/mydocs
+            start_root "$img"
+        fi
+    done
+fi
+rescue "no system found"
