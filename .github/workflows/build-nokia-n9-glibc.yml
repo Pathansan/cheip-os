@@ -140,6 +140,7 @@ jobs:
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
           sudo debootstrap --arch=armhf --variant=minbase \
+            --components=main,non-free-firmware \
             --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity \
             bookworm "$ROOT" https://deb.debian.org/debian
 
