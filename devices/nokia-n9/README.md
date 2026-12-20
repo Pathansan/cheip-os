@@ -23,8 +23,10 @@ backups, or tokens).
 | USB Gadget | Working | `g_ether` (`0525:a4a2`), static `192.168.42.1/24` on `usb0` |
 | eMMC | Working | `/dev/mmcblk1` (`p1` VFAT `MyDocs`, `p2` rootfs, `p3` `/home`) |
 | Watchdogs | Working | `omap_wdt` (`initial timeout 30s`) + `twl4030_wdt` (`cfg before=0x1c after_stop=0x1c`, stable 21+ min on CI `6.6.166-dirty` RAM-boot) |
-| Proximity (`apds990x`) | Detected | `0x39` on `&i2c2`; driver/DT wiring pending |
-| Modem / BT / Camera / Suspend | Missing | Not yet brought up |
+| Proximity (`apds990x`) | Skipped | Broken flex cable on target device (out of scope) |
+| Cellular Modem | Skipped | Out of scope for this port |
+| Physical Side Buttons | Broken (HW) | Software double-tap wake + hands-free SSH (`192.168.42.1`) |
+| BT / Camera / Suspend | Missing | Not yet brought up |
 
 ## Critical Safety Rules (`RM-696`)
 
@@ -103,7 +105,8 @@ sh scripts/pmaports-cheip.sh        # cheip-shell and the UI
 sh devices/nokia-n9/build.sh        # kernel, device and settings packages
 ```
 
-CI builds the same packages (`build-packages` in `build-nokia-n9-pmos.yml`).
+CI builds the same packages (`build-packages` in `build-nokia-n9-pmos.yml`,
+artifact `nokia-n9-pmos-packages`); all three build.
 `linux-nokia-n9` installs `/boot/zImage-dtb`, the file for NOLO, next to the
 usual `/boot/vmlinuz` and device tree.
 

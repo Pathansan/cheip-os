@@ -144,33 +144,55 @@ jobs:
           IMG="$GITHUB_WORKSPACE/out/nokia-n9-debian-glibc-gles2.ext4"
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
-          # A small base, then apt for the rest: debootstrap does not resolve
-          # virtual packages (dconf-service wants "default-dbus-session-bus")
+          # Two-step bootstrap avoids debootstrap stage-2 ordering failures (e.g. dconf-service)
           sudo debootstrap --arch=armhf --variant=minbase \
             --components=main,non-free-firmware \
-            --include=ca-certificates,systemd-sysv \
+            --include=apt-utils,ca-certificates \
             bookworm "$ROOT" https://deb.debian.org/debian
+
+          cat <<'EOF' | sudo tee "$ROOT/etc/apt/sources.list" >/dev/null
+          deb https://deb.debian.org/debian bookworm main non-free-firmware
+          deb https://deb.debian.org/debian bookworm-updates main non-free-firmware
+          deb https://security.debian.org/debian-security bookworm-security main non-free-firmware
+          EOF
+
+          sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
+          sudo cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
           # nothing may start inside the chroot
           printf '#!/bin/sh\nexit 101\n' | sudo tee "$ROOT/usr/sbin/policy-rc.d" >/dev/null
           sudo chmod 755 "$ROOT/usr/sbin/policy-rc.d"
-          sudo rm -f "$ROOT/etc/resolv.conf"
-          sudo cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
-          sudo chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C /bin/sh -euc '
-            apt-get -q update
-            apt-get -q -y --no-install-recommends install \
-              udev openssh-server iproute2 wpasupplicant alsa-utils kmod sudo procps \
-              dbus dbus-user-session xauth xserver-xorg-core xserver-xorg-input-libinput openbox \
-              libegl1 libgles2 libgl1-mesa-dri libx11-6 libx11-xcb1 libxcursor1 libxi6 \
-              libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 \
+          sudo mount --bind /proc "$ROOT/proc"
+          sudo mount --bind /sys "$ROOT/sys"
+          sudo mount --bind /dev "$ROOT/dev"
+          cleanup() {
+            sudo umount "$ROOT/dev" 2>/dev/null || true
+            sudo umount "$ROOT/sys" 2>/dev/null || true
+            sudo umount "$ROOT/proc" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo chroot "$ROOT" env DEBIAN_FRONTEND=noninteractive /bin/sh -euxc '
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              systemd systemd-sysv udev openssh-server iproute2 wpasupplicant \
+              alsa-utils kmod sudo xserver-xorg-core xserver-xorg-input-libinput \
+              openbox libegl1 libgles2 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 \
+              libx11-6 libx11-xcb1 libxcursor1 libxi6 libfontconfig1 \
+              dbus dbus-user-session xauth procps \
               libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
               fonts-dejavu-core firmware-ti-connectivity
             apt-get clean
             rm -rf /var/lib/apt/lists/*
           '
+          cleanup
+          trap - EXIT
           sudo rm -f "$ROOT/usr/sbin/policy-rc.d" "$ROOT/etc/resolv.conf"
 
           # Install kernel modules (includes pvrsrvkm_omap3630_sgx530_125.ko when built from >= a65deba)
-          sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
+          # /lib is a link to usr/lib: without the option tar puts a plain folder there
+          # and no program in the image finds the C library any more
+          sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz --keep-directory-symlink -C "$ROOT"
+          test -L "$ROOT/lib"
 
           # Install glibc Cortex-A8 cheip-shell (X11/GLES2)
           sudo install -Dm755 /tmp/n9-shell-glibc/cheip-shell-glibc "$ROOT/usr/bin/cheip-shell"
