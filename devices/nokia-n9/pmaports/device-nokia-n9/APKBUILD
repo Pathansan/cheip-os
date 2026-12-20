@@ -1,6 +1,6 @@
 # Reference: <https://nura.eco/devicepkg>
 # postmarketOS/Nura device package for Nokia N9 (RM-696)
-maintainer="Pathansan"
+maintainer="Pathansan <97356668+Pathansan@users.noreply.github.com>"
 pkgname=device-nokia-n9
 pkgver=1
 pkgrel=1

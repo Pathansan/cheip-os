@@ -2,7 +2,7 @@
 # Linux 6.6 LTS for the Nokia N9 (RM-696), the same tree as the CI workflow:
 # both use kernel/prepare-tree.sh. ../../build.sh packs devices/nokia-n9/kernel
 # into nokia-n9-kernel.tar.gz next to this file and fills in the checksums.
-maintainer="Pathansan"
+maintainer="Pathansan <97356668+Pathansan@users.noreply.github.com>"
 _flavor=nokia-n9
 pkgname=linux-$_flavor
 pkgver=6.6.166
