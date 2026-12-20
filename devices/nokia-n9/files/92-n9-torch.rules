@@ -1,0 +1,2 @@
+# the camera light: the shell (user "user") switches it for the Flashlight tile
+SUBSYSTEM=="leds", KERNEL=="as3645a:flash", ACTION=="add|change", RUN+="/bin/chgrp video /sys/class/leds/as3645a:flash/brightness", RUN+="/bin/chmod 664 /sys/class/leds/as3645a:flash/brightness"

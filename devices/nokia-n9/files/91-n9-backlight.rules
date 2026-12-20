@@ -1,0 +1,2 @@
+# The Cheip shell runs as "user" (group video): brightness and screen power, whenever the panel turns up
+SUBSYSTEM=="backlight", ACTION=="add|change", RUN+="/bin/sh -c 'chgrp video /sys$devpath/brightness /sys$devpath/bl_power; chmod g+w /sys$devpath/brightness /sys$devpath/bl_power'"

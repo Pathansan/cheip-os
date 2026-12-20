@@ -1,0 +1,26 @@
+# Reference: <https://nura.eco/devicepkg>
+# postmarketOS/Nura device package for Nokia N9 (RM-696)
+maintainer="Pathansan"
+pkgname=device-nokia-n9
+pkgver=1
+pkgrel=0
+pkgdesc="Nokia N9 (RM-696)"
+url="https://nura.eco"
+arch="armv7"
+license="MIT"
+depends="
+	alsa-utils
+	linux-firmware-ti-connectivity
+	postmarketos-base
+"
+makedepends="devicepkg-dev"
+source="deviceinfo"
+options="!check !archcheck"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+}

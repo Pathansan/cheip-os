@@ -1,17 +1,33 @@
-# Device configuration for Cheip OS on the Nokia N9 (RM-696, nokia-n9)
+# Device configuration for Cheip OS (postmarketOS/Nura) on Nokia N9 (RM-696)
 pkgname=cheip-device-nokia-n9
-pkgver=0.1
+pkgver=0.2
 pkgrel=0
-pkgdesc="Cheip OS: Nokia N9 (nokia-n9) device configuration"
+pkgdesc="Cheip OS: Nokia N9 (nokia-n9) postmarketOS device configuration"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
 license="GPL-3.0-or-later"
-depends="cheip-shell"
+depends="cheip-shell alsa-lib"
 options="!check"
 source="
 	shell.env
+	91-n9-backlight.rules
+	92-n9-torch.rules
+	modules-load-nokia-n9.conf
+	modprobe-nokia-n9.conf
+	10-unmanaged-usb0.conf
+	N950.conf
+	HiFi.conf
+	VoiceCall.conf
 "
 
 package() {
 	install -Dm644 "$srcdir"/shell.env "$pkgdir"/var/lib/cheip/shell.env
+	install -Dm644 "$srcdir"/91-n9-backlight.rules "$pkgdir"/etc/udev/rules.d/91-n9-backlight.rules
+	install -Dm644 "$srcdir"/92-n9-torch.rules "$pkgdir"/etc/udev/rules.d/92-n9-torch.rules
+	install -Dm644 "$srcdir"/modules-load-nokia-n9.conf "$pkgdir"/etc/modules-load.d/nokia-n9.conf
+	install -Dm644 "$srcdir"/modprobe-nokia-n9.conf "$pkgdir"/etc/modprobe.d/nokia-n9.conf
+	install -Dm644 "$srcdir"/10-unmanaged-usb0.conf "$pkgdir"/etc/NetworkManager/conf.d/10-unmanaged-usb0.conf
+	install -Dm644 "$srcdir"/N950.conf "$pkgdir"/usr/share/alsa/ucm2/conf.d/N950/N950.conf
+	install -Dm644 "$srcdir"/HiFi.conf "$pkgdir"/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf
+	install -Dm644 "$srcdir"/VoiceCall.conf "$pkgdir"/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf
 }
