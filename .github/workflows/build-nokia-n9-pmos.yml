@@ -1,0 +1,88 @@
+name: Build Nokia N9 (postmarketOS / Nura base)
+
+on:
+  push:
+    branches:
+      - port/nokia-n9
+    paths:
+      - "devices/nokia-n9/**"
+      - ".github/workflows/build-nokia-n9-pmos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nokia-n9-pmos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-device:
+    name: Validate device folder & APKBUILDs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run device_check.py
+        run: python3 tools/device_check.py devices/nokia-n9
+      - name: Check APKBUILD and deviceinfo shell syntax
+        run: |
+          sh -n devices/nokia-n9/APKBUILD
+          sh -n devices/nokia-n9/deviceinfo
+          sh -n devices/nokia-n9/pmaports/device-nokia-n9/APKBUILD
+          sh -n devices/nokia-n9/pmaports/device-nokia-n9/deviceinfo
+          sh -n devices/nokia-n9/files/shell.env
+
+  build-kernel:
+    name: Build Linux 6.6 LTS (omap3-n9)
+    runs-on: ubuntu-24.04
+    needs: check-device
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM cross-build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential flex gcc-arm-linux-gnueabihf \
+            libssl-dev libelf-dev libncurses-dev xz-utils cpio u-boot-tools
+
+      - name: Clone Linux 6.6 LTS and apply RM-696 patch
+        run: |
+          git clone --depth 1 --branch linux-6.6.y \
+            https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git \
+            "$RUNNER_TEMP/linux-src"
+          cd "$RUNNER_TEMP/linux-src"
+          git apply --check "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
+          git apply "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
+
+      - name: Configure and build zImage-dtb + omap3-n9.dtb + modules
+        run: |
+          cd "$RUNNER_TEMP/linux-src"
+          export ARCH=arm
+          export CROSS_COMPILE=arm-linux-gnueabihf-
+          make omap2plus_defconfig
+          ./scripts/kconfig/merge_config.sh -m .config \
+            "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/nokia-n9.config"
+          make olddefconfig
+          make -j"$(nproc)" zImage modules ti/omap/omap3-n9.dtb
+          mkdir -p "$GITHUB_WORKSPACE/out/modules"
+          cp arch/arm/boot/zImage "$GITHUB_WORKSPACE/out/zImage"
+          cp arch/arm/boot/dts/ti/omap/omap3-n9.dtb "$GITHUB_WORKSPACE/out/omap3-n9.dtb"
+          cat arch/arm/boot/zImage arch/arm/boot/dts/ti/omap/omap3-n9.dtb > "$GITHUB_WORKSPACE/out/zImage-dtb"
+          make INSTALL_MOD_PATH="$GITHUB_WORKSPACE/out/modules" INSTALL_MOD_STRIP=1 modules_install
+          make -s kernelrelease > "$GITHUB_WORKSPACE/out/kernel.release"
+          tar -czf "$GITHUB_WORKSPACE/out/modules.tar.gz" -C "$GITHUB_WORKSPACE/out/modules" .
+          rm -rf "$GITHUB_WORKSPACE/out/modules"
+          ls -lh "$GITHUB_WORKSPACE/out"
+
+      - name: Upload kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-linux-6.6-kernel
+          path: |
+            out/zImage
+            out/omap3-n9.dtb
+            out/zImage-dtb
+            out/kernel.release
+            out/modules.tar.gz
+          retention-days: 30
