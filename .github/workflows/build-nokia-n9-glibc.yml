@@ -1,0 +1,171 @@
+name: Build Nokia N9 (glibc armhf + SGX530 GLES2)
+
+on:
+  push:
+    branches:
+      - port/nokia-n9
+    paths:
+      - ".github/workflows/build-nokia-n9-glibc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nokia-n9-glibc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-glibc-shell:
+    name: Build cheip-shell (glibc armhf, Cortex-A8, X11/GLES2)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set shell version from RELEASE
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+
+      - name: Install Debian/Ubuntu armhf cross-build dependencies
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture armhf
+          # Add Ubuntu ports repo for armhf on x86_64 runner
+          sudo tee /etc/apt/sources.list.d/armhf-ports.list >/dev/null <<'EOF'
+          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble main universe
+          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe
+          EOF
+          # Restrict existing ubuntu.sources to amd64 so apt update does not 404 armhf
+          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+            sudo sed -i '/^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+            pkg-config file \
+            libssl-dev:armhf libxkbcommon-dev:armhf libfontconfig-dev:armhf \
+            libfreetype-dev:armhf libgstreamer1.0-dev:armhf \
+            libgstreamer-plugins-base1.0-dev:armhf libglib2.0-dev:armhf \
+            libx11-dev:armhf libxcb1-dev:armhf libegl-dev:armhf libgles-dev:armhf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-gnueabihf
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: n9-glibc-cortexa8-v1
+          workspaces: shell
+          shared-key: armv7-glibc-desktop
+
+      - name: Cross-compile cheip-shell (desktop / X11 / GLES2, NO vfp4)
+        env:
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+          AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          RUSTFLAGS: "-C target-cpu=cortex-a8 -C target-feature=+neon,+vfp3,-vfp4"
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: /usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig
+        run: |
+          set -euo pipefail
+          cd shell
+          cargo build --release --target armv7-unknown-linux-gnueabihf \
+            --no-default-features --features desktop --bin cheip-shell
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp target/armv7-unknown-linux-gnueabihf/release/cheip-shell "$GITHUB_WORKSPACE/out/cheip-shell-glibc"
+          arm-linux-gnueabihf-strip "$GITHUB_WORKSPACE/out/cheip-shell-glibc"
+          file "$GITHUB_WORKSPACE/out/cheip-shell-glibc"
+          ls -lh "$GITHUB_WORKSPACE/out/cheip-shell-glibc"
+
+      - name: Upload glibc cheip-shell artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-cheip-shell-glibc-gles2
+          path: out/cheip-shell-glibc
+          retention-days: 30
+
+  build-glibc-rootfs:
+    name: Build Debian 12 (glibc armhf) GPU-ready Cheip OS rootfs
+    runs-on: ubuntu-24.04
+    needs: [build-glibc-shell]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install debootstrap, QEMU, and ext4 tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            debootstrap e2fsprogs qemu-user-static binfmt-support
+
+      - name: Download glibc cheip-shell artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nokia-n9-cheip-shell-glibc-gles2
+          path: /tmp/n9-shell-glibc
+
+      - name: Download latest openpvrsgx kernel artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/n9-kernel
+          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 \
+            --workflow "Build Nokia N9 (postmarketOS / Nura base)" --status success --limit 5 \
+            --json databaseId --jq '.[0].databaseId')
+          echo "Downloading kernel artifact from run $RUN_ID"
+          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+
+      - name: Bootstrap Debian 12 armhf rootfs (zero proprietary blobs)
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/debian-root"
+          IMG="$GITHUB_WORKSPACE/out/nokia-n9-debian-glibc-gles2.ext4"
+          mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
+
+          sudo debootstrap --arch=armhf --variant=minbase \
+            --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity \
+            bookworm "$ROOT" https://deb.debian.org/debian
+
+          # Install kernel modules (includes pvrsrvkm_omap3630_sgx530_125.ko when built from >= a65deba)
+          sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
+
+          # Install glibc Cortex-A8 cheip-shell (X11/GLES2)
+          sudo install -Dm755 /tmp/n9-shell-glibc/cheip-shell-glibc "$ROOT/usr/bin/cheip-shell"
+
+          # Install verified N9 device configs
+          sudo install -Dm644 devices/nokia-n9/files/91-n9-backlight.rules "$ROOT/etc/udev/rules.d/91-n9-backlight.rules"
+          sudo install -Dm644 devices/nokia-n9/files/92-n9-torch.rules "$ROOT/etc/udev/rules.d/92-n9-torch.rules"
+          sudo install -Dm644 devices/nokia-n9/files/modules-load-nokia-n9.conf "$ROOT/etc/modules-load.d/nokia-n9.conf"
+          sudo install -Dm644 devices/nokia-n9/files/modprobe-nokia-n9.conf "$ROOT/etc/modprobe.d/nokia-n9.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/N950.conf "$ROOT/usr/share/alsa/ucm2/conf.d/N950/N950.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
+          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
+
+          # Configure users, hostname, SSH, watchdog safety
+          echo "nokia-n9" | sudo tee "$ROOT/etc/hostname" >/dev/null
+          sudo mkdir -p "$ROOT/etc/systemd/system.conf.d" "$ROOT/etc/ssh/sshd_config.d" "$ROOT/var/lib/n9"
+          printf '[Manager]\nRuntimeWatchdogSec=off\n' | sudo tee "$ROOT/etc/systemd/system.conf.d/10-watchdog.conf" >/dev/null
+          printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' | sudo tee "$ROOT/etc/ssh/sshd_config.d/10-n9.conf" >/dev/null
+
+          sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
+          sudo chroot "$ROOT" /bin/sh -euxc '
+            echo "root:n9" | chpasswd
+            useradd -m -s /bin/bash -G video,audio,input,sudo user || true
+            echo "user:n9" | chpasswd
+          '
+          sudo rm -f "$ROOT/usr/bin/qemu-arm-static"
+
+          # Pack 2 GiB ext4 image (compressed)
+          truncate -s 2048M "$IMG"
+          sudo mkfs.ext4 -F -L n9-glibc -d "$ROOT" "$IMG"
+          gzip -6 "$IMG"
+          ls -lh "${IMG}.gz"
+
+      - name: Upload glibc GPU-ready rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-debian-glibc-gles2-rootfs
+          path: out/nokia-n9-debian-glibc-gles2.ext4.gz
+          retention-days: 30
