@@ -102,7 +102,9 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/busybox-static.deb" \
             "https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.37.0-6+b9_armhf.deb"
           dpkg-deb -x "$RUNNER_TEMP/busybox-static.deb" "$RUNNER_TEMP/bb"
-          cp "$RUNNER_TEMP/bb/bin/busybox" "$INIT_DIR/bin/busybox"
+          BB_BIN=$(find "$RUNNER_TEMP/bb" -type f -name busybox | head -n 1)
+          test -n "$BB_BIN"
+          cp "$BB_BIN" "$INIT_DIR/bin/busybox"
           chmod +x "$INIT_DIR/bin/busybox"
           for cmd in sh mount umount mkdir sleep switch_root losetup mdev cat ls echo ifconfig ip telnetd dmesg sync; do
             ln -sf /bin/busybox "$INIT_DIR/bin/$cmd"
