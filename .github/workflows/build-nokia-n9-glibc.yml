@@ -28,27 +28,32 @@ jobs:
           VER="$(tr -d ' \n' < RELEASE)"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
 
-      - name: Install Debian/Ubuntu armhf cross-build dependencies
+      - name: Install cross-compiler & build Debian 12 (Bookworm) armhf sysroot
         run: |
           set -euo pipefail
-          sudo dpkg --add-architecture armhf
-          # Add Ubuntu ports repo for armhf on x86_64 runner
-          sudo tee /etc/apt/sources.list.d/armhf-ports.list >/dev/null <<'EOF'
-          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble main universe
-          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe
-          EOF
-          # Restrict existing ubuntu.sources to amd64 so apt update does not 404 armhf
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i '/^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-          fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
-            pkg-config file \
-            libssl-dev:armhf libxkbcommon-dev:armhf libfontconfig-dev:armhf \
-            libfreetype-dev:armhf libgstreamer1.0-dev:armhf \
-            libgstreamer-plugins-base1.0-dev:armhf libglib2.0-dev:armhf \
-            libx11-dev:armhf libxcb1-dev:armhf libegl-dev:armhf libgles-dev:armhf
+            debootstrap gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+            pkg-config file qemu-user-static binfmt-support
+          SYSROOT=/tmp/bookworm-armhf
+          sudo mkdir -p "$SYSROOT"
+          sudo debootstrap --arch=armhf --variant=minbase \
+            --include=libssl-dev,libxkbcommon-dev,libfontconfig-dev,libfreetype-dev,libgstreamer1.0-dev,libgstreamer-plugins-base1.0-dev,libglib2.0-dev,libx11-dev,libxcb1-dev,libegl-dev,libgles-dev \
+            bookworm "$SYSROOT" https://deb.debian.org/debian
+          # Make absolute symlinks inside the sysroot relative so the host cross-linker resolves them
+          sudo python3 - "$SYSROOT" <<'PY'
+          import os, sys
+          root = os.path.abspath(sys.argv[1])
+          for dirpath, _, filenames in os.walk(root):
+              for n in filenames:
+                  p = os.path.join(dirpath, n)
+                  if os.path.islink(p):
+                      t = os.readlink(p)
+                      if t.startswith("/") and not t.startswith(root):
+                          new_t = os.path.relpath(root + t, dirpath)
+                          os.unlink(p)
+                          os.symlink(new_t, p)
+          PY
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -56,21 +61,31 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: n9-glibc-cortexa8-v1
+          prefix-key: n9-glibc-bookworm-cortexa8-v1
           workspaces: shell
           shared-key: armv7-glibc-desktop
 
       - name: Cross-compile cheip-shell (desktop / X11 / GLES2, NO vfp4)
-        env:
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          RUSTFLAGS: "-C target-cpu=cortex-a8 -C target-feature=+neon,+vfp3,-vfp4"
-          PKG_CONFIG_ALLOW_CROSS: "1"
-          PKG_CONFIG_PATH: /usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig
         run: |
           set -euo pipefail
+          SYSROOT=/tmp/bookworm-armhf
+          cat > /tmp/cc-n9-glibc <<EOF
+          #!/bin/sh
+          exec arm-linux-gnueabihf-gcc --sysroot=$SYSROOT "\$@"
+          EOF
+          cat > /tmp/cxx-n9-glibc <<EOF
+          #!/bin/sh
+          exec arm-linux-gnueabihf-g++ --sysroot=$SYSROOT "\$@"
+          EOF
+          chmod +x /tmp/cc-n9-glibc /tmp/cxx-n9-glibc
+          export CC_armv7_unknown_linux_gnueabihf=/tmp/cc-n9-glibc
+          export CXX_armv7_unknown_linux_gnueabihf=/tmp/cxx-n9-glibc
+          export AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=/tmp/cc-n9-glibc
+          export RUSTFLAGS="-C target-cpu=cortex-a8 -C target-feature=+neon,+vfp3,-vfp4"
+          export PKG_CONFIG_ALLOW_CROSS=1
+          export PKG_CONFIG_SYSROOT_DIR="$SYSROOT"
+          export PKG_CONFIG_LIBDIR="$SYSROOT/usr/lib/arm-linux-gnueabihf/pkgconfig:$SYSROOT/usr/share/pkgconfig"
           cd shell
           cargo build --release --target armv7-unknown-linux-gnueabihf \
             --no-default-features --features desktop --bin cheip-shell
