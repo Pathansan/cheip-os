@@ -17,9 +17,9 @@ put 644 files/91-n9-backlight.rules /etc/udev/rules.d/91-n9-backlight.rules
 put 644 files/92-n9-torch.rules /etc/udev/rules.d/92-n9-torch.rules
 put 644 files/modules-load-nokia-n9.conf /etc/modules-load.d/nokia-n9.conf
 put 644 files/modprobe-nokia-n9.conf /etc/modprobe.d/nokia-n9.conf
-put 644 ucm2/N950.conf /usr/share/alsa/ucm2/conf.d/N950/N950.conf
-put 644 ucm2/Nokia/N950/HiFi.conf /usr/share/alsa/ucm2/Nokia/N950/HiFi.conf
-put 644 ucm2/Nokia/N950/VoiceCall.conf /usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf
+put 644 files/N950.conf /usr/share/alsa/ucm2/conf.d/N950/N950.conf
+put 644 files/HiFi.conf /usr/share/alsa/ucm2/Nokia/N950/HiFi.conf
+put 644 files/VoiceCall.conf /usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf
 
 # session, USB network, start counter
 put 755 debian/cheip-session-x11 /usr/libexec/cheip/cheip-session-x11

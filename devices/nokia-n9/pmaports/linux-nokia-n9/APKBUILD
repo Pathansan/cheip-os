@@ -1,0 +1,50 @@
+# Reference: <https://postmarketos.org/vendorkernel>
+# Linux 6.6 LTS for the Nokia N9 (RM-696), the same tree as the CI workflow:
+# both use kernel/prepare-tree.sh. ../../build.sh packs devices/nokia-n9/kernel
+# into nokia-n9-kernel.tar.gz next to this file and fills in the checksums.
+maintainer="Pathansan"
+_flavor=nokia-n9
+pkgname=linux-$_flavor
+pkgver=6.6.166
+pkgrel=0
+pkgdesc="Nokia N9 (RM-696) kernel: Linux 6.6 LTS with display, touch, audio and PowerVR SGX530"
+arch="armv7"
+_carch="arm"
+url="https://kernel.org"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps pmb:cross-native"
+makedepends="bash bc binutils bison cpio findutils flex gmp-dev linux-headers mpc1-dev
+	mpfr-dev openssl-dev patch perl python3 xz"
+# snapshot: the plain mirror drops this file with the next busybox update
+_busybox="busybox-static_1.37.0-6+b9_armhf.deb"
+source="https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/linux-$pkgver.tar.xz
+	$_busybox::https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main/b/busybox/$_busybox
+	nokia-n9-kernel.tar.gz"
+builddir="$srcdir/linux-$pkgver"
+
+prepare() {
+	default_prepare
+	sh "$srcdir"/kernel/prepare-tree.sh "$builddir"
+	sh "$srcdir"/kernel/make-initramfs.sh "$srcdir/$_busybox" "$srcdir"/initramfs.cpio
+	make ARCH="$_carch" omap2plus_defconfig
+	scripts/kconfig/merge_config.sh -m .config "$srcdir"/kernel/nokia-n9.config
+	scripts/config --set-str INITRAMFS_SOURCE "$srcdir"/initramfs.cpio
+	make ARCH="$_carch" olddefconfig
+}
+
+build() {
+	unset LDFLAGS
+	make ARCH="$_carch" CC="${CC:-gcc}" KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
+		zImage modules ti/omap/omap3-n9.dtb
+}
+
+package() {
+	local boot=arch/arm/boot
+	install -Dm644 $boot/zImage "$pkgdir"/boot/vmlinuz
+	install -Dm644 $boot/dts/ti/omap/omap3-n9.dtb "$pkgdir"/boot/dtbs/omap3-n9.dtb
+	# what 0xFFFF (from RAM) and Nokia's flasher take
+	cat $boot/zImage $boot/dts/ti/omap/omap3-n9.dtb > "$pkgdir"/boot/zImage-dtb
+	make ARCH="$_carch" INSTALL_MOD_PATH="$pkgdir" INSTALL_MOD_STRIP=1 modules_install
+	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
+	install -Dm644 include/config/kernel.release "$pkgdir"/usr/share/kernel/$_flavor/kernel.release
+}

@@ -28,6 +28,7 @@ jobs:
       shell: ${{ steps.filter.outputs.shell }}
       rootfs: ${{ steps.filter.outputs.rootfs }}
       devicepkg: ${{ steps.filter.outputs.devicepkg }}
+      packages: ${{ steps.filter.outputs.packages }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +40,7 @@ jobs:
             echo "shell=true" >> "$GITHUB_OUTPUT"
             echo "rootfs=true" >> "$GITHUB_OUTPUT"
             echo "devicepkg=true" >> "$GITHUB_OUTPUT"
+            echo "packages=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           CHANGED=$(git diff --name-only HEAD~1 HEAD || true)
@@ -54,7 +56,7 @@ jobs:
           else
             echo "shell=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(files|ucm2|pmaports|APKBUILD|deviceinfo)|^shell/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(files|pmaports|APKBUILD|deviceinfo)|^shell/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
             echo "rootfs=true" >> "$GITHUB_OUTPUT"
           else
             echo "rootfs=false" >> "$GITHUB_OUTPUT"
@@ -63,6 +65,11 @@ jobs:
             echo "devicepkg=true" >> "$GITHUB_OUTPUT"
           else
             echo "devicepkg=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(kernel/|files/|pmaports/|APKBUILD|build\.sh)|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+            echo "packages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "packages=false" >> "$GITHUB_OUTPUT"
           fi
 
   check-device:
@@ -82,7 +89,8 @@ jobs:
           sh -n devices/nokia-n9/pmaports/device-nokia-n9/deviceinfo
           sh -n devices/nokia-n9/files/shell.env
           sh -n devices/nokia-n9/kernel/initramfs-init
-          for f in ci-artifact.sh debian/install.sh debian/cheip-session-x11 debian/n9-usb0 debian/n9-boot-ok; do
+          sh -n devices/nokia-n9/pmaports/linux-nokia-n9/APKBUILD
+          for f in build.sh kernel/prepare-tree.sh kernel/make-initramfs.sh ci-artifact.sh debian/install.sh debian/cheip-session-x11 debian/n9-usb0 debian/n9-boot-ok; do
             sh -n "devices/nokia-n9/$f"
           done
 
@@ -115,49 +123,19 @@ jobs:
       - name: Build embedded armhf initramfs.cpio
         run: |
           set -euo pipefail
-          INIT_DIR="$RUNNER_TEMP/initramfs"
-          rm -rf "$INIT_DIR" "$RUNNER_TEMP/bb"
-          mkdir -p "$INIT_DIR/bin" "$INIT_DIR/sbin" "$INIT_DIR/proc" "$INIT_DIR/sys" \
-                   "$INIT_DIR/dev" "$INIT_DIR/mnt/mydocs" "$INIT_DIR/newroot" "$RUNNER_TEMP/bb"
-          curl -fsSL -o "$RUNNER_TEMP/busybox-static.deb" \
-            "https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.37.0-6+b9_armhf.deb"
-          dpkg-deb -x "$RUNNER_TEMP/busybox-static.deb" "$RUNNER_TEMP/bb"
-          BB_BIN=$(find "$RUNNER_TEMP/bb" -type f -path '*/bin/busybox' | head -n 1)
-          test -n "$BB_BIN"
-          cp "$BB_BIN" "$INIT_DIR/bin/busybox"
-          chmod +x "$INIT_DIR/bin/busybox"
-          test "$(stat -c%s "$INIT_DIR/bin/busybox")" -gt 500000
-          file "$INIT_DIR/bin/busybox"
-          for cmd in sh mount umount mkdir sleep switch_root losetup mdev cat ls echo ifconfig ip telnetd dmesg sync; do
-            ln -sf /bin/busybox "$INIT_DIR/bin/$cmd"
-          done
-          cp "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/initramfs-init" "$INIT_DIR/init"
-          chmod +x "$INIT_DIR/init"
-          (cd "$INIT_DIR" && find . -print0 | cpio --null -ov --format=newc 2>/dev/null > "$RUNNER_TEMP/initramfs.cpio")
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          cp "$RUNNER_TEMP/initramfs.cpio" "$GITHUB_WORKSPACE/out/initramfs.cpio"
-          ls -lh "$GITHUB_WORKSPACE/out/initramfs.cpio"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/busybox-static.deb" \
+            "https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main/b/busybox/busybox-static_1.37.0-6+b9_armhf.deb"
+          mkdir -p out
+          sh devices/nokia-n9/kernel/make-initramfs.sh "$RUNNER_TEMP/busybox-static.deb" "$RUNNER_TEMP/initramfs.cpio"
+          cp "$RUNNER_TEMP/initramfs.cpio" out/initramfs.cpio
+          cpio -tv < out/initramfs.cpio
 
       - name: Clone Linux 6.6 LTS and apply RM-696 + openpvrsgx patches
         run: |
           git clone --depth 1 --branch linux-6.6.y \
             https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git \
             "$RUNNER_TEMP/linux-src"
-          cd "$RUNNER_TEMP/linux-src"
-          git apply --check "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
-          git apply "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
-          # Integrate open-source PowerVR SGX530 DRM driver (openpvrsgx 1.17.4948957, GPL-2.0 OR MIT)
-          rm -rf drivers/gpu/drm/pvrsgx
-          cp -a "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/pvrsgx" drivers/gpu/drm/pvrsgx
-          for p in "$GITHUB_WORKSPACE"/devices/nokia-n9/kernel/pvrsgx-patches/*.patch; do
-            [ -e "$p" ] && git apply "$p"
-          done
-          grep -q 'drivers/gpu/drm/pvrsgx/Kconfig' drivers/gpu/drm/Kconfig || \
-            echo 'source "drivers/gpu/drm/pvrsgx/Kconfig"' >> drivers/gpu/drm/Kconfig
-          grep -q 'pvrsgx/' drivers/gpu/drm/Makefile || \
-            echo 'obj-y			+= pvrsgx/' >> drivers/gpu/drm/Makefile
-          grep -q '^EXPORT_SYMBOL(__vmalloc_node_range);' mm/vmalloc.c || \
-            echo 'EXPORT_SYMBOL(__vmalloc_node_range);' >> mm/vmalloc.c
+          sh devices/nokia-n9/kernel/prepare-tree.sh "$RUNNER_TEMP/linux-src"
 
       - name: Configure and build zImage-dtb + omap3-n9.dtb + modules
         run: |
@@ -192,6 +170,48 @@ jobs:
             out/initramfs.cpio
             out/kernel.release
             out/modules.tar.gz
+          retention-days: 30
+
+  build-packages:
+    name: Build the postmarketOS packages (pmbootstrap)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    needs: [changes, check-device]
+    if: needs.changes.outputs.packages == 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          yes "" | pmbootstrap init || true
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          set -euo pipefail
+          # cheip-device-nokia-n9 depends on cheip-shell, which build-shell
+          # checks: an empty stand-in, as release.yml does
+          mkdir -p "$APORTS/cheip/cheip-shell"
+          printf '%s\n' "pkgname=cheip-shell" "pkgver=0.0.0" "pkgrel=0" "pkgdesc=\"stand-in for building device packages\"" \
+            "url=https://github.com/cheipstudio-cmyk/cheip-os" "arch=\"noarch\"" "license=\"GPL-3.0-or-later\"" "options=\"!check\"" \
+            'package() { install -Dm644 /dev/null "$pkgdir/usr/share/doc/$pkgname/stand-in"; }' > "$APORTS/cheip/cheip-shell/APKBUILD"
+          sh devices/nokia-n9/build.sh "$APORTS" || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          mkdir -p out
+          find "$WORK/packages" -name '*nokia-n9*.apk' -exec cp {} out/ \;
+          for f in out/*.apk; do echo "== $f"; tar -tzf "$f" 2>/dev/null | grep -vE '^\.|/$|/modules/.*/kernel/' ; done
+          # the kernel package holds what the bootloader takes and the GPU driver
+          tar -tzf out/linux-nokia-n9-*.apk 2>/dev/null > /tmp/k
+          grep -qx boot/zImage-dtb /tmp/k && grep -q 'pvrsrvkm_omap3630_sgx530_125.ko' /tmp/k
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-pmos-packages
+          path: out/*.apk
           retention-days: 30
 
   build-shell:
@@ -382,9 +402,9 @@ jobs:
           sudo install -Dm644 devices/nokia-n9/files/modules-load-nokia-n9.conf "$ROOT/etc/modules-load.d/nokia-n9.conf"
           sudo install -Dm644 devices/nokia-n9/files/modprobe-nokia-n9.conf "$ROOT/etc/modprobe.d/nokia-n9.conf"
           sudo install -Dm644 devices/nokia-n9/files/10-unmanaged-usb0.conf "$ROOT/etc/NetworkManager/conf.d/10-unmanaged-usb0.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/N950.conf "$ROOT/usr/share/alsa/ucm2/conf.d/N950/N950.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
+          sudo install -Dm644 devices/nokia-n9/files/N950.conf "$ROOT/usr/share/alsa/ucm2/conf.d/N950/N950.conf"
+          sudo install -Dm644 devices/nokia-n9/files/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
+          sudo install -Dm644 devices/nokia-n9/files/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
 
           # Bring up USB gadget networking (192.168.42.1/24), clear boot-tries, start cheip-shell
           sudo tee "$ROOT/etc/local.d/10-n9-usb0.start" >/dev/null <<'EOF'

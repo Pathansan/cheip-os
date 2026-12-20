@@ -3,7 +3,7 @@
 maintainer="Pathansan"
 pkgname=device-nokia-n9
 pkgver=1
-pkgrel=0
+pkgrel=1
 pkgdesc="Nokia N9 (RM-696)"
 url="https://nura.eco"
 arch="armv7"
@@ -11,6 +11,7 @@ license="MIT"
 depends="
 	alsa-utils
 	linux-firmware-ti-connectivity
+	linux-nokia-n9
 	postmarketos-base
 "
 makedepends="devicepkg-dev"

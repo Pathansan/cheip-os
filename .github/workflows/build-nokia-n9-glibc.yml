@@ -128,6 +128,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the same push may be building a new kernel: take that one, not the last
+          for i in $(seq 60); do
+            st=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --workflow build-nokia-n9-pmos.yml \
+              --json status --jq '[.[] | select(.status != "completed")] | length')
+            [ "$st" = 0 ] && break
+            echo "waiting for this commit's kernel build"; sleep 60
+          done
           sh devices/nokia-n9/ci-artifact.sh nokia-n9-linux-6.6-kernel /tmp/n9-kernel
 
       - name: Bootstrap Debian 12 armhf rootfs (zero proprietary blobs)
