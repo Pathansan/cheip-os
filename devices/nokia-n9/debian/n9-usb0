@@ -1,0 +1,5 @@
+#!/bin/sh
+# g_ether is built into the kernel; the computer takes 192.168.42.2
+i=0
+while [ ! -d /sys/class/net/usb0 ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+ip addr replace 192.168.42.1/24 dev usb0 && ip link set usb0 up

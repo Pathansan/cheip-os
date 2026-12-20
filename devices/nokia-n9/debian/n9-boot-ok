@@ -1,0 +1,15 @@
+#!/bin/sh
+# kernel/initramfs-init counts starts in /var/lib/n9/boot-tries and stops in
+# rescue mode after four that never got to the desktop. Clear the count once
+# the same shell process has been up for 30 seconds.
+i=0
+while [ $i -lt 60 ]; do
+	p=$(pgrep -o -x cheip-shell)
+	if [ -n "$p" ]; then
+		sleep "${N9_BOOT_OK_WAIT:-30}"
+		[ -d "/proc/$p" ] && { rm -f "${N9_STATE:-/var/lib/n9}/boot-tries"; sync; exit 0; }
+	fi
+	sleep 5; i=$((i + 1))
+done
+echo "n9-boot-ok: the shell never stayed up" >&2
+exit 1

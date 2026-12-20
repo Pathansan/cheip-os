@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- openbox under the Cheip shell: windows full size, no frames, no menus, no keys -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
+  <desktops><number>1</number></desktops>
+  <applications>
+    <application class="*"><decor>no</decor><maximized>yes</maximized><focus>yes</focus></application>
+  </applications>
+  <keyboard></keyboard>
+  <mouse><context name="Root"/></mouse>
+</openbox_config>

@@ -1,0 +1,18 @@
+[Unit]
+Description=X server for the Cheip OS shell
+After=systemd-udev-trigger.service systemd-user-sessions.service
+StartLimitIntervalSec=0
+
+[Service]
+# the shell's user (group "cheip-x") reads the access cookie, nobody else
+RuntimeDirectory=cheip-x
+RuntimeDirectoryMode=0750
+Group=cheip-x
+ExecStartPre=/bin/sh -c 'rm -f /run/cheip-x/Xauthority; xauth -q -f /run/cheip-x/Xauthority add :0 . "$(mcookie)"'
+ExecStartPre=/bin/chmod 640 /run/cheip-x/Xauthority
+ExecStart=/usr/lib/xorg/Xorg :0 vt7 -auth /run/cheip-x/Xauthority -nolisten tcp -noreset -nocursor -s 0 -dpms
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

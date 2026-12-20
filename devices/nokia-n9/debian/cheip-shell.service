@@ -1,0 +1,23 @@
+[Unit]
+Description=Cheip OS shell
+Requires=cheip-xorg.service
+After=cheip-xorg.service
+StartLimitIntervalSec=0
+
+[Service]
+User=user
+SupplementaryGroups=cheip-x video audio input
+WorkingDirectory=~
+Environment=DISPLAY=:0 XAUTHORITY=/run/cheip-x/Xauthority XDG_RUNTIME_DIR=/run/cheip-user
+RuntimeDirectory=cheip-user
+RuntimeDirectoryMode=0700
+# the crash count of cheip-session-x11 lives there
+RuntimeDirectoryPreserve=yes
+# the shell keeps its memory out of the swap (mlockall)
+LimitMEMLOCK=infinity
+ExecStart=/usr/libexec/cheip/cheip-session-x11
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

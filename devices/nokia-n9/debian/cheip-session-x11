@@ -1,0 +1,49 @@
+#!/bin/sh
+# Cheip OS on the Nokia N9, Debian (glibc) image: the shell as a full-screen
+# X11 window. Started by cheip-shell.service as the phone's user; systemd
+# starts it again when it ends.
+#
+# Settings can be overridden in /var/lib/cheip/shell.env (lines like
+# "export SLINT_BACKEND=winit-software").
+export DISPLAY="${DISPLAY:-:0}"
+export XDG_CURRENT_DESKTOP=cheip NO_AT_BRIDGE=1 GTK_A11Y=none
+# 480x854 at 1.3333 is 360x640 points, the size the interface is drawn for
+export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-1.3333}" SLINT_FULLSCREEN=1
+
+# The X server takes a few seconds to come up
+i=0
+while [ ! -S "/tmp/.X11-unix/X${DISPLAY#:}" ]; do
+	[ $i -ge 60 ] && { echo "cheip-session: no X server on $DISPLAY" >&2; exit 1; }
+	sleep 0.5; i=$((i + 1))
+done
+
+[ -r /var/lib/cheip/shell.env ] && . /var/lib/cheip/shell.env
+
+# OpenGL ES 2 on the SGX530 needs TI's user-space driver, which this image does
+# not ship. With it installed the shell draws on the GPU, without it on the CPU
+# (Mesa's llvmpipe is far slower than the shell's own software renderer).
+# Two quick crashes in a row on the GPU: the CPU, until the next start
+if [ -z "$SLINT_BACKEND" ]; then
+	F="$XDG_RUNTIME_DIR/gpu-ui-fails"; T="$XDG_RUNTIME_DIR/gpu-ui-started"
+	now=$(cut -d. -f1 /proc/uptime)
+	last=$(cat "$T" 2>/dev/null || echo 0)
+	n=$(cat "$F" 2>/dev/null || echo 0)
+	# a start the shell asked for (display size, apps update) is no crash
+	if [ -e "$XDG_RUNTIME_DIR/gpu-ui-planned" ]; then rm -f "$XDG_RUNTIME_DIR/gpu-ui-planned"; n=0
+	elif [ -e "$T" ] && [ $((now - last)) -lt 120 ]; then n=$((n + 1))
+	# once on the CPU, stay there: a long run on the CPU says nothing about the GPU
+	elif [ "$n" -lt 2 ]; then n=0; fi
+	echo "$n" > "$F"; echo "$now" > "$T"
+	pvr=
+	for d in /usr/lib/arm-linux-gnueabihf/dri /usr/lib/dri; do [ -e "$d/pvr_dri.so" ] && pvr=1; done
+	if [ -n "$pvr" ] && [ "$n" -lt 2 ] && [ ! -e /var/lib/cheip/gpu-ui-off ]; then
+		export SLINT_BACKEND=winit-femtovg MESA_LOADER_DRIVER_OVERRIDE=pvr
+	else
+		export SLINT_BACKEND=winit-software
+	fi
+fi
+echo "cheip-session: $SLINT_BACKEND"
+
+# keeps the one window full screen and without a frame
+openbox --config-file /etc/cheip/openbox-rc.xml &
+exec dbus-run-session -- /usr/bin/cheip-shell

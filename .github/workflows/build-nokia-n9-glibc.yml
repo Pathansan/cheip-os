@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - port/nokia-n9
+      - Pathansan/cheip-continue
     paths:
       - ".github/workflows/build-nokia-n9-glibc.yml"
+      - "devices/nokia-n9/debian/**"
+      - "devices/nokia-n9/ci-artifact.sh"
   workflow_dispatch:
 
 permissions:
@@ -125,12 +128,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/n9-kernel
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 \
-            --workflow "Build Nokia N9 (postmarketOS / Nura base)" --status success --limit 5 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading kernel artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+          sh devices/nokia-n9/ci-artifact.sh nokia-n9-linux-6.6-kernel /tmp/n9-kernel
 
       - name: Bootstrap Debian 12 armhf rootfs (zero proprietary blobs)
         run: |
@@ -140,7 +138,8 @@ jobs:
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
           sudo debootstrap --arch=armhf --variant=minbase \
-            --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity \
+            --components=main,non-free-firmware \
+            --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity,dbus,xauth,libxkbcommon-x11-0,procps \
             bookworm "$ROOT" https://deb.debian.org/debian
 
           # Install kernel modules (includes pvrsrvkm_omap3630_sgx530_125.ko when built from >= a65deba)
@@ -149,26 +148,24 @@ jobs:
           # Install glibc Cortex-A8 cheip-shell (X11/GLES2)
           sudo install -Dm755 /tmp/n9-shell-glibc/cheip-shell-glibc "$ROOT/usr/bin/cheip-shell"
 
-          # Install verified N9 device configs
-          sudo install -Dm644 devices/nokia-n9/files/91-n9-backlight.rules "$ROOT/etc/udev/rules.d/91-n9-backlight.rules"
-          sudo install -Dm644 devices/nokia-n9/files/92-n9-torch.rules "$ROOT/etc/udev/rules.d/92-n9-torch.rules"
-          sudo install -Dm644 devices/nokia-n9/files/modules-load-nokia-n9.conf "$ROOT/etc/modules-load.d/nokia-n9.conf"
-          sudo install -Dm644 devices/nokia-n9/files/modprobe-nokia-n9.conf "$ROOT/etc/modprobe.d/nokia-n9.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/N950.conf "$ROOT/usr/share/alsa/ucm2/conf.d/N950/N950.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
-          sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
-
-          # Configure users, hostname, SSH, watchdog safety
-          echo "nokia-n9" | sudo tee "$ROOT/etc/hostname" >/dev/null
-          sudo mkdir -p "$ROOT/etc/systemd/system.conf.d" "$ROOT/etc/ssh/sshd_config.d" "$ROOT/var/lib/n9"
-          printf '[Manager]\nRuntimeWatchdogSec=off\n' | sudo tee "$ROOT/etc/systemd/system.conf.d/10-watchdog.conf" >/dev/null
-          printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' | sudo tee "$ROOT/etc/ssh/sshd_config.d/10-n9.conf" >/dev/null
+          # N9 settings, session, USB network; also drops the SSH host keys
+          sudo sh devices/nokia-n9/debian/install.sh "$ROOT"
 
           sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
           sudo chroot "$ROOT" /bin/sh -euxc '
             echo "root:n9" | chpasswd
-            useradd -m -s /bin/bash -G video,audio,input,sudo user || true
+            groupadd -r cheip-x
+            useradd -m -s /bin/bash -G video,audio,input,sudo,cheip-x user
             echo "user:n9" | chpasswd
+          '
+          # every library the shell loads must be there (it opens the X11 ones by itself)
+          sudo chroot "$ROOT" /bin/sh -euc '
+            if ldd /usr/bin/cheip-shell | grep "not found"; then exit 1; fi
+            for l in libX11.so.6 libX11-xcb.so.1 libxcb.so.1 libXcursor.so.1 libXi.so.6 libxkbcommon-x11.so.0 libEGL.so.1 libGLESv2.so.2; do
+              [ -e "/usr/lib/arm-linux-gnueabihf/$l" ] || { echo "missing $l"; exit 1; }
+            done
+            if ls /etc/ssh/ssh_host_* 2>/dev/null; then echo "SSH host keys in a public image"; exit 1; fi
+            for u in ssh cheip-xorg cheip-shell n9-usb0 n9-boot-ok; do systemctl is-enabled "$u"; done
           '
           sudo rm -f "$ROOT/usr/bin/qemu-arm-static"
 
@@ -177,10 +174,15 @@ jobs:
           sudo mkfs.ext4 -F -L n9-glibc -d "$ROOT" "$IMG"
           gzip -6 "$IMG"
           ls -lh "${IMG}.gz"
+          # the modules in the image fit only this kernel: keep them together
+          cp /tmp/n9-kernel/zImage-dtb /tmp/n9-kernel/kernel.release out/
 
       - name: Upload glibc GPU-ready rootfs artifact
         uses: actions/upload-artifact@v4
         with:
           name: nokia-n9-debian-glibc-gles2-rootfs
-          path: out/nokia-n9-debian-glibc-gles2.ext4.gz
+          path: |
+            out/nokia-n9-debian-glibc-gles2.ext4.gz
+            out/zImage-dtb
+            out/kernel.release
           retention-days: 30

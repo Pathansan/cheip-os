@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - port/nokia-n9
+      - Pathansan/cheip-continue
     paths:
       - "devices/nokia-n9/**"
       - "shell/**"
@@ -81,6 +82,9 @@ jobs:
           sh -n devices/nokia-n9/pmaports/device-nokia-n9/deviceinfo
           sh -n devices/nokia-n9/files/shell.env
           sh -n devices/nokia-n9/kernel/initramfs-init
+          for f in ci-artifact.sh debian/install.sh debian/cheip-session-x11 debian/n9-usb0 debian/n9-boot-ok; do
+            sh -n "devices/nokia-n9/$f"
+          done
 
   build-kernel:
     name: Build Linux 6.6 LTS (omap3-n9)
@@ -290,11 +294,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/n9-kernel
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading kernel artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+          sh devices/nokia-n9/ci-artifact.sh nokia-n9-linux-6.6-kernel /tmp/n9-kernel
 
       - name: Download cheip-shell from current run
         if: needs.build-shell.result == 'success'
@@ -308,11 +308,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/n9-shell
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading cheip-shell artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-cheip-shell-armv7 -D /tmp/n9-shell
+          sh devices/nokia-n9/ci-artifact.sh nokia-n9-cheip-shell-armv7 /tmp/n9-shell
 
       - name: Build Alpine edge armv7 rootfs (postmarketOS/Nura base + cheip-shell)
         run: |

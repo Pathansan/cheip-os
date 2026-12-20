@@ -1,0 +1,9 @@
+[Unit]
+Description=Tell the startup script that the desktop was reached
+After=cheip-shell.service
+
+[Service]
+ExecStart=/usr/libexec/cheip/n9-boot-ok
+
+[Install]
+WantedBy=multi-user.target

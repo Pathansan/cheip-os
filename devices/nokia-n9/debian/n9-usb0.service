@@ -1,0 +1,11 @@
+[Unit]
+Description=USB network to a computer (usb0, 192.168.42.1)
+Before=network.target ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/cheip/n9-usb0
+
+[Install]
+WantedBy=multi-user.target
