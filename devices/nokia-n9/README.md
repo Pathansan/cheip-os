@@ -1,84 +1,59 @@
 # Nokia N9 (`nokia-n9` / RM-696)
 
-Early bring-up port scaffold for running **Cheip OS** on the **Nokia N9**
-(`TI OMAP3630`, `armv7`, **1 GB RAM**, 16/64 GB eMMC, 480×854 AMOLED,
+Hardware-verified bring-up port for running **Cheip OS** on the **Nokia N9**
+(`TI OMAP3630/DM3730 ES1.2`, `armv7`, **1 GB RAM**, 14.8 GiB eMMC on
+`/dev/mmcblk1`, 480×854 AMOLED DSI command-mode panel `nokia,pyrenees`,
 PowerVR SGX530).
 
-> **Status:** Untested on physical hardware (`status: "port"`, `works: []`).
-> Everything that can be prepared from upstream Linux and Nura/postmarketOS
-> sources is included here; real hardware verification and the remaining
-> N9-only DTS nodes require a physical Nokia N9 over USB.
+> **Note:** On this device, Cheip OS is already booting standalone from
+> permanently flashed `mtd2` (**Linux 6.6.164/6.6.165**) with Debian 12 +
+> X11/OpenGL ES 2 on the SGX530 GPU (using `pvrsgx` + patched `femtovg`).
+> This folder collects the upstream-facing port metadata and verified
+> kernel patch **without any vendor blobs, backups, or tokens**.
 
-## Why Nura/postmarketOS `nokia-n900` is used as reference
+## Critical Safety Rules (`RM-696`)
 
-The N900 (`OMAP3430`, 256 MB RAM) has an active Nura/postmarketOS v26.12
-port sharing the **`linux-postmarketos-omap` (7.1.5)** kernel family and
-PowerVR **SGX530** GPU. You **cannot** flash `nokia-n900` images onto an N9,
-but almost every driver the N9 needs is already built in
-`config-postmarketos-omap.armv7`.
+- **NEVER enable NOLO R&D mode (`0xFFFF -R 1`) or watchdog-disable flags**
+  (`no-omap-wd`, `no-ext-wd`, `no-lifeguard-reset`). Keep `R&D mode: disabled`
+  (`-R 0`).
+- **Use RAM-boot for kernel testing** (`0xFFFF -m kernel:zImage-dtb -l -b`
+  with **no custom cmdline**, **no separate initfs**, and OMAP3-only GZIP
+  kernel).
+- **Permanent kernel flashing:** `0xFFFF` cannot flash the N9 kernel
+  partition (`NOLO_FLASH_IMAGE` fails). Use Nokia's `flasher 3.12.1` with
+  the extracted `ape-algo` (`--flash-only=kernel`).
+- **Watchdogs:** keep `omap_wdt.early_enable=1 omap_wdt.timer_margin=30` in
+  `CONFIG_CMDLINE` with `CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y` and
+  `RuntimeWatchdogSec=off` in systemd. Never open and close `/dev/watchdog*`
+  without magic-close `V`.
 
-## What's included in this folder
+## Verified Hardware Facts (`RM-696`)
 
-- `device.json` — Cheip OS device metadata and honest `works` / `missing` lists.
-- `deviceinfo` — `armv7` / `omap3-n9` / 480×854 reference derived from `nokia-n900`.
-- `APKBUILD` + `files/shell.env` — `cheip-device-nokia-n9` package setting
-  `SLINT_BACKEND=linuxkms-software` (avoids Lumia MSM8226 MDP register writes
-  and the lack of a FOSS mainline SGX530 Mesa 3D driver).
-- `kernel/nokia-n9.config` — delta config fragment adding `CONFIG_SENSORS_LIS3_I2C=m`
-  and `CONFIG_AK8975=m` for sensors already present in `omap3-n9.dts`.
-- `kernel/0001-ARM-dts-omap3-n9-enable-wl1271-wifi-on-mcspi4.patch` — copied
-  verbatim from upstream `omap3-n950.dts` (reuses `vwlan_fixed`, `vctcxo`,
-  and `wlan_pins` already in `omap3-n950-n9.dtsi`). Verified to apply cleanly
-  with `git apply` against mainline `omap3-n9.dts`.
-- `kernel/0002-ARM-dts-omap3-n9-enable-twl4030-audio-vibra.patch` — enables
-  `twl_audio` / vibra from upstream `omap3-n950.dts`. Verified to apply cleanly
-  after `0001`.
-
-## Gap analysis: upstream `omap3-n9.dts` + `linux-postmarketos-omap` (7.1.5)
-
-### Already in mainline `omap3-n9.dts` / `omap3-n950-n9.dtsi`
-| Subsystem | Upstream DTS node | Driver in `config-postmarketos-omap.armv7` |
+| Subsystem | Status | Verified detail |
 |---|---|---|
-| RAM | `1 GB` (`0x80000000`, `0x40000000`) | Yes |
-| OneNAND | `ti,omap2-onenand` (`bootloader`, `config`, `kernel`, `log`, `var`, `moslo`) | `CONFIG_MTD_ONENAND_OMAP2=y` |
-| eMMC | `mmc2` (`vemmc`) | `CONFIG_MMC_OMAP_HS=y` |
-| USB OTG | `usb_otg_hs` (`usb2_phy`) | `CONFIG_USB_MUSB_OMAP2PLUS=y`, `CONFIG_TWL4030_USB=y` |
-| PMIC & keys | `ti,twl5031`, `twl_keypad` (Volume Up/Down) | `CONFIG_TWL4030_CORE=y`, `CONFIG_KEYBOARD_TWL4030=m` |
-| Accelerometer | `st,lis3lv02d` | Added in `kernel/nokia-n9.config` (`CONFIG_SENSORS_LIS3_I2C=m`) |
-| Magnetometer | `asahi-kasei,ak8975` | Added in `kernel/nokia-n9.config` (`CONFIG_AK8975=m`) |
-| Camera & flash | `nokia,smia`, `ams,as3645a` | `CONFIG_VIDEO_OMAP3=m` |
-| Modem (HSI) | `nokia,n9-modem` | `CONFIG_OMAP_SSI=m`, `CONFIG_CMT_SPEECH=m` |
-| Bluetooth | `ti,wl1271-bluetooth-nokia` | Verify driver/firmware |
+| Display | Working | `nokia,pyrenees` 480×854 AMOLED DSI command-mode (`panel-dsi-cm`, `omapdrm`) |
+| Touchscreen | Working | `atmel_mxt_ts` at `1-004b` with `maxtouch.cfg` (`X479Y853`) |
+| Wi-Fi | Working | **SDIO on `&mmc3`** (NOT `&mcspi4` — only the N950 uses SPI), `ti1273.bin` |
+| GPU | Working | PowerVR SGX530 (`pvrsgx` / Xorg GLES2, ~58 fps `es2gears`) |
+| Audio | Working | `0x19` (`tlv320dac33`), `0x60` (`tpa6130a2`), `sound/soc/ti/n950.c` |
+| Battery / Charging | Working | `0x55` (`bq27521` fuel gauge), `0x6b` (`bq24156` USB charger) |
+| USB Gadget | Working | `g_ether` (`0525:a4a2`), static `192.168.42.1/24` on `usb0` |
+| eMMC | Working | `/dev/mmcblk1` (`p1` VFAT `MyDocs`, `p2` rootfs, `p3` `/home`) |
+| Backlight / AOD | Working | Brightness control + always-on display (double-tap wake) |
+| Watchdogs | Working | `omap_wdt` + `twl4030_wdt` (`WDOG_HW_RUNNING` auto-ping, stable 45+ min) |
+| Proximity (`apds990x`) | Detected | Present at `0x39` on `&i2c2`; driver/DT wiring not yet enabled |
+| Modem / BT / Camera / Suspend | Missing | Not yet brought up |
 
-### Still missing (needs physical N9 / Harmattan dump — NOT guessed here)
-These were intentionally **not** fabricated as patches because exact RM-696
-GPIOs, regulators, and panel timings must be verified from the Harmattan
-GPL board data (`board-rm680`/`board-rx71`) or live hardware:
+## Files in this folder
 
-1. **Display (DSI command-mode AMOLED, 480×854, `pyrenees`):** note that
-   upstream `omap3-n950.dts` uses `nokia,himalaya` (480×864 TFT), and mainline
-   `drivers/gpu/drm/panel/panel-dsi-cm.c` only matches `tpo,taal`,
-   `nokia,himalaya`, and `motorola,droid4-panel`. N9 AMOLED needs its real
-   panel compatible/init sequence + verified reset/TE GPIOs.
-2. **Touchscreen (`atmel_mxt_ts`):** `CONFIG_TOUCHSCREEN_ATMEL_MXT=m` is
-   already enabled; needs I2C bus/address, IRQ GPIO, and reset GPIO.
-3. **Battery & charging (`bq27xxx` / `bq2415x`):** both drivers are already
-   enabled; needs I2C nodes and board parameters.
-4. **Audio codec routing:** `twl_audio` is enabled by patch `0002`; ALSA UCM
-   files and codec routing are still needed.
-5. **GPU (PowerVR SGX530):** no FOSS mainline Mesa 3D driver. Initial Cheip OS
-   UI uses `SLINT_BACKEND=linuxkms-software`; investigate `pvrports` /
-   `openpvrsgx` separately after display works.
-
-## Bring-up checklist (with a physical Nokia N9)
-
-1. Install `pmbootstrap` on a Linux host (`armv7`).
-2. Collect stock Harmattan kernel config, board data, mixer paths, and
-   firmware list into `../nokia-n9-dump/` (never commit vendor blobs).
-3. Boot Nura/postmarketOS `console` using `linux-postmarketos-omap` +
-   `omap3-n9.dtb` and confirm USB SSH (`ssh user@172.16.42.1`).
-4. Verify `0001` (Wi-Fi on `mcspi4`) and `0002` (`twl_audio`), one patch per boot.
-5. Add `0003` (display/AMOLED), `0004` (touch), and `0005` (battery/charging)
-   using verified RM-696 GPIOs and timings.
-6. Build Cheip OS with `sh scripts/pmaports-cheip.sh` and test `cheip-shell`
-   with `linuxkms-software`.
+- `device.json` — Cheip OS device metadata and verified `works` / `missing` lists.
+- `deviceinfo` — `armv7` / `omap3-n9` / 480×854 device info.
+- `APKBUILD` + `files/shell.env` — `cheip-device-nokia-n9` package setting
+  `SLINT_BACKEND=linuxkms-software` as a safe KMS fallback when `pvrsgx`/X11
+  is not active (prevents Lumia MSM8226 MDP register writes).
+- `kernel/nokia-n9.config` — sensor delta config over `linux-postmarketos-omap` (7.1.5).
+- `kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch` — the
+  hardware-verified **Linux 6.6** kernel patch covering `omap3-n9.dts`,
+  `omap3-n950-n9.dtsi`, `omap36xx.dtsi`, `panel-dsi-cm.c`, `dispc.c`,
+  `omap_drv.c`, `bq27xxx_battery.c`, `twl4030_wdt.c`, `tlv320dac33.c`,
+  `sound/soc/ti/n950.c`, and `mm/vmalloc.c`.

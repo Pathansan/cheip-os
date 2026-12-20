@@ -5,23 +5,28 @@
   "pmos_device": "nokia-n9",
   "status": "port",
   "maintainer": "Pathansan",
-  "works": [],
-  "missing": [
+  "works": [
     "display",
     "touch",
     "usb",
-    "battery",
-    "charging",
     "wifi",
     "gpu",
     "gpu-ui",
-    "bluetooth",
     "audio",
-    "sensors",
-    "modem",
-    "camera",
-    "suspend"
+    "battery",
+    "charging",
+    "backlight",
+    "aod",
+    "watchdog"
   ],
-  "install": "emmc",
-  "notes": "TI OMAP3630 (ARMv7 Cortex-A8), 1 GB RAM, 16/64 GB eMMC, PowerVR SGX530, 480x854 AMOLED (DSI command mode). Uses Nura/postmarketOS linux-postmarketos-omap (7.1.5, shared with nokia-n900) as the kernel base. Mainline omap3-n9.dts already defines RAM, OneNAND partitions (including kernel/moslo), mmc2 (eMMC), usb_otg_hs, twl5031, volume keys, accelerometer (lis3lv02d), magnetometer (ak8975), camera (smia/as3645a), modem (HSI), and h4p Bluetooth. Patches 0001 and 0002 enable wl1271 Wi-Fi on mcspi4 and twl4030-audio/vibra from upstream omap3-n950.dts (untested on RM-696). AMOLED panel (pyrenees), touchscreen (atmel_mxt_ts), battery/charger (bq27xxx/bq2415x), and audio codec routing are still missing and need verified RM-696 board data. GPU is PowerVR SGX530 (no FOSS mainline Mesa 3D driver; initial UI uses linuxkms-software via files/shell.env)."
+  "missing": [
+    "modem",
+    "bluetooth",
+    "camera",
+    "proximity",
+    "suspend",
+    "android"
+  ],
+  "install": "flasher",
+  "notes": "TI OMAP3630/DM3730 ES1.2 (ARMv7 Cortex-A8), 1 GB RAM, 14.8 GiB eMMC (/dev/mmcblk1), 480x854 AMOLED DSI command-mode (nokia,pyrenees), Atmel maXTouch (1-004b, maxtouch.cfg), PowerVR SGX530. Kernel: Linux 6.6.164/6.6.165 with kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch. IMPORTANT: Wi-Fi is on SDIO (&mmc3), NOT &mcspi4 (only N950 uses SPI). Verified live I2C devices on &i2c2: 0x55 (bq27521 fuel gauge), 0x6b (bq24156 USB charger), 0x19 (tlv320dac33), 0x60 (tpa6130a2), 0x39 (apds990x). Permanent kernel flashing uses Nokia flasher 3.12.1 + extracted APE algorithm (0xFFFF only works for RAM-boot). Watchdogs (omap_wdt + twl4030_wdt) are stable via CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y; NEVER enable NOLO R&D mode or watchdog-disable flags. Shell currently runs via X11 + OpenGL ES 2 on SGX530 (pvrsgx) with femtovg optimizations."
 }

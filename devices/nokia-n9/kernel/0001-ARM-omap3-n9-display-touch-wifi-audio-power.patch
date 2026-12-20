@@ -1,0 +1,1291 @@
+diff --git a/arch/arm/boot/dts/ti/omap/omap3-n9.dts b/arch/arm/boot/dts/ti/omap/omap3-n9.dts
+index a3cf3f443..d496553d5 100644
+--- a/arch/arm/boot/dts/ti/omap/omap3-n9.dts
++++ b/arch/arm/boot/dts/ti/omap/omap3-n9.dts
+@@ -13,6 +13,59 @@
+ / {
+ 	model = "Nokia N9";
+ 	compatible = "nokia,omap3-n9", "ti,omap3630", "ti,omap3";
++
++	/*
++	 * The bq27521 has no usable state of charge, so it is estimated from
++	 * this generic 4.20 V Li-ion table (not measured on the N9's BV-5JW).
++	 */
++	battery: battery {
++		compatible = "simple-battery";
++		device-chemistry = "lithium-ion";
++		voltage-max-design-microvolt = <4200000>;
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 =
++			<4186000 100>, <4126000 95>, <4078000 90>,
++			<4036000 85>, <3997000 80>, <3962000 75>,
++			<3932000 70>, <3904000 65>, <3874000 60>,
++			<3839000 55>, <3809000 50>, <3792000 45>,
++			<3780000 40>, <3772000 35>, <3764000 30>,
++			<3752000 25>, <3731000 20>, <3704000 16>,
++			<3677000 13>, <3670000 11>, <3668000 10>,
++			<3666000 9>, <3662000 8>, <3658000 7>, <3648000 6>,
++			<3624000 5>, <3580000 4>, <3518000 3>, <3434000 2>,
++			<3310000 1>, <3000000 0>;
++	};
++};
++
++&omap3_pmx_core {
++	mmc3_pins: mmc3-pins {
++		pinctrl-single,pins = <
++			OMAP3_CORE1_IOPAD(0x21d2, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_clk */
++			OMAP3_CORE1_IOPAD(0x21d0, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_cmd */
++			OMAP3_CORE1_IOPAD(0x2164, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_dat0 */
++			OMAP3_CORE1_IOPAD(0x2166, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_dat1 */
++			OMAP3_CORE1_IOPAD(0x2168, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_dat2 */
++			OMAP3_CORE1_IOPAD(0x216a, PIN_INPUT_PULLUP | MUX_MODE3) /* sdmmc3_dat3 */
++		>;
++	};
++
++	dsi_pins: dsi-pins {
++		pinctrl-single,pins = <
++			OMAP3_CORE1_IOPAD(0x20dc, PIN_OUTPUT | MUX_MODE1) /* dsi_dx0 - data0+ */
++			OMAP3_CORE1_IOPAD(0x20de, PIN_OUTPUT | MUX_MODE1) /* dsi_dy0 - data0- */
++			OMAP3_CORE1_IOPAD(0x20e0, PIN_OUTPUT | MUX_MODE1) /* dsi_dx1 - clk+   */
++			OMAP3_CORE1_IOPAD(0x20e2, PIN_OUTPUT | MUX_MODE1) /* dsi_dy1 - clk-   */
++			OMAP3_CORE1_IOPAD(0x20e4, PIN_OUTPUT | MUX_MODE1) /* dsi_dx2 - data1+ */
++			OMAP3_CORE1_IOPAD(0x20e6, PIN_OUTPUT | MUX_MODE1) /* dsi_dy2 - data1- */
++		>;
++	};
++
++	display_pins: display-pins {
++		pinctrl-single,pins = <
++			OMAP3_CORE1_IOPAD(0x20ca, PIN_INPUT | MUX_MODE4) /* gpio 62 - display te */
++			OMAP3_CORE1_IOPAD(0x20fe, PIN_OUTPUT | MUX_MODE4) /* gpio 87 - display reset */
++		>;
++	};
+ };
+ 
+ &i2c2 {
+@@ -82,3 +135,145 @@ &twl_keypad {
+ 			 MATRIX_KEY(7, 8, KEY_VOLUMEDOWN)
+ 			 >;
+ };
++
++&dss {
++	status = "okay";
++
++	vdda_video-supply = <&vdac>;
++};
++
++&dsi {
++	status = "okay";
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&dsi_pins>;
++
++	vdd-supply = <&vpll2>;
++
++	port {
++		dsi_out_ep: endpoint {
++			remote-endpoint = <&lcd0_in>;
++			lanes = <2 3 4 5 0 1>;
++		};
++	};
++
++	lcd0: panel@0 {
++		compatible = "nokia,pyrenees", "panel-dsi-cm";
++		reg = <0>;
++		label = "lcd0";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&display_pins>;
++
++		vpnl-supply = <&vmmc2>;
++		vddi-supply = <&vio>;
++
++		reset-gpios = <&gpio3 23 GPIO_ACTIVE_HIGH>;	/* 87 */
++		te-gpios = <&gpio2 30 GPIO_ACTIVE_HIGH>;	/* 62 */
++
++		width-mm = <48>; /* 48.240 mm */
++		height-mm = <87>; /* 86.832 mm */
++
++		port {
++			lcd0_in: endpoint {
++				remote-endpoint = <&dsi_out_ep>;
++			};
++		};
++	};
++};
++
++/* VWLAN is the SDIO host's vmmc, which needs a voltage for the card's OCR */
++&vwlan_fixed {
++	regulator-min-microvolt = <1800000>;
++	regulator-max-microvolt = <1800000>;
++	startup-delay-us = <70000>;
++};
++
++/* Retail N9 (board rev >= 0x0301): WL1271 on SDIO, unlike the N950's SPI */
++&mmc3 {
++	status = "okay";
++	vmmc-supply = <&vwlan_fixed>;
++	bus-width = <4>;
++	non-removable;
++	ti,non-removable;
++	cap-power-off-card;
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc3_pins &wlan_pins>;
++
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	wlcore: wlcore@2 {
++		compatible = "ti,wl1271";
++		reg = <2>;
++		interrupts-extended = <&gpio2 10 IRQ_TYPE_LEVEL_HIGH>; /* gpio 42 */
++		ref-clock-frequency = <38400000>;
++		clock-xtal;
++	};
++};
++
++/*
++ * Audio, after Nokia's board-rm696.c: TWL5031 on McBSP3 for earpiece and
++ * loudspeaker, TLV320DAC33 on McBSP2 for headphones through a TPA6140A2.
++ */
++/ {
++	vbat: regulator-vbat {
++		compatible = "regulator-fixed";
++		regulator-name = "VBAT";
++		regulator-min-microvolt = <3700000>;
++		regulator-max-microvolt = <3700000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	sound: sound {
++		compatible = "nokia,n950-audio";
++		model = "N950"; /* matches the shared UCM profile */
++		nokia,cpu-dai = <&mcbsp3>, <&mcbsp2>;
++		nokia,audio-codec = <&dac33>;
++		nokia,headphone-amplifier = <&tpa6140a2>;
++		speaker-amplifier-gpios = <&twl_gpio 7 GPIO_ACTIVE_HIGH>;
++	};
++};
++
++&mcbsp2 {
++	status = "okay";
++};
++
++&mcbsp3 {
++	status = "okay";
++};
++
++&twl {
++	twl_audio: audio {
++		compatible = "ti,twl4030-audio";
++		ti,enable-vibra = <1>;
++
++		codec {
++			ti,digimic_delay = <0>;
++			ti,ramp_delay_value = <2>;
++			ti,offset_cncl_path = <0x20>;
++		};
++	};
++};
++
++&i2c2 {
++	dac33: audio-codec@19 {
++		compatible = "ti,tlv320dac33";
++		reg = <0x19>;
++		interrupts-extended = <&gpio2 21 IRQ_TYPE_EDGE_RISING>; /* 53 */
++		reset-gpios = <&gpio2 28 GPIO_ACTIVE_HIGH>; /* 60 */
++		AVDD-supply = <&vaux4>;
++		DVDD-supply = <&vio>;
++		IOVDD-supply = <&vio>;
++		ti,burst-bclkdiv = <3>;
++		ti,keep-bclk;
++		#sound-dai-cells = <0>;
++	};
++
++	tpa6140a2: amplifier@60 {
++		compatible = "ti,tpa6140a2";
++		reg = <0x60>;
++		Vdd-supply = <&vbat>;
++	};
++};
+diff --git a/arch/arm/boot/dts/ti/omap/omap3-n950-n9.dtsi b/arch/arm/boot/dts/ti/omap/omap3-n950-n9.dtsi
+index aa4fcdbed..d82fb61a2 100644
+--- a/arch/arm/boot/dts/ti/omap/omap3-n950-n9.dtsi
++++ b/arch/arm/boot/dts/ti/omap/omap3-n950-n9.dtsi
+@@ -130,6 +130,12 @@ OMAP3_CORE1_IOPAD(0x2178, PIN_OUTPUT | MUX_MODE0)		/* uart2_tx */
+ 			OMAP3_CORE1_IOPAD(0x217a, PIN_INPUT | MUX_MODE0)		/* uart2_rx */
+ 		>;
+ 	};
++
++	ts_pins: ts-pins {
++		pinctrl-single,pins = <
++			OMAP3_CORE1_IOPAD(0x20f2, PIN_OUTPUT | MUX_MODE4)	/* dss_data11.gpio_81 -> TRESX */
++		>;
++	};
+ };
+ 
+ &omap3_pmx_core2 {
+@@ -161,6 +167,14 @@ twl_power: power {
+ 	};
+ };
+ 
++/*
++ * The battery is charged by a bq2415x. twl4030_charger drives TWL4030 charger
++ * registers that the TWL5031 does not have (it resets the N950).
++ */
++&charger {
++	status = "disabled";
++};
++
+ &twl_gpio {
+ 	ti,pullups = <0x000001>; /* BIT(0) */
+ 	ti,pulldowns = <0x008106>; /* BIT(1) | BIT(2) | BIT(8) | BIT(15) */
+@@ -188,6 +202,7 @@ &vaux1 {
+ 	regulator-name = "vaux1";
+ 	regulator-min-microvolt = <2800000>;
+ 	regulator-max-microvolt = <2800000>;
++	regulator-always-on; /* needed for Atmel maXTouch */
+ };
+ 
+ /* CSI-2 receiver */
+@@ -250,6 +265,7 @@ &vio {
+ 	regulator-name = "vio";
+ 	regulator-min-microvolt = <1800000>;
+ 	regulator-max-microvolt = <1800000>;
++	regulator-always-on; /* needed for Atmel maXTouch */
+ };
+ 
+ &i2c2 {
+@@ -272,6 +288,37 @@ as3645a_indicator: indicator@1 {
+ 			led-max-microamp = <10000>;
+ 		};
+ 	};
++
++	touch@4b {
++		compatible = "atmel,maxtouch";
++		reg = <0x4b>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&ts_pins>;
++
++		interrupt-parent = <&gpio2>;
++		interrupts = <29 IRQ_TYPE_EDGE_FALLING>; /* gpio_61 */
++		reset-gpios = <&gpio3 17 GPIO_ACTIVE_LOW>; /* gpio_81 */
++	};
++
++	bq27521: battery@55 {
++		compatible = "ti,bq27521";
++		reg = <0x55>;
++		power-supplies = <&bq24156>;
++		monitored-battery = <&battery>;
++	};
++
++	bq24156: charger@6b {
++		compatible = "ti,bq24156";
++		reg = <0x6b>;
++
++		ti,current-limit = <500>;
++		ti,weak-battery-voltage = <3400>;
++		ti,battery-regulation-voltage = <4200>;
++		ti,charge-current = <550>;
++		ti,termination-current = <50>;
++		ti,resistor-sense = <68>;
++	};
+ };
+ 
+ &i2c3 {
+@@ -502,3 +549,12 @@ &aes1_target {
+ &aes2_target {
+ 	status = "disabled";
+ };
++
++/*
++ * PowerVR SGX530 at CORE/2 (195 MHz with the 390 MHz CORE clock) instead of
++ * the reset default CORE/3 (130 MHz): Harmattan runs it at up to 200 MHz.
++ */
++&sgx_module {
++	assigned-clocks = <&sgx_fck>;
++	assigned-clock-rates = <195200000>;
++};
+diff --git a/arch/arm/boot/dts/ti/omap/omap36xx.dtsi b/arch/arm/boot/dts/ti/omap/omap36xx.dtsi
+index cba8ba516..c217094b5 100644
+--- a/arch/arm/boot/dts/ti/omap/omap36xx.dtsi
++++ b/arch/arm/boot/dts/ti/omap/omap36xx.dtsi
+@@ -212,10 +212,11 @@ sgx_module: target-module@50000000 {
+ 			#size-cells = <1>;
+ 			ranges = <0 0x50000000 0x2000000>;
+ 
+-			/*
+-			 * Closed source PowerVR driver, no child device
+-			 * binding or driver in mainline
+-			 */
++			gpu@0 {
++				compatible = "ti,omap3630-gpu", "img,powervr-sgx530";
++				reg = <0x0 0x2000000>; /* 32MB */
++				interrupts = <21>;
++			};
+ 		};
+ 	};
+ 
+diff --git a/drivers/gpu/drm/Kconfig b/drivers/gpu/drm/Kconfig
+index a2b4c97bc..089bb1226 100644
+--- a/drivers/gpu/drm/Kconfig
++++ b/drivers/gpu/drm/Kconfig
+@@ -436,3 +436,4 @@ config DRM_LIB_RANDOM
+ config DRM_PRIVACY_SCREEN
+ 	bool
+ 	default n
++source "drivers/gpu/drm/pvrsgx/Kconfig"
+diff --git a/drivers/gpu/drm/Makefile b/drivers/gpu/drm/Makefile
+index 7a84b3cdd..1c446c2ac 100644
+--- a/drivers/gpu/drm/Makefile
++++ b/drivers/gpu/drm/Makefile
+@@ -198,3 +198,4 @@ obj-$(CONFIG_DRM_HYPERV) += hyperv/
+ obj-y			+= solomon/
+ obj-$(CONFIG_DRM_SPRD) += sprd/
+ obj-$(CONFIG_DRM_LOONGSON) += loongson/
++obj-y			+= pvrsgx/
+diff --git a/drivers/gpu/drm/omapdrm/dss/dispc.c b/drivers/gpu/drm/omapdrm/dss/dispc.c
+index c26aab493..33226c7b2 100644
+--- a/drivers/gpu/drm/omapdrm/dss/dispc.c
++++ b/drivers/gpu/drm/omapdrm/dss/dispc.c
+@@ -2810,8 +2810,19 @@ int dispc_ovl_setup(struct dispc_device *dispc,
+ 		oi->zorder, oi->pre_mult_alpha, oi->global_alpha,
+ 		oi->rotation_type, replication, vm, mem_to_mem,
+ 		oi->color_encoding, oi->color_range);
++	if (r)
++		return r;
+ 
+-	return r;
++	if (mgr_fld_read(dispc, channel, DISPC_MGR_FLD_STALLMODE) &&
++	    dispc_has_feature(dispc, FEAT_OMAP3_DSI_FIFO_BUG)) {
++		u32 fifo_low, fifo_high;
++
++		dispc_ovl_compute_fifo_thresholds(dispc, plane, &fifo_low,
++						  &fifo_high, false, true);
++		dispc_ovl_set_fifo_threshold(dispc, plane, fifo_low, fifo_high);
++	}
++
++	return 0;
+ }
+ 
+ int dispc_wb_setup(struct dispc_device *dispc,
+diff --git a/drivers/gpu/drm/omapdrm/omap_drv.c b/drivers/gpu/drm/omapdrm/omap_drv.c
+index 13790d3ac..e90c06ffb 100644
+--- a/drivers/gpu/drm/omapdrm/omap_drv.c
++++ b/drivers/gpu/drm/omapdrm/omap_drv.c
+@@ -75,36 +75,12 @@ static void omap_atomic_commit_tail(struct drm_atomic_state *old_state)
+ 	/* Apply the atomic update. */
+ 	drm_atomic_helper_commit_modeset_disables(dev, old_state);
+ 
+-	if (priv->omaprev != 0x3430) {
+-		/* With the current dss dispc implementation we have to enable
+-		 * the new modeset before we can commit planes. The dispc ovl
+-		 * configuration relies on the video mode configuration been
+-		 * written into the HW when the ovl configuration is
+-		 * calculated.
+-		 *
+-		 * This approach is not ideal because after a mode change the
+-		 * plane update is executed only after the first vblank
+-		 * interrupt. The dispc implementation should be fixed so that
+-		 * it is able use uncommitted drm state information.
+-		 */
+-		drm_atomic_helper_commit_modeset_enables(dev, old_state);
+-		omap_atomic_wait_for_completion(dev, old_state);
+-
+-		drm_atomic_helper_commit_planes(dev, old_state, 0);
+-
+-		drm_atomic_helper_commit_hw_done(old_state);
+-	} else {
+-		/*
+-		 * OMAP3 DSS seems to have issues with the work-around above,
+-		 * resulting in endless sync losts if a crtc is enabled without
+-		 * a plane. For now, skip the WA for OMAP3.
+-		 */
+-		drm_atomic_helper_commit_planes(dev, old_state, 0);
++	drm_atomic_helper_commit_modeset_enables(dev, old_state);
++	omap_atomic_wait_for_completion(dev, old_state);
+ 
+-		drm_atomic_helper_commit_modeset_enables(dev, old_state);
++	drm_atomic_helper_commit_planes(dev, old_state, 0);
+ 
+-		drm_atomic_helper_commit_hw_done(old_state);
+-	}
++	drm_atomic_helper_commit_hw_done(old_state);
+ 
+ 	/*
+ 	 * Wait for completion of the page flips to ensure that old buffers
+diff --git a/drivers/gpu/drm/panel/panel-dsi-cm.c b/drivers/gpu/drm/panel/panel-dsi-cm.c
+index 6b3f4d664..607d32bd1 100644
+--- a/drivers/gpu/drm/panel/panel-dsi-cm.c
++++ b/drivers/gpu/drm/panel/panel-dsi-cm.c
+@@ -15,6 +15,7 @@
+ #include <linux/regulator/consumer.h>
+ 
+ #include <drm/drm_connector.h>
++#include <drm/drm_crtc.h>
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+ #include <drm/drm_panel.h>
+@@ -32,6 +33,10 @@ static const struct of_device_id dsicm_of_match[];
+ struct dsic_panel_data {
+ 	u32 xres;
+ 	u32 yres;
++	u8 address_mode;	/* MY, MX and MV bits of the DCS address mode */
++	u8 address_mode_rotated; /* the same, for the rotated (landscape) mode */
++	bool rotatable;	/* offers the mode turned by 90 degrees, done by the panel */
++	bool partial;	/* scan only the panel rows that are shown */
+ 	u32 refresh;
+ 	u32 width_mm;
+ 	u32 height_mm;
+@@ -44,6 +49,9 @@ struct panel_drv_data {
+ 	struct mipi_dsi_device *dsi;
+ 	struct drm_panel panel;
+ 	struct drm_display_mode mode;
++	struct drm_connector *connector;
++	u16 cur_w, cur_h;	/* the mode being shown */
++	bool rotated;
+ 
+ 	struct mutex lock;
+ 
+@@ -174,17 +182,74 @@ static int dsicm_set_update_window(struct panel_drv_data *ddata)
+ 	struct mipi_dsi_device *dsi = ddata->dsi;
+ 	int r;
+ 
+-	r = mipi_dsi_dcs_set_column_address(dsi, 0, ddata->mode.hdisplay - 1);
++	r = mipi_dsi_dcs_set_column_address(dsi, 0, ddata->cur_w - 1);
+ 	if (r < 0)
+ 		return r;
+ 
+-	r = mipi_dsi_dcs_set_page_address(dsi, 0, ddata->mode.vdisplay - 1);
++	r = mipi_dsi_dcs_set_page_address(dsi, 0, ddata->cur_h - 1);
+ 	if (r < 0)
+ 		return r;
+ 
+ 	return 0;
+ }
+ 
++/*
++ * The MY, MX and MV bits (7-5) of the address mode set the order in which
++ * the panel writes a frame into its memory, so the panel itself can turn
++ * the picture.
++ */
++static int dsicm_set_address_mode(struct panel_drv_data *ddata)
++{
++	u8 mode;
++	int r;
++
++	const struct dsic_panel_data *pd = ddata->panel_data;
++	u8 want = ddata->rotated ? pd->address_mode_rotated : pd->address_mode;
++
++	if (!pd->rotatable && !want)
++		return 0;
++
++	r = dsicm_dcs_read_1(ddata, MIPI_DCS_GET_ADDRESS_MODE, &mode);
++	if (r)
++		return r;
++
++	mode &= ~0xe0;
++	mode |= want;
++
++	return dsicm_dcs_write_1(ddata, MIPI_DCS_SET_ADDRESS_MODE, mode);
++}
++
++/*
++ * The panel has 864 lines but shows 854: let it scan only the shown ones,
++ * otherwise the unwritten rest of its memory is displayed as a stripe of
++ * noise at the edge of the picture. With rows and columns exchanged (MV)
++ * the panel's rows run along x.
++ */
++static int dsicm_set_partial_mode(struct panel_drv_data *ddata)
++{
++	const struct dsic_panel_data *pd = ddata->panel_data;
++	u16 end;
++	u8 buf[4];
++	int r;
++
++	if (!pd->partial)
++		return 0;
++
++	end = max(pd->xres, pd->yres) - 1;
++	buf[0] = 0;
++	buf[1] = 0;
++	buf[2] = end >> 8;
++	buf[3] = end & 0xff;
++
++	r = mipi_dsi_dcs_write(ddata->dsi, MIPI_DCS_SET_PARTIAL_ROWS,
++			       buf, sizeof(buf));
++	if (r < 0)
++		return r;
++
++	r = mipi_dsi_dcs_write(ddata->dsi, MIPI_DCS_ENTER_PARTIAL_MODE, NULL, 0);
++	return r < 0 ? r : 0;
++}
++
+ static int dsicm_bl_update_status(struct backlight_device *dev)
+ {
+ 	struct panel_drv_data *ddata = dev_get_drvdata(&dev->dev);
+@@ -280,11 +345,35 @@ static void dsicm_hw_reset(struct panel_drv_data *ddata)
+ 	usleep_range(5000, 10000);
+ }
+ 
++/*
++ * Pick the orientation from the mode the CRTC is being set to: a mode wider
++ * than tall means the panel has to turn the picture (rotatable panels).
++ */
++static void dsicm_pick_orientation(struct panel_drv_data *ddata)
++{
++	const struct dsic_panel_data *pd = ddata->panel_data;
++	struct drm_connector *c = ddata->connector;
++	bool rotated = false;
++
++	if (pd->rotatable && c && c->state && c->state->crtc &&
++	    c->state->crtc->state && c->state->crtc->state->enable) {
++		const struct drm_display_mode *m = &c->state->crtc->state->mode;
++
++		rotated = m->hdisplay > m->vdisplay;
++	}
++
++	ddata->rotated = rotated;
++	ddata->cur_w = rotated ? pd->yres : pd->xres;
++	ddata->cur_h = rotated ? pd->xres : pd->yres;
++}
++
+ static int dsicm_power_on(struct panel_drv_data *ddata)
+ {
+ 	u8 id1, id2, id3;
+ 	int r;
+ 
++	dsicm_pick_orientation(ddata);
++
+ 	dsicm_hw_reset(ddata);
+ 
+ 	ddata->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
+@@ -310,10 +399,18 @@ static int dsicm_power_on(struct panel_drv_data *ddata)
+ 	if (r)
+ 		goto err;
+ 
++	r = dsicm_set_address_mode(ddata);
++	if (r)
++		goto err;
++
+ 	r = dsicm_set_update_window(ddata);
+ 	if (r)
+ 		goto err;
+ 
++	r = dsicm_set_partial_mode(ddata);
++	if (r)
++		goto err;
++
+ 	r = mipi_dsi_dcs_set_display_on(ddata->dsi);
+ 	if (r)
+ 		goto err;
+@@ -445,6 +542,26 @@ static int dsicm_get_modes(struct drm_panel *panel,
+ 	connector->display_info.height_mm = ddata->panel_data->height_mm;
+ 
+ 	drm_mode_probed_add(connector, mode);
++	ddata->connector = connector;
++
++	if (ddata->panel_data->rotatable) {
++		struct drm_display_mode *rot;
++
++		rot = drm_mode_duplicate(connector->dev, &ddata->mode);
++		if (!rot)
++			return 1;
++
++		rot->hdisplay = rot->hsync_start = rot->hsync_end = rot->htotal =
++			ddata->mode.vdisplay;
++		rot->vdisplay = rot->vsync_start = rot->vsync_end = rot->vtotal =
++			ddata->mode.hdisplay;
++		rot->width_mm = ddata->mode.height_mm;
++		rot->height_mm = ddata->mode.width_mm;
++		rot->type = DRM_MODE_TYPE_DRIVER;
++		drm_mode_set_name(rot);
++		drm_mode_probed_add(connector, rot);
++		return 2;
++	}
+ 
+ 	return 1;
+ }
+@@ -536,6 +653,7 @@ static int dsicm_probe(struct mipi_dsi_device *dsi)
+ 	if (ddata->use_dsi_backlight) {
+ 		struct backlight_properties props = { 0 };
+ 		props.max_brightness = 255;
++		props.brightness = 120;
+ 		props.type = BACKLIGHT_RAW;
+ 
+ 		bldev = devm_backlight_device_register(dev, dev_name(dev),
+@@ -628,9 +746,31 @@ static const struct dsic_panel_data droid4_data = {
+ 	.te_support = false,
+ };
+ 
++/*
++ * The N9's AMOLED is native portrait. It offers the portrait mode and the
++ * landscape one, which the panel itself turns (Nokia's rotate 1: MX and MV,
++ * 0x60), because OMAP3's DSS and X's omap driver cannot rotate. It has 864
++ * lines of memory but shows 854, so only those are scanned (partial mode).
++ */
++static const struct dsic_panel_data pyrenees_data = {
++	.xres = 480,
++	.yres = 854,
++	.address_mode = 0x00,
++	.address_mode_rotated = 0x60,
++	.rotatable = true,
++	.partial = true,
++	.refresh = 60,
++	.width_mm = 48,
++	.height_mm = 87,
++	.max_hs_rate = 300000000,
++	.max_lp_rate = 10000000,
++	.te_support = false,
++};
++
+ static const struct of_device_id dsicm_of_match[] = {
+ 	{ .compatible = "tpo,taal", .data = &taal_data },
+ 	{ .compatible = "nokia,himalaya", &himalaya_data },
++	{ .compatible = "nokia,pyrenees", .data = &pyrenees_data },
+ 	{ .compatible = "motorola,droid4-panel", &droid4_data },
+ 	{},
+ };
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+index 79c7cbc85..d9ac70f79 100644
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -711,6 +711,8 @@ static enum power_supply_property bq27521_props[] = {
+ 	POWER_SUPPLY_PROP_PRESENT,
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+ 	POWER_SUPPLY_PROP_CURRENT_NOW,
++	POWER_SUPPLY_PROP_CAPACITY,		/* only with an OCV table */
++	POWER_SUPPLY_PROP_CAPACITY_LEVEL,	/* likewise */
+ 	POWER_SUPPLY_PROP_TEMP,
+ 	POWER_SUPPLY_PROP_TECHNOLOGY,
+ };
+@@ -1866,6 +1868,63 @@ static int bq27xxx_battery_current_and_status(
+ 	return 0;
+ }
+ 
++/*
++ * Some gauges (the bq27521 as the Nokia N950 and N9 use it) give voltage
++ * and current but no state of charge: on those phones Harmattan's battery
++ * daemon kept the books. With a monitored-battery that has an OCV table,
++ * estimate the charge from the open circuit voltage instead, taking the
++ * cell's internal resistance off the measured voltage, and smooth it: one
++ * reading under load is off by tens of percent.
++ */
++static unsigned int ocv_resistance_mohm = 200;
++module_param(ocv_resistance_mohm, uint, 0644);
++MODULE_PARM_DESC(ocv_resistance_mohm,
++	"battery internal resistance in mOhm for the OCV based state of charge");
++
++/* the estimate is only trusted for low/critical after this many readings */
++#define BQ27XXX_OCV_MIN_SAMPLES		3
++
++static int bq27xxx_battery_ocv_capacity(struct bq27xxx_device_info *di)
++{
++	int last = di->ocv_capacity < 0 ? -ENODATA :
++		   clamp(DIV_ROUND_CLOSEST(di->ocv_capacity, 100), 0, 100);
++	int volt, curr, ocv, cap, weight;
++
++	volt = bq27xxx_read(di, BQ27XXX_REG_VOLT, false);
++	curr = bq27xxx_read(di, BQ27XXX_REG_AI, false);
++	if (volt < 0 || curr < 0)
++		return last;
++	curr = (s16)curr;			/* mA, positive while charging */
++	if (volt < 2500 || volt > 4600 || abs(curr) > 3000)
++		return last;			/* not a battery reading */
++
++	/* mV * 1000 = uV; mA * mOhm = uV */
++	ocv = volt * 1000 - curr * (int)ocv_resistance_mohm;
++	cap = power_supply_batinfo_ocv2cap(di->ocv_info, ocv, 25);
++	if (cap < 0)
++		return last;
++	if (di->ocv_capacity < 0)
++		dev_info(di->dev, "first OCV estimate %d %% (%d mV, %d mA, OCV %d mV)\n",
++			 cap, volt, curr, ocv / 1000);
++	if (di->ocv_samples < INT_MAX)
++		di->ocv_samples++;
++	di->ocv_discharging = curr < 0;
++
++	/* trust readings near rest more; start from the first one */
++	if (abs(curr) < 50)
++		weight = 500;
++	else if (abs(curr) < 200)
++		weight = 250;
++	else
++		weight = 100;
++	if (di->ocv_capacity < 0)
++		di->ocv_capacity = cap * 100;
++	else
++		di->ocv_capacity += (cap * 100 - di->ocv_capacity) * weight / 1000;
++
++	return clamp(DIV_ROUND_CLOSEST(di->ocv_capacity, 100), 0, 100);
++}
++
+ static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
+ {
+ 	union power_supply_propval status = di->last_status;
+@@ -1885,7 +1944,10 @@ static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
+ 			cache.time_to_full = bq27xxx_battery_read_time(di, BQ27XXX_REG_TTF);
+ 
+ 		cache.charge_full = bq27xxx_battery_read_fcc(di);
+-		cache.capacity = bq27xxx_battery_read_soc(di);
++		if (di->ocv_info)
++			cache.capacity = bq27xxx_battery_ocv_capacity(di);
++		else
++			cache.capacity = bq27xxx_battery_read_soc(di);
+ 		if (di->regs[BQ27XXX_REG_AE] != INVALID_REG_ADDR)
+ 			cache.energy = bq27xxx_battery_read_energy(di);
+ 		di->cache.flags = cache.flags;
+@@ -1969,7 +2031,28 @@ static int bq27xxx_battery_capacity_level(struct bq27xxx_device_info *di,
+ {
+ 	int level;
+ 
+-	if (di->opts & BQ27XXX_O_ZERO) {
++	if (di->ocv_info) {
++		/*
++		 * The flags of such a gauge say nothing; follow the estimate.
++		 * Low and critical make user space power the phone off (Leste's
++		 * mce on the N950 takes even "low" as empty), so only report them
++		 * while discharging and once a few readings agree: under a
++		 * charge current the estimate is the least certain, and a phone
++		 * that is charging has no reason to shut down.
++		 */
++		if (di->cache.capacity < 0)
++			return di->cache.capacity;
++		if (di->cache.capacity >= 100)
++			level = POWER_SUPPLY_CAPACITY_LEVEL_FULL;
++		else if (!di->ocv_discharging || di->ocv_samples < BQ27XXX_OCV_MIN_SAMPLES)
++			level = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
++		else if (di->cache.capacity <= 2)
++			level = POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL;
++		else if (di->cache.capacity <= 5)
++			level = POWER_SUPPLY_CAPACITY_LEVEL_LOW;
++		else
++			level = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
++	} else if (di->opts & BQ27XXX_O_ZERO) {
+ 		if (di->cache.flags & BQ27000_FLAG_FC)
+ 			level = POWER_SUPPLY_CAPACITY_LEVEL_FULL;
+ 		else if (di->cache.flags & BQ27000_FLAG_EDVF)
+@@ -2175,6 +2258,19 @@ int bq27xxx_battery_setup(struct bq27xxx_device_info *di)
+ 		return dev_err_probe(di->dev, PTR_ERR(di->bat),
+ 				     "failed to register battery\n");
+ 
++	di->ocv_capacity = -1;
++	if (di->regs[BQ27XXX_REG_SOC] == INVALID_REG_ADDR) {
++		struct power_supply_battery_info *info;
++
++		/* devm on the power supply: keeping the pointer is fine */
++		if (!power_supply_get_battery_info(di->bat, &info) &&
++		    info->ocv_table_size[0] > 0) {
++			di->ocv_info = info;
++			dev_info(di->dev, "no state of charge register: estimating it from the OCV (R %u mOhm)\n",
++				 ocv_resistance_mohm);
++		}
++	}
++
+ 	bq27xxx_battery_settings(di);
+ 	bq27xxx_battery_update(di);
+ 
+diff --git a/drivers/watchdog/twl4030_wdt.c b/drivers/watchdog/twl4030_wdt.c
+index 09d17e20f..de00858aa 100644
+--- a/drivers/watchdog/twl4030_wdt.c
++++ b/drivers/watchdog/twl4030_wdt.c
+@@ -60,6 +60,7 @@ static int twl4030_wdt_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct watchdog_device *wdt;
++	u8 val_before = 0xff, val_after = 0xff;
+ 
+ 	wdt = devm_kzalloc(dev, sizeof(*wdt), GFP_KERNEL);
+ 	if (!wdt)
+@@ -76,7 +77,17 @@ static int twl4030_wdt_probe(struct platform_device *pdev)
+ 	watchdog_set_nowayout(wdt, nowayout);
+ 	platform_set_drvdata(pdev, wdt);
+ 
++	twl_i2c_read_u8(TWL_MODULE_PM_RECEIVER, &val_before,
++			TWL4030_WATCHDOG_CFG_REG_OFFS);
+ 	twl4030_wdt_stop(wdt);
++	twl_i2c_read_u8(TWL_MODULE_PM_RECEIVER, &val_after,
++			TWL4030_WATCHDOG_CFG_REG_OFFS);
++	dev_info(dev, "TWL4030/TWL5031 watchdog: cfg before=0x%02x after_stop=0x%02x\n",
++		 val_before, val_after);
++	if (val_after != 0) {
++		twl4030_wdt_start(wdt);
++		set_bit(WDOG_HW_RUNNING, &wdt->status);
++	}
+ 
+ 	return devm_watchdog_register_device(dev, wdt);
+ }
+diff --git a/include/linux/power/bq27xxx_battery.h b/include/linux/power/bq27xxx_battery.h
+index 7c8d65414..457e661b2 100644
+--- a/include/linux/power/bq27xxx_battery.h
++++ b/include/linux/power/bq27xxx_battery.h
+@@ -78,6 +78,11 @@ struct bq27xxx_device_info {
+ 	struct list_head list;
+ 	struct mutex lock;
+ 	u8 *regs;
++	/* gauges without a state of charge register: estimate it from the OCV */
++	struct power_supply_battery_info *ocv_info;
++	int ocv_capacity;	/* filtered estimate in 1/100 %, -1 = none yet */
++	int ocv_samples;	/* readings that went into it */
++	bool ocv_discharging;	/* current of the last reading < 0 */
+ };
+ 
+ void bq27xxx_battery_update(struct bq27xxx_device_info *di);
+diff --git a/mm/vmalloc.c b/mm/vmalloc.c
+index 11ae4bb25..69a68ca66 100644
+--- a/mm/vmalloc.c
++++ b/mm/vmalloc.c
+@@ -4541,3 +4541,4 @@ void __init vmalloc_init(void)
+ 	vmap_init_free_space();
+ 	vmap_initialized = true;
+ }
++EXPORT_SYMBOL(__vmalloc_node_range);
+diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
+index 6d105a23c..6edd2b57e 100644
+--- a/sound/soc/codecs/Kconfig
++++ b/sound/soc/codecs/Kconfig
+@@ -1918,7 +1918,7 @@ config SND_SOC_TLV320AIC3X_SPI
+ 	select REGMAP_SPI
+ 
+ config SND_SOC_TLV320DAC33
+-	tristate
++	tristate "Texas Instruments TLV320DAC33 audio CODEC"
+ 	depends on I2C
+ 
+ config SND_SOC_TLV320ADCX140
+diff --git a/sound/soc/codecs/tlv320dac33.c b/sound/soc/codecs/tlv320dac33.c
+index fa46f51d4..c5df33b47 100644
+--- a/sound/soc/codecs/tlv320dac33.c
++++ b/sound/soc/codecs/tlv320dac33.c
+@@ -15,6 +15,8 @@
+ #include <linux/i2c.h>
+ #include <linux/interrupt.h>
+ #include <linux/gpio.h>
++#include <linux/of.h>
++#include <linux/of_gpio.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/slab.h>
+ #include <sound/core.h>
+@@ -1464,13 +1466,15 @@ static int dac33_i2c_probe(struct i2c_client *client)
+ {
+ 	struct tlv320dac33_platform_data *pdata;
+ 	struct tlv320dac33_priv *dac33;
++	struct device_node *np = client->dev.of_node;
++	u32 val;
+ 	int ret, i;
+ 
+-	if (client->dev.platform_data == NULL) {
++	pdata = client->dev.platform_data;
++	if (!pdata && !np) {
+ 		dev_err(&client->dev, "Platform data not set\n");
+ 		return -ENODEV;
+ 	}
+-	pdata = client->dev.platform_data;
+ 
+ 	dac33 = devm_kzalloc(&client->dev, sizeof(struct tlv320dac33_priv),
+ 			     GFP_KERNEL);
+@@ -1490,10 +1494,24 @@ static int dac33_i2c_probe(struct i2c_client *client)
+ 
+ 	i2c_set_clientdata(client, dac33);
+ 
+-	dac33->power_gpio = pdata->power_gpio;
+-	dac33->burst_bclkdiv = pdata->burst_bclkdiv;
+-	dac33->keep_bclk = pdata->keep_bclk;
+-	dac33->mode1_latency = pdata->mode1_latency;
++	if (pdata) {
++		dac33->power_gpio = pdata->power_gpio;
++		dac33->burst_bclkdiv = pdata->burst_bclkdiv;
++		dac33->keep_bclk = pdata->keep_bclk;
++		dac33->mode1_latency = pdata->mode1_latency;
++	} else {
++		dac33->power_gpio = of_get_named_gpio(np, "reset-gpios", 0);
++		if (dac33->power_gpio == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++		if (of_property_read_u32(np, "ti,burst-bclkdiv", &val))
++			val = 8;
++		if (!val || val > 255) {
++			dev_err(&client->dev, "Invalid ti,burst-bclkdiv %u\n", val);
++			return -EINVAL;
++		}
++		dac33->burst_bclkdiv = val;
++		dac33->keep_bclk = of_property_read_bool(np, "ti,keep-bclk");
++	}
+ 	if (!dac33->mode1_latency)
+ 		dac33->mode1_latency = 10000; /* 10ms */
+ 	dac33->irq = client->irq;
+@@ -1556,9 +1574,16 @@ static const struct i2c_device_id tlv320dac33_i2c_id[] = {
+ };
+ MODULE_DEVICE_TABLE(i2c, tlv320dac33_i2c_id);
+ 
++static const struct of_device_id tlv320dac33_of_match[] = {
++	{ .compatible = "ti,tlv320dac33" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tlv320dac33_of_match);
++
+ static struct i2c_driver tlv320dac33_i2c_driver = {
+ 	.driver = {
+ 		.name = "tlv320dac33-codec",
++		.of_match_table = tlv320dac33_of_match,
+ 	},
+ 	.probe		= dac33_i2c_probe,
+ 	.remove		= dac33_i2c_remove,
+diff --git a/sound/soc/ti/Kconfig b/sound/soc/ti/Kconfig
+index 593be2250..8fc8c18f8 100644
+--- a/sound/soc/ti/Kconfig
++++ b/sound/soc/ti/Kconfig
+@@ -83,6 +83,19 @@ config SND_SOC_NOKIA_RX51
+ 	  Say Y or M if you want to add support for SoC audio on Nokia RX-51
+ 	  hardware. This is also known as Nokia N900 product.
+ 
++config SND_SOC_NOKIA_N950
++	tristate "SoC Audio support for Nokia N950 and N9"
++	depends on ARCH_OMAP3 && I2C && GPIOLIB
++	depends on TWL4030_CORE
++	select SND_SOC_OMAP_MCBSP
++	select SND_SOC_TWL4030
++	select SND_SOC_TLV320DAC33
++	select SND_SOC_TPA6130A2
++	help
++	  Say Y or M if you want to add support for SoC audio on the Nokia
++	  N950 and N9: TWL5031 for earpiece, loudspeaker and microphones,
++	  TLV320DAC33 with a TPA6140A2 amplifier for the headphones.
++
+ config SND_SOC_OMAP3_PANDORA
+ 	tristate "SoC Audio support for OMAP3 Pandora"
+ 	depends on ARCH_OMAP3
+diff --git a/sound/soc/ti/Makefile b/sound/soc/ti/Makefile
+index 41cdcaec7..b588eb3ed 100644
+--- a/sound/soc/ti/Makefile
++++ b/sound/soc/ti/Makefile
+@@ -26,6 +26,7 @@ obj-$(CONFIG_SND_SOC_OMAP_MCPDM) += snd-soc-omap-mcpdm.o
+ snd-soc-davinci-evm-objs := davinci-evm.o
+ snd-soc-n810-objs := n810.o
+ snd-soc-rx51-objs := rx51.o
++snd-soc-n950-objs := n950.o
+ snd-soc-omap3pandora-objs := omap3pandora.o
+ snd-soc-omap-twl4030-objs := omap-twl4030.o
+ snd-soc-omap-abe-twl6040-objs := omap-abe-twl6040.o
+@@ -37,6 +38,7 @@ snd-soc-j721e-evm-objs := j721e-evm.o
+ obj-$(CONFIG_SND_SOC_DAVINCI_EVM) += snd-soc-davinci-evm.o
+ obj-$(CONFIG_SND_SOC_NOKIA_N810) += snd-soc-n810.o
+ obj-$(CONFIG_SND_SOC_NOKIA_RX51) += snd-soc-rx51.o
++obj-$(CONFIG_SND_SOC_NOKIA_N950) += snd-soc-n950.o
+ obj-$(CONFIG_SND_SOC_OMAP3_PANDORA) += snd-soc-omap3pandora.o
+ obj-$(CONFIG_SND_SOC_OMAP3_TWL4030) += snd-soc-omap-twl4030.o
+ obj-$(CONFIG_SND_SOC_OMAP_ABE_TWL6040) += snd-soc-omap-abe-twl6040.o
+diff --git a/sound/soc/ti/n950.c b/sound/soc/ti/n950.c
+new file mode 100644
+index 000000000..195347cc7
+--- /dev/null
++++ b/sound/soc/ti/n950.c
+@@ -0,0 +1,308 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * n950.c  --  SoC audio for the Nokia N950 and N9
++ *
++ * Two links on one card, so that DAPM sees the analog connection between
++ * the codecs:
++ *  - McBSP3 <-> TWL5031: earpiece, loudspeaker (through an amplifier
++ *    switched by a TWL GPIO), digital and headset microphones, FM radio in
++ *  - McBSP2 <-> TLV320DAC33: headphones through a TPA6140A2 amplifier.
++ *    The TWL5031's left predriver also feeds the DAC33 line inputs.
++ *
++ * Wiring and settings follow Nokia's dfl61-twl4030.c and
++ * dfl61-tlv320dac33.c (Peter Ujfalusi, Nokia Corporation).
++ * Headset detection goes through the TWL5031 ACI block, which has no
++ * driver yet; there is no jack here.
++ */
++
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <sound/core.h>
++#include <sound/pcm.h>
++#include <sound/pcm_params.h>
++#include <sound/soc.h>
++
++#include "omap-mcbsp.h"
++#include "../codecs/tlv320dac33.h"
++
++struct n950_audio_priv {
++	struct gpio_desc *speaker_amp_gpio;
++};
++
++static int n950_twl_hw_params(struct snd_pcm_substream *substream,
++			      struct snd_pcm_hw_params *params)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	unsigned int fmt;
++
++	switch (params_channels(params)) {
++	case 2: /* Stereo I2S mode */
++		fmt =	SND_SOC_DAIFMT_I2S |
++			SND_SOC_DAIFMT_NB_NF |
++			SND_SOC_DAIFMT_CBP_CFP;
++		break;
++	case 4: /* Four channel TDM mode */
++		fmt =	SND_SOC_DAIFMT_DSP_A |
++			SND_SOC_DAIFMT_IB_NF |
++			SND_SOC_DAIFMT_CBP_CFP;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return snd_soc_runtime_set_dai_fmt(rtd, fmt);
++}
++
++static const struct snd_soc_ops n950_twl_ops = {
++	.hw_params = n950_twl_hw_params,
++};
++
++static int n950_dac33_hw_params(struct snd_pcm_substream *substream,
++				struct snd_pcm_hw_params *params)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
++
++	/* The DAC33 runs from the 32 kHz sleep clock, not from MCLK */
++	return snd_soc_dai_set_sysclk(codec_dai, TLV320DAC33_SLEEPCLK, 32768,
++				      SND_SOC_CLOCK_IN);
++}
++
++static const struct snd_soc_ops n950_dac33_ops = {
++	.hw_params = n950_dac33_hw_params,
++};
++
++static int n950_spk_event(struct snd_soc_dapm_widget *w,
++			  struct snd_kcontrol *k, int event)
++{
++	struct snd_soc_card *card = w->dapm->card;
++	struct n950_audio_priv *priv = snd_soc_card_get_drvdata(card);
++
++	gpiod_set_value_cansleep(priv->speaker_amp_gpio,
++				 !!SND_SOC_DAPM_EVENT_ON(event));
++
++	return 0;
++}
++
++static const struct snd_soc_dapm_widget n950_dapm_widgets[] = {
++	SND_SOC_DAPM_SPK("Speaker", n950_spk_event),
++	SND_SOC_DAPM_SPK("Earpiece", NULL),
++	SND_SOC_DAPM_SPK("Hearing Aid", NULL),
++	SND_SOC_DAPM_HP("Headphone", NULL),
++	SND_SOC_DAPM_MIC("Digital Mic", NULL),
++	SND_SOC_DAPM_MIC("Headset Mic", NULL),
++	SND_SOC_DAPM_LINE("FM Radio", NULL),
++};
++
++static const struct snd_soc_dapm_route n950_audio_map[] = {
++	/* TWL5031 outputs */
++	{"Speaker", NULL, "PREDRIVER"},
++	{"Earpiece", NULL, "EARPIECE"},
++	{"Hearing Aid", NULL, "HFL"},
++
++	/* TWL5031 left predriver into the DAC33 line inputs */
++	{"DAC33 LINEL", NULL, "PREDRIVEL"},
++	{"DAC33 LINER", NULL, "PREDRIVEL"},
++
++	/* Headphones: DAC33 line out -> TPA6140A2 */
++	{"TPA6140A2 LEFTIN", NULL, "DAC33 LEFT_LO"},
++	{"TPA6140A2 RIGHTIN", NULL, "DAC33 RIGHT_LO"},
++	{"Headphone", NULL, "TPA6140A2 HPLEFT"},
++	{"Headphone", NULL, "TPA6140A2 HPRIGHT"},
++
++	/* Microphones with their bias */
++	{"DIGIMIC0", NULL, "Digital Mic"},
++	{"Digital Mic", NULL, "Mic Bias 1"},
++	{"HSMIC", NULL, "Headset Mic"},
++	{"Headset Mic", NULL, "Headset Mic Bias"},
++
++	/* FM radio receiver */
++	{"AUXL", NULL, "FM Radio"},
++	{"AUXR", NULL, "FM Radio"},
++};
++
++static const struct snd_kcontrol_new n950_controls[] = {
++	SOC_DAPM_PIN_SWITCH("Speaker"),
++	SOC_DAPM_PIN_SWITCH("Earpiece"),
++	SOC_DAPM_PIN_SWITCH("Hearing Aid"),
++	SOC_DAPM_PIN_SWITCH("Headphone"),
++	SOC_DAPM_PIN_SWITCH("Digital Mic"),
++	SOC_DAPM_PIN_SWITCH("Headset Mic"),
++	SOC_DAPM_PIN_SWITCH("FM Radio"),
++};
++
++static int n950_twl_init(struct snd_soc_pcm_runtime *rtd)
++{
++	struct snd_soc_card *card = rtd->card;
++
++	if (omap_mcbsp_st_add_controls(rtd, 3))
++		dev_warn(card->dev, "No McBSP3 sidetone controls\n");
++
++	return 0;
++}
++
++static int n950_dac33_init(struct snd_soc_pcm_runtime *rtd)
++{
++	/* Nokia's limit for the TPA6140A2 (0 to 31) */
++	snd_soc_limit_volume(rtd->card, "TPA6140A2 Headphone Playback Volume",
++			     21);
++
++	return 0;
++}
++
++SND_SOC_DAILINK_DEFS(twl,
++	DAILINK_COMP_ARRAY(COMP_EMPTY()),
++	DAILINK_COMP_ARRAY(COMP_CODEC("twl4030-codec", "twl4030-hifi")),
++	DAILINK_COMP_ARRAY(COMP_EMPTY()));
++
++SND_SOC_DAILINK_DEFS(dac33,
++	DAILINK_COMP_ARRAY(COMP_EMPTY()),
++	DAILINK_COMP_ARRAY(COMP_CODEC(NULL, "tlv320dac33-hifi")),
++	DAILINK_COMP_ARRAY(COMP_EMPTY()));
++
++static struct snd_soc_dai_link n950_dai[] = {
++	{
++		.name = "TWL5031",
++		.stream_name = "TWL5031",
++		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF |
++			   SND_SOC_DAIFMT_CBP_CFP,
++		.init = n950_twl_init,
++		.ops = &n950_twl_ops,
++		SND_SOC_DAILINK_REG(twl),
++	},
++	{
++		.name = "TLV320DAC33",
++		.stream_name = "DAC33",
++		.dai_fmt = SND_SOC_DAIFMT_LEFT_J | SND_SOC_DAIFMT_NB_NF |
++			   SND_SOC_DAIFMT_CBP_CFP,
++		.init = n950_dac33_init,
++		.ops = &n950_dac33_ops,
++		.playback_only = 1,
++		SND_SOC_DAILINK_REG(dac33),
++	},
++};
++
++static struct snd_soc_aux_dev n950_aux_dev[] = {
++	{
++		.dlc = COMP_EMPTY(),
++	},
++};
++
++static struct snd_soc_codec_conf n950_codec_conf[] = {
++	{
++		.dlc = COMP_EMPTY(),
++		.name_prefix = "DAC33",
++	},
++	{
++		.dlc = COMP_EMPTY(),
++		.name_prefix = "TPA6140A2",
++	},
++};
++
++static struct snd_soc_card n950_sound_card = {
++	.name = "N950",
++	.owner = THIS_MODULE,
++	.dai_link = n950_dai,
++	.num_links = ARRAY_SIZE(n950_dai),
++	.aux_dev = n950_aux_dev,
++	.num_aux_devs = ARRAY_SIZE(n950_aux_dev),
++	.codec_conf = n950_codec_conf,
++	.num_configs = ARRAY_SIZE(n950_codec_conf),
++	.fully_routed = true,
++
++	.controls = n950_controls,
++	.num_controls = ARRAY_SIZE(n950_controls),
++	.dapm_widgets = n950_dapm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(n950_dapm_widgets),
++	.dapm_routes = n950_audio_map,
++	.num_dapm_routes = ARRAY_SIZE(n950_audio_map),
++};
++
++static struct device_node *n950_phandle(struct device *dev, const char *prop,
++					int index)
++{
++	struct device_node *node = of_parse_phandle(dev->of_node, prop, index);
++
++	if (!node)
++		dev_err(dev, "%s[%d] is not provided\n", prop, index);
++
++	return node;
++}
++
++static int n950_audio_probe(struct platform_device *pdev)
++{
++	struct snd_soc_card *card = &n950_sound_card;
++	struct device *dev = &pdev->dev;
++	struct n950_audio_priv *priv;
++	struct device_node *node;
++	int i, err;
++
++	card->dev = dev;
++
++	if (of_property_present(dev->of_node, "model")) {
++		err = snd_soc_of_parse_card_name(card, "model");
++		if (err)
++			return err;
++	}
++
++	/* nokia,cpu-dai: McBSP for the TWL5031, then for the DAC33 */
++	for (i = 0; i < ARRAY_SIZE(n950_dai); i++) {
++		node = n950_phandle(dev, "nokia,cpu-dai", i);
++		if (!node)
++			return -EINVAL;
++		n950_dai[i].cpus->of_node = node;
++		n950_dai[i].platforms->of_node = node;
++	}
++
++	node = n950_phandle(dev, "nokia,audio-codec", 0);
++	if (!node)
++		return -EINVAL;
++	n950_dai[1].codecs->name = NULL;
++	n950_dai[1].codecs->of_node = node;
++	n950_codec_conf[0].dlc.of_node = node;
++
++	node = n950_phandle(dev, "nokia,headphone-amplifier", 0);
++	if (!node)
++		return -EINVAL;
++	n950_aux_dev[0].dlc.of_node = node;
++	n950_codec_conf[1].dlc.of_node = node;
++
++	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
++	if (!priv)
++		return -ENOMEM;
++
++	priv->speaker_amp_gpio = devm_gpiod_get(dev, "speaker-amplifier",
++						GPIOD_OUT_LOW);
++	if (IS_ERR(priv->speaker_amp_gpio))
++		return dev_err_probe(dev, PTR_ERR(priv->speaker_amp_gpio),
++				     "could not get speaker amplifier gpio\n");
++
++	snd_soc_card_set_drvdata(card, priv);
++
++	err = devm_snd_soc_register_card(dev, card);
++	if (err)
++		return dev_err_probe(dev, err, "could not register the card\n");
++
++	return 0;
++}
++
++static const struct of_device_id n950_audio_of_match[] = {
++	{ .compatible = "nokia,n950-audio", },
++	{},
++};
++MODULE_DEVICE_TABLE(of, n950_audio_of_match);
++
++static struct platform_driver n950_audio_driver = {
++	.driver = {
++		.name = "n950-audio",
++		.of_match_table = n950_audio_of_match,
++	},
++	.probe = n950_audio_probe,
++};
++
++module_platform_driver(n950_audio_driver);
++
++MODULE_DESCRIPTION("ALSA SoC Nokia N950 and N9");
++MODULE_LICENSE("GPL");
