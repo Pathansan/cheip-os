@@ -126,11 +126,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/n9-kernel
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 \
-            --workflow "Build Nokia N9 (postmarketOS / Nura base)" --status success --limit 5 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading kernel artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+          for rid in $(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 \
+            --workflow "Build Nokia N9 (postmarketOS / Nura base)" --status success --limit 15 \
+            --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$rid" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel 2>/dev/null; then
+              echo "Downloaded nokia-n9-linux-6.6-kernel from run $rid"
+              break
+            fi
+          done
+          test -f /tmp/n9-kernel/modules.tar.gz
 
       - name: Bootstrap Debian 12 armhf rootfs (zero proprietary blobs)
         run: |
