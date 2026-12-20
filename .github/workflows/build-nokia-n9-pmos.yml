@@ -6,6 +6,7 @@ on:
       - port/nokia-n9
     paths:
       - "devices/nokia-n9/**"
+      - "shell/**"
       - ".github/workflows/build-nokia-n9-pmos.yml"
   workflow_dispatch:
 
@@ -23,6 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       kernel: ${{ steps.filter.outputs.kernel }}
+      shell: ${{ steps.filter.outputs.shell }}
       rootfs: ${{ steps.filter.outputs.rootfs }}
       devicepkg: ${{ steps.filter.outputs.devicepkg }}
     steps:
@@ -33,6 +35,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "kernel=true" >> "$GITHUB_OUTPUT"
+            echo "shell=true" >> "$GITHUB_OUTPUT"
             echo "rootfs=true" >> "$GITHUB_OUTPUT"
             echo "devicepkg=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -45,7 +48,12 @@ jobs:
           else
             echo "kernel=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(files|ucm2|pmaports|APKBUILD|deviceinfo)|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+          if echo "$CHANGED" | grep -qE '^shell/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
+            echo "shell=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "shell=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^devices/nokia-n9/(files|ucm2|pmaports|APKBUILD|deviceinfo)|^shell/|^\.github/workflows/build-nokia-n9-pmos\.yml$'; then
             echo "rootfs=true" >> "$GITHUB_OUTPUT"
           else
             echo "rootfs=false" >> "$GITHUB_OUTPUT"
@@ -170,15 +178,85 @@ jobs:
             out/modules.tar.gz
           retention-days: 30
 
-  build-rootfs:
-    name: Build Alpine/postmarketOS-base armv7 rootfs
+  build-shell:
+    name: Build cheip-shell (armv7 Cortex-A8, no vfp4)
     runs-on: ubuntu-24.04
-    needs: [changes, check-device, build-kernel]
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set shell version from RELEASE
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+
+      - name: Alpine edge armv7 sysroot
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: n9-cortexa8-v1
+          workspaces: shell
+          shared-key: armv7-cortexa8-device
+
+      - name: Cross-compile cheip-shell for Cortex-A8 (NEON + VFPv3, NO VFPv4)
+        run: |
+          set -euo pipefail
+          SYSROOT=$(readlink -f "$PWD/sysroot")
+          T=armv7-alpine-linux-musleabihf
+          RTARGET=armv7-unknown-linux-musleabihf
+          CPUFLAGS="-mcpu=cortex-a8 -mfpu=neon -mfloat-abi=hard"
+          RUSTCPU="-C target-cpu=cortex-a8 -C target-feature=+neon,+vfp3,-vfp4"
+          for c in clang clang++; do
+            o=/tmp/cc-n9; [ "$c" = clang++ ] && o=/tmp/cxx-n9
+            cat > "$o" <<EOF
+          #!/bin/sh
+          for a do shift; case "\$a" in --target=*|-march=*|-mfpu=*|-mcpu=*) ;; *) set -- "\$@" "\$a" ;; esac; done
+          exec $c --target=$T --sysroot=$SYSROOT $CPUFLAGS -fuse-ld=lld "\$@"
+          EOF
+            chmod +x "$o"
+          done
+          export CC_armv7_unknown_linux_musleabihf=/tmp/cc-n9
+          export CXX_armv7_unknown_linux_musleabihf=/tmp/cxx-n9
+          export AR_armv7_unknown_linux_musleabihf=llvm-ar
+          export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=/tmp/cc-n9
+          export RUSTFLAGS="-C target-feature=-crt-static $RUSTCPU"
+          export CARGO_PROFILE_RELEASE_STRIP=false
+          export PKG_CONFIG_ALLOW_CROSS=1
+          export PKG_CONFIG_SYSROOT_DIR="$SYSROOT"
+          export PKG_CONFIG_LIBDIR="$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig"
+          export SDKTARGETSYSROOT="$SYSROOT"
+          export BINDGEN_EXTRA_CLANG_ARGS="--target=$T --sysroot=$SYSROOT"
+          cd shell
+          cargo build --release --target "$RTARGET" --no-default-features --features device --bin cheip-shell
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "target/$RTARGET/release/cheip-shell" "$GITHUB_WORKSPACE/out/cheip-shell"
+          llvm-strip "$GITHUB_WORKSPACE/out/cheip-shell"
+          file "$GITHUB_WORKSPACE/out/cheip-shell"
+          ls -lh "$GITHUB_WORKSPACE/out/cheip-shell"
+
+      - name: Upload cheip-shell artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-n9-cheip-shell-armv7
+          path: out/cheip-shell
+          retention-days: 30
+
+  build-rootfs:
+    name: Build Alpine/postmarketOS-base Cheip OS armv7 rootfs
+    runs-on: ubuntu-24.04
+    needs: [changes, check-device, build-kernel, build-shell]
     if: |
       always() &&
-      needs.check-device.result == 'success' &&
+      (needs.check-device.result == 'success' || needs.check-device.result == 'skipped') &&
       needs.changes.outputs.rootfs == 'true' &&
-      (needs.build-kernel.result == 'success' || needs.build-kernel.result == 'skipped')
+      (needs.build-kernel.result == 'success' || needs.build-kernel.result == 'skipped') &&
+      (needs.build-shell.result == 'success' || needs.build-shell.result == 'skipped')
     steps:
       - uses: actions/checkout@v4
 
@@ -206,21 +284,49 @@ jobs:
           echo "Downloading kernel artifact from run $RUN_ID"
           gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
 
-      - name: Build Alpine 3.20 armv7 rootfs (postmarketOS/Nura base)
+      - name: Download cheip-shell from current run
+        if: needs.build-shell.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: nokia-n9-cheip-shell-armv7
+          path: /tmp/n9-shell
+
+      - name: Reuse latest cheip-shell artifact (when shell unchanged)
+        if: needs.build-shell.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/n9-shell
+          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
+            --json databaseId --jq '.[0].databaseId')
+          echo "Downloading cheip-shell artifact from run $RUN_ID"
+          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-cheip-shell-armv7 -D /tmp/n9-shell
+
+      - name: Build Alpine edge armv7 rootfs (postmarketOS/Nura base + cheip-shell)
         run: |
           set -euo pipefail
           ROOT="$RUNNER_TEMP/pmos-root"
           IMG="$GITHUB_WORKSPACE/out/nokia-n9-pmos-armv7.ext4"
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
-          ALPINE_VER=3.20.6
-          curl -fsSL -o "$RUNNER_TEMP/alpine.tar.gz" \
-            "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/armv7/alpine-minirootfs-${ALPINE_VER}-armv7.tar.gz"
-          sudo tar -xzpf "$RUNNER_TEMP/alpine.tar.gz" -C "$ROOT"
-
-          # Enable armv7 chroot via qemu-arm-static
+          # Copy qemu-arm-static first so apk.static can run package scripts
+          sudo mkdir -p "$ROOT/usr/bin" "$ROOT/etc"
           sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
           sudo cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+
+          # Bootstrap Alpine edge armv7 with apk-tools-static so ABI matches cross-sysroot.sh
+          M=https://dl-cdn.alpinelinux.org/alpine/edge
+          curl -fsSL "$M/main/x86_64/" | grep -o 'apk-tools-static-[0-9][^"]*\.apk' | head -1 > /tmp/apkname
+          curl -fsSL "$M/main/x86_64/$(cat /tmp/apkname)" | tar -xz -C /tmp sbin/apk.static
+          sudo /tmp/sbin/apk.static --arch armv7 -X "$M/main" -X "$M/community" -U --allow-untrusted \
+            --root "$ROOT" --initdb add \
+            alpine-base openrc busybox-openrc eudev openssh iproute2 \
+            wpa_supplicant alsa-utils networkmanager linux-firmware-ti-connectivity \
+            libstdc++ libdrm libinput libxkbcommon fontconfig freetype \
+            mesa-dri-gallium mesa-egl mesa-gbm libseat \
+            gstreamer gst-plugins-base gst-plugins-good ttf-dejavu
+
+          # Mount virtual filesystems for chroot configuration
           sudo mount --bind /proc "$ROOT/proc"
           sudo mount --bind /sys "$ROOT/sys"
           sudo mount --bind /dev "$ROOT/dev"
@@ -233,11 +339,6 @@ jobs:
           trap cleanup EXIT
 
           sudo chroot "$ROOT" /bin/sh -euxc '
-            apk update
-            apk add --no-cache \
-              openrc alpine-base eudev openssh iproute2 \
-              wpa_supplicant alsa-utils networkmanager \
-              linux-firmware-ti-connectivity busybox-openrc
             rc-update add devfs sysinit
             rc-update add dmesg sysinit
             rc-update add mdev sysinit
@@ -252,14 +353,19 @@ jobs:
             echo "nokia-n9" > /etc/hostname
             echo "root:n9" | chpasswd
             adduser -D -G video user 2>/dev/null || true
+            addgroup user input 2>/dev/null || true
             echo "user:n9" | chpasswd
             mkdir -p /etc/ssh/sshd_config.d
             printf "PermitRootLogin yes\nPasswordAuthentication yes\n" > /etc/ssh/sshd_config.d/10-n9.conf
-            mkdir -p /var/lib/n9 /var/lib/cheip
+            mkdir -p /var/lib/n9 /var/lib/cheip /usr/libexec/cheip
           '
 
           # Install kernel modules from CI build
           sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
+
+          # Install cross-compiled Cortex-A8 cheip-shell and launcher
+          sudo install -Dm755 /tmp/n9-shell/cheip-shell "$ROOT/usr/bin/cheip-shell"
+          sudo install -Dm755 system/cheip-session "$ROOT/usr/libexec/cheip/cheip-session"
 
           # Install verified N9 device configuration files
           sudo install -Dm644 devices/nokia-n9/files/shell.env "$ROOT/var/lib/cheip/shell.env"
@@ -272,7 +378,7 @@ jobs:
           sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/HiFi.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/HiFi.conf"
           sudo install -Dm644 devices/nokia-n9/ucm2/Nokia/N950/VoiceCall.conf "$ROOT/usr/share/alsa/ucm2/Nokia/N950/VoiceCall.conf"
 
-          # Bring up USB gadget networking (192.168.42.1/24) and clear boot-tries
+          # Bring up USB gadget networking (192.168.42.1/24), clear boot-tries, start cheip-shell
           sudo tee "$ROOT/etc/local.d/10-n9-usb0.start" >/dev/null <<'EOF'
           #!/bin/sh
           for i in $(seq 1 20); do
@@ -284,6 +390,20 @@ jobs:
           rm -f /var/lib/n9/boot-tries
           EOF
           sudo chmod +x "$ROOT/etc/local.d/10-n9-usb0.start"
+
+          sudo tee "$ROOT/etc/local.d/90-cheip-shell.start" >/dev/null <<'EOF'
+          #!/bin/sh
+          (
+            sleep 2
+            . /var/lib/cheip/shell.env 2>/dev/null || true
+            export XDG_RUNTIME_DIR=/tmp/cheip-run
+            mkdir -p "$XDG_RUNTIME_DIR"
+            chown user:video "$XDG_RUNTIME_DIR"
+            chmod 700 "$XDG_RUNTIME_DIR"
+            su -s /bin/sh user -c "SLINT_BACKEND=${SLINT_BACKEND:-linuxkms-software} XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR /usr/bin/cheip-shell" >/var/log/cheip-shell.log 2>&1
+          ) &
+          EOF
+          sudo chmod +x "$ROOT/etc/local.d/90-cheip-shell.start"
 
           # Clean qemu helper before packing
           sudo rm -f "$ROOT/usr/bin/qemu-arm-static"
