@@ -134,7 +134,7 @@ jobs:
           cp "$RUNNER_TEMP/initramfs.cpio" "$GITHUB_WORKSPACE/out/initramfs.cpio"
           ls -lh "$GITHUB_WORKSPACE/out/initramfs.cpio"
 
-      - name: Clone Linux 6.6 LTS and apply RM-696 patch
+      - name: Clone Linux 6.6 LTS and apply RM-696 + openpvrsgx patches
         run: |
           git clone --depth 1 --branch linux-6.6.y \
             https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git \
@@ -142,6 +142,18 @@ jobs:
           cd "$RUNNER_TEMP/linux-src"
           git apply --check "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
           git apply "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch"
+          # Integrate open-source PowerVR SGX530 DRM driver (openpvrsgx 1.17.4948957, GPL-2.0 OR MIT)
+          rm -rf drivers/gpu/drm/pvrsgx
+          cp -a "$GITHUB_WORKSPACE/devices/nokia-n9/kernel/pvrsgx" drivers/gpu/drm/pvrsgx
+          for p in "$GITHUB_WORKSPACE"/devices/nokia-n9/kernel/pvrsgx-patches/*.patch; do
+            [ -e "$p" ] && git apply "$p"
+          done
+          grep -q 'drivers/gpu/drm/pvrsgx/Kconfig' drivers/gpu/drm/Kconfig || \
+            echo 'source "drivers/gpu/drm/pvrsgx/Kconfig"' >> drivers/gpu/drm/Kconfig
+          grep -q 'pvrsgx/' drivers/gpu/drm/Makefile || \
+            echo 'obj-y			+= pvrsgx/' >> drivers/gpu/drm/Makefile
+          grep -q '^EXPORT_SYMBOL(__vmalloc_node_range);' mm/vmalloc.c || \
+            echo 'EXPORT_SYMBOL(__vmalloc_node_range);' >> mm/vmalloc.c
 
       - name: Configure and build zImage-dtb + omap3-n9.dtb + modules
         run: |
