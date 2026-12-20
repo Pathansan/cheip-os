@@ -1,0 +1,56 @@
+From: Cheip OS nokia-n9 port <cheip-os@localhost>
+Subject: [PATCH 1/2] ARM: dts: ti: omap: n9: enable WL1271 Wi-Fi on McSPI4
+
+Nokia N9 and N950 share omap3-n950-n9.dtsi, which already defines
+vwlan_fixed, vctcxo, and wlan_pins (gpio 35 enable, gpio 42 IRQ).
+Copy the spi4_pins and &mcspi4 wlcore@0 node verbatim from upstream
+omap3-n950.dts.
+
+Status: unverified on physical RM-696 hardware; confirm SPI vs SDIO
+wiring and wl1271/wl1273 firmware loading on first boot.
+---
+--- a/arch/arm/boot/dts/ti/omap/omap3-n9.dts
++++ b/arch/arm/boot/dts/ti/omap/omap3-n9.dts
+@@ -13,6 +13,17 @@
+ / {
+ 	model = "Nokia N9";
+ 	compatible = "nokia,omap3-n9", "ti,omap3630", "ti,omap3";
++};
++
++&omap3_pmx_core {
++	spi4_pins: spi4-pins {
++		pinctrl-single,pins = <
++			OMAP3_CORE1_IOPAD(0x218c, PIN_INPUT_PULLDOWN | MUX_MODE1) /* mcspi4_clk */
++			OMAP3_CORE1_IOPAD(0x2190, PIN_OUTPUT | MUX_MODE1) /* mcspi4_simo */
++			OMAP3_CORE1_IOPAD(0x2192, PIN_INPUT_PULLDOWN | MUX_MODE1) /* mcspi4_somi */
++			OMAP3_CORE1_IOPAD(0x2196, PIN_OUTPUT | MUX_MODE1) /* mcspi4_cs0 */
++		>;
++	};
+ };
+ 
+ &i2c2 {
+@@ -62,6 +73,24 @@
+ 	};
+ };
+ 
++&mcspi4 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi4_pins>;
++
++	wlcore: wlcore@0 {
++		compatible = "ti,wl1271";
++		pinctrl-names = "default";
++		pinctrl-0 = <&wlan_pins>;
++		reg = <0>;
++		spi-max-frequency = <48000000>;
++		clock-xtal;
++		ref-clock-frequency = <38400000>;
++		interrupts-extended = <&gpio2 10 IRQ_TYPE_LEVEL_HIGH>; /* gpio 42 */
++		vwlan-supply = <&vwlan_fixed>;
++	};
++};
++
+ &modem {
+ 	compatible = "nokia,n9-modem";
+ };

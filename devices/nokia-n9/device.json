@@ -1,0 +1,27 @@
+{
+  "name": "Nokia N9 (RM-696)",
+  "codename": "nokia-n9",
+  "arch": "armv7",
+  "pmos_device": "nokia-n9",
+  "status": "port",
+  "maintainer": "Pathansan",
+  "works": [],
+  "missing": [
+    "display",
+    "touch",
+    "usb",
+    "battery",
+    "charging",
+    "wifi",
+    "gpu",
+    "gpu-ui",
+    "bluetooth",
+    "audio",
+    "sensors",
+    "modem",
+    "camera",
+    "suspend"
+  ],
+  "install": "emmc",
+  "notes": "TI OMAP3630 (ARMv7 Cortex-A8), 1 GB RAM, 16/64 GB eMMC, PowerVR SGX530, 480x854 AMOLED (DSI command mode). Uses Nura/postmarketOS linux-postmarketos-omap (7.1.5, shared with nokia-n900) as the kernel base. Mainline omap3-n9.dts already defines RAM, OneNAND partitions (including kernel/moslo), mmc2 (eMMC), usb_otg_hs, twl5031, volume keys, accelerometer (lis3lv02d), magnetometer (ak8975), camera (smia/as3645a), modem (HSI), and h4p Bluetooth. Patches 0001 and 0002 enable wl1271 Wi-Fi on mcspi4 and twl4030-audio/vibra from upstream omap3-n950.dts (untested on RM-696). AMOLED panel (pyrenees), touchscreen (atmel_mxt_ts), battery/charger (bq27xxx/bq2415x), and audio codec routing are still missing and need verified RM-696 board data. GPU is PowerVR SGX530 (no FOSS mainline Mesa 3D driver; initial UI uses linuxkms-software via files/shell.env)."
+}

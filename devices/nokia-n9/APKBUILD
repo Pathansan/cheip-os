@@ -1,0 +1,17 @@
+# Device configuration for Cheip OS on the Nokia N9 (RM-696, nokia-n9)
+pkgname=cheip-device-nokia-n9
+pkgver=0.1
+pkgrel=0
+pkgdesc="Cheip OS: Nokia N9 (nokia-n9) device configuration"
+url="https://github.com/cheipstudio-cmyk/cheip-os"
+arch="noarch"
+license="GPL-3.0-or-later"
+depends="cheip-shell"
+options="!check"
+source="
+	shell.env
+"
+
+package() {
+	install -Dm644 "$srcdir"/shell.env "$pkgdir"/var/lib/cheip/shell.env
+}

@@ -1,0 +1,25 @@
+From: Cheip OS nokia-n9 port <cheip-os@localhost>
+Subject: [PATCH 2/2] ARM: dts: ti: omap: n9: enable TWL4030 audio/vibra node
+
+Copy the twl_audio child node from upstream omap3-n950.dts so the
+TWL5031/TWL4030 audio and vibra sub-device probes on Nokia N9.
+
+Status: unverified on physical RM-696 hardware; ALSA UCM routing is
+still required for speakers, earpiece, and headset.
+---
+--- a/arch/arm/boot/dts/ti/omap/omap3-n9.dts
++++ b/arch/arm/boot/dts/ti/omap/omap3-n9.dts
+@@ -91,6 +91,13 @@
+ 	};
+ };
+ 
++&twl {
++	twl_audio: audio {
++		compatible = "ti,twl4030-audio";
++		ti,enable-vibra = <1>;
++	};
++};
++
+ &modem {
+ 	compatible = "nokia,n9-modem";
+ };
