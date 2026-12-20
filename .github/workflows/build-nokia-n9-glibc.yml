@@ -139,10 +139,43 @@ jobs:
           IMG="$GITHUB_WORKSPACE/out/nokia-n9-debian-glibc-gles2.ext4"
           mkdir -p "$ROOT" "$GITHUB_WORKSPACE/out"
 
+          # Two-step bootstrap avoids debootstrap stage-2 ordering failures (e.g. dconf-service)
           sudo debootstrap --arch=armhf --variant=minbase \
             --components=main,non-free-firmware \
-            --include=systemd,systemd-sysv,udev,openssh-server,iproute2,wpasupplicant,alsa-utils,kmod,sudo,ca-certificates,xserver-xorg-core,xserver-xorg-input-libinput,openbox,libegl1,libgles2,libxkbcommon0,libfontconfig1,libgstreamer1.0-0,gstreamer1.0-plugins-base,gstreamer1.0-plugins-good,fonts-dejavu-core,firmware-ti-connectivity \
+            --include=apt-utils,ca-certificates \
             bookworm "$ROOT" https://deb.debian.org/debian
+
+          cat <<'EOF' | sudo tee "$ROOT/etc/apt/sources.list" >/dev/null
+          deb https://deb.debian.org/debian bookworm main non-free-firmware
+          deb https://deb.debian.org/debian bookworm-updates main non-free-firmware
+          deb https://security.debian.org/debian-security bookworm-security main non-free-firmware
+          EOF
+
+          sudo cp /usr/bin/qemu-arm-static "$ROOT/usr/bin/"
+          sudo cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+          sudo mount --bind /proc "$ROOT/proc"
+          sudo mount --bind /sys "$ROOT/sys"
+          sudo mount --bind /dev "$ROOT/dev"
+          cleanup() {
+            sudo umount "$ROOT/dev" 2>/dev/null || true
+            sudo umount "$ROOT/sys" 2>/dev/null || true
+            sudo umount "$ROOT/proc" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo chroot "$ROOT" env DEBIAN_FRONTEND=noninteractive /bin/sh -euxc '
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              systemd systemd-sysv udev openssh-server iproute2 wpasupplicant \
+              alsa-utils kmod sudo xserver-xorg-core xserver-xorg-input-libinput \
+              openbox libegl1 libgles2 libxkbcommon0 libfontconfig1 \
+              libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+              fonts-dejavu-core firmware-ti-connectivity
+            apt-get clean
+            rm -rf /var/lib/apt/lists/*
+          '
+          cleanup
+          trap - EXIT
 
           # Install kernel modules (includes pvrsrvkm_omap3630_sgx530_125.ko when built from >= a65deba)
           sudo tar -xzpf /tmp/n9-kernel/modules.tar.gz -C "$ROOT"
