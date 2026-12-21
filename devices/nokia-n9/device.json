@@ -10,23 +10,21 @@
     "touch",
     "usb",
     "wifi",
-    "gpu",
-    "gpu-ui",
     "audio",
     "battery",
     "charging",
     "backlight",
-    "aod",
+    "torch",
+    "zram",
     "watchdog"
   ],
   "missing": [
-    "modem",
+    "gpu-ui",
     "bluetooth",
     "camera",
-    "proximity",
     "suspend",
     "android"
   ],
   "install": "flasher",
-  "notes": "TI OMAP3630/DM3730 ES1.2 (ARMv7 Cortex-A8), 1 GB RAM, 14.8 GiB eMMC (/dev/mmcblk1), 480x854 AMOLED DSI command-mode (nokia,pyrenees), Atmel maXTouch (1-004b, maxtouch.cfg), PowerVR SGX530. Kernel: Linux 6.6.164/6.6.165 with kernel/0001-ARM-omap3-n9-display-touch-wifi-audio-power.patch. IMPORTANT: Wi-Fi is on SDIO (&mmc3), NOT &mcspi4 (only N950 uses SPI). Verified live I2C devices on &i2c2: 0x55 (bq27521 fuel gauge), 0x6b (bq24156 USB charger), 0x19 (tlv320dac33), 0x60 (tpa6130a2), 0x39 (apds990x). Permanent kernel flashing uses Nokia flasher 3.12.1 + extracted APE algorithm (0xFFFF only works for RAM-boot). Watchdogs (omap_wdt + twl4030_wdt) are stable via CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y; NEVER enable NOLO R&D mode or watchdog-disable flags. Shell currently runs via X11 + OpenGL ES 2 on SGX530 (pvrsgx) with femtovg optimizations."
+  "notes": "TI OMAP3630/DM3730 ES1.2 (ARMv7 Cortex-A8, NEON+VFPv3, NO VFPv4), 1 GB RAM, 14.5 GiB eMMC (/dev/mmcblk1p1 labelled cheip), 480x854 AMOLED DSI command-mode (nokia,pyrenees), Atmel maXTouch (1-004b). Running standalone Alpine edge (postmarketOS/Nura base, musl) Cheip OS as the ONLY OS (449 MB used, 14.0 GB free, 45 MB RAM idle, 512 MB lz4 zram). Kernel: Linux 6.6.164-n9a-dirty on mtd2 (CI also builds 6.6.166-dirty with openpvrsgx GPL-2.0/MIT module). Direct-KMS SLINT_BACKEND=linuxkms-software feels significantly smoother and uses ~4x less RAM than Xorg + pvrsrvkm FBO stalls. Wi-Fi is on SDIO (&mmc3), NOT &mcspi4. Charging requires n9-charged (TWL5031 BCC watchdog kicker). Physical power/volume buttons and proximity/ambient light flex (apds990x) are broken on the test device; cellular modem is skipped/out of scope."
 }

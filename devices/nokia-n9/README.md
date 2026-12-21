@@ -1,28 +1,28 @@
-# Nokia N9 (`nokia-n9` / RM-696) — postmarketOS / Nura Cheip OS Port
+# Nokia N9 (`nokia-n9` / RM-696) — postmarketOS / Alpine Cheip OS Port
 
-Target: run **real postmarketOS / Nura-based Cheip OS** (Alpine `armv7`,
-`cheip-shell`, `postmarketos-ui-cheip`) on the **Nokia N9** (`TI OMAP3630/DM3730
-ES1.2`, **1 GB RAM**, 14.8 GiB eMMC on `/dev/mmcblk1`, 480×854 AMOLED DSI
-command-mode panel `nokia,pyrenees`, PowerVR SGX530).
-
-The hardware-verified **Linux 6.6** kernel patch, I2C map, udev rules,
-modprobe blacklists, ALSA UCM2 configs, and kernel config delta in this
-folder are extracted from a working RM-696 bring-up (no vendor blobs,
-backups, or tokens).
+**Standalone, single-OS Cheip OS running live on RM-696!**
+Alpine `edge` `armv7` (`musl`, postmarketOS/Nura base) + direct-KMS
+`cheip-shell` (`Cortex-A8`, `+neon,+vfp3,-vfp4`, `SLINT_BACKEND=linuxkms-software`)
+is installed as the **only OS** on `/dev/mmcblk1p1` (label **`cheip`**):
+- **Storage:** `449 MB` used / `14.5 GB` (`14.0 GB` free — `3%`)
+- **RAM:** `~45 MB` used / `998 MB` (`899 MB` available) + `512 MB` `lz4` `zram0`
+- **CPU:** locked to `performance @ 800 MHz`
+- **Kernel:** `Linux 6.6.164-n9a-dirty` on `mtd2` (CI also builds `6.6.166-dirty`
+  with `openpvrsgx` `GPL-2.0 OR MIT`)
 
 ## Verified Hardware Facts (`RM-696`)
 
 | Subsystem | Status | Verified detail |
 |---|---|---|
-| Display | Working | `nokia,pyrenees` 480×854 AMOLED DSI command-mode (`panel-dsi-cm`, `omapdrm`; verified rev `fe.91.96` on CI `6.6.166-dirty` RAM-boot) |
-| Touchscreen | Working | `atmel_mxt_ts` at `1-004b` (`Family: 128 Variant: 1 V1.6.AB`, native `X479Y853`; `maxtouch.cfg` optional/not committed) |
-| Wi-Fi | Working | **SDIO on `&mmc3`** (NOT `&mcspi4` — only N950 uses SPI), `ti1273.bin` |
-| GPU | Working on 6.6 + `pvrsgx` | PowerVR SGX530; postmarketOS/Nura default uses `linuxkms-software` via `files/shell.env` until `pvrsgx` is packaged |
-| Audio | Working | `0x19` (`tlv320dac33`), `0x60` (`tpa6130a2`), `sound/soc/ti/n950.c` + `ucm2/` |
-| Battery / Charging | Working | `0x55` (`bq27521` fuel gauge), `0x6b` (`bq24156` USB charger) |
-| USB Gadget | Working | `g_ether` (`0525:a4a2`), static `192.168.42.1/24` on `usb0` |
-| eMMC | Working | `/dev/mmcblk1` (`p1` VFAT `MyDocs`, `p2` rootfs, `p3` `/home`) |
-| Watchdogs | Working | `omap_wdt` (`initial timeout 30s`) + `twl4030_wdt` (`cfg before=0x1c after_stop=0x1c`, stable 21+ min on CI `6.6.166-dirty` RAM-boot) |
+| Display | Working | `nokia,pyrenees` 480×854 AMOLED DSI command-mode (`panel-dsi-cm`, `omapdrm`, direct KMS) |
+| Touchscreen | Working | `atmel_mxt_ts` at `1-004b` (`X479Y853`, requires `/run/udev` for `libinput`) |
+| Wi-Fi | Working | **SDIO on `&mmc3`** (NOT `&mcspi4`), `wl12xx` / `wlcore_sdio`, `power_save off` |
+| UI (Direct KMS) | Working | `cheip-shell` (`linuxkms-software`, `480x854`, `wayland-1`, ~45 MB RAM; much smoother than Xorg + `pvrsrvkm` FBO stalls) |
+| Audio | Working | `0x19` (`tlv320dac33`), `0x60` (`tpa6130a2`), ALSA card `N950` + `ucm2/` |
+| Battery / Charging | Working | `0x55` (`bq27521`, 99% / 4.211V / +120mA), `0x6b` (`bq24156`) + mandatory **`n9-charged`** |
+| USB Gadget | Working | `g_ether` (`0525:a4a2`), `n9-usbnet` at `192.168.42.1/24` before `sshd` |
+| eMMC / zram | Working | `/dev/mmcblk1p1` (label `cheip`, 14.0 GB free) + `512 MB` `lz4` `zram0` |
+| Watchdogs | Working | `omap_wdt` (`initial timeout 30s`) + `twl4030_wdt` (`cfg before=0x1c after_stop=0x1c`) |
 | Proximity (`apds990x`) | Skipped | Broken flex cable on target device (out of scope) |
 | Cellular Modem | Skipped | Out of scope for this port |
 | Physical Side Buttons | Broken (HW) | Software double-tap wake + hands-free SSH (`192.168.42.1`) |
