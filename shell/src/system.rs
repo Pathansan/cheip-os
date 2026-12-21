@@ -1406,8 +1406,20 @@ fn mixer_control() -> Option<String> {
 
 pub fn pick_control(names: &[String]) -> Option<String> {
     // The Lumia codec card has no Master: its speaker path ends in RX4
-    // (WCD9306) or RX3 (WCD9302, the Lumia 735)
-    for want in ["Master", "A2DP", "RX4 Digital", "RX3 Digital", "Speaker", "PCM"] {
+    // (WCD9306) or RX3 (WCD9302, the Lumia 735). The Nokia N9 (RM-696) card
+    // exposes DAC33 / DAC1 Digital Fine / DAC2 Digital Fine while Speaker
+    // and Headphone are mute switches only.
+    for want in [
+        "Master",
+        "A2DP",
+        "RX4 Digital",
+        "RX3 Digital",
+        "DAC33 DAC Digital",
+        "DAC2 Digital Fine",
+        "DAC1 Digital Fine",
+        "Speaker",
+        "PCM",
+    ] {
         // the codec names are exact: "Digital RX3 Digital" (PM660L) is not
         // the Lumia's "RX3 Digital" and does not drive a speaker there
         if let Some(n) = names.iter().find(|n| if want.starts_with("RX") { n.starts_with(want) } else { n.contains(want) }) {
@@ -1462,6 +1474,13 @@ pub fn set_volume(v: f32) {
         run("amixer", &["-q", "--", "set", spk_ctl, &format!("{spk}dB")]);
         for c in ["RX1 Digital", "RX2 Digital"] {
             run("amixer", &["-q", "--", "set", c, &format!("{d}dB")]);
+        }
+        return;
+    }
+    if ctl == "DAC33 DAC Digital" {
+        let pct = format!("{}%", (v.clamp(0.0, 1.0) * 100.0).round());
+        for c in ["DAC33 DAC Digital", "DAC1 Digital Fine", "DAC2 Digital Fine"] {
+            run("amixer", &["-q", "-M", "set", c, &pct]);
         }
         return;
     }
@@ -1658,6 +1677,10 @@ mod tests {
         assert!(!asound_mark(None).contains("Bluetooth"));
         assert_eq!(pick_control(&["Mic".into(), "JBL A2DP".into()]).as_deref(), Some("JBL A2DP"));
         assert_eq!(pick_control(&["ADC1".into(), "RX1 Digital".into(), "RX4 Digital".into()]).as_deref(), Some("RX4 Digital"));
+        assert_eq!(
+            pick_control(&["Headphone".into(), "Speaker".into(), "DAC1 Digital Fine".into(), "DAC33 DAC Digital".into()]).as_deref(),
+            Some("DAC33 DAC Digital")
+        );
         assert_eq!(parse_db("Mono: 104 [-20.00dB]"), Some(-20.0));
         assert_eq!(level_to_db(0.0), -84);
         assert_eq!(level_to_db(1.0), 0);

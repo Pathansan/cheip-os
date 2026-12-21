@@ -2176,9 +2176,13 @@ export component ControlsPanel inherits Rectangle {
     property <float> e0: root.e;
     property <length> full-h: (ceil(root.nbig / 2) + ceil((Sys.toggles.length - root.nbig) / 4)) * (root.th + root.gap);
     property <length> sl-y: root.ty + root.full-h + 4px;
-    // where the notifications start: under one row, or under everything
-    property <length> small-bottom: root.ty + root.th + 22px;
-    property <length> big-bottom: root.sl-y + 70px;
+    property <length> sl-h: root.short ? 40px : 52px;
+    property <length> vol-cy: root.ty + root.th + 10px;
+    property <length> vol-ch: root.short ? 36px : 44px;
+    property <length> vol-y: root.sl-y + root.sl-h + (root.short ? 8px : 10px);
+    // where the notifications start: under one row + volume slider, or under everything
+    property <length> small-bottom: root.vol-cy + root.vol-ch + 24px;
+    property <length> big-bottom: root.vol-y + root.sl-h + 18px;
     property <length> list-y: root.small-bottom + (root.big-bottom - root.small-bottom) * root.ee;
 
     qs := SwipeGestureHandler {
@@ -2225,11 +2229,19 @@ export component ControlsPanel inherits Rectangle {
         }
 
         Slider {
-            x: root.pad; y: root.sl-y - (1 - root.ee) * 40px; width: root.cw - 2 * root.pad; track: root.short ? 40px : 52px;
+            x: root.pad; y: root.sl-y - (1 - root.ee) * 40px; width: root.cw - 2 * root.pad; track: root.sl-h;
             opacity: max(0, min(1, (root.ee - 0.5) / 0.5));
             visible: self.opacity > 0.01;
             icon: Icons.brightness; value <=> Sys.brightness;
             changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
+        }
+        // Volume slider: always visible even on devices with broken volume buttons
+        Slider {
+            x: root.pad; y: root.vol-cy + (root.vol-y - root.vol-cy) * root.ee; width: root.cw - 2 * root.pad;
+            track: root.vol-ch + (root.sl-h - root.vol-ch) * root.ee;
+            icon: Sys.media-volume < 0.01 ? Icons.mute-f : Icons.speaker-f;
+            value <=> Sys.media-volume;
+            changed(v) => { Sys.media-volume = v; Sys.media-volume-changed(v); }
         }
         // the handle under the tiles: pull it (or the tiles) to open them all
         if !root.land: Rectangle {
