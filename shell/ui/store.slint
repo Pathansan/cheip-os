@@ -2,7 +2,7 @@
 // for touch, the Cheip apps (each with its page and version). Every size
 // follows the window width (any screen)
 import { Theme } from "theme.slint";
-import { StoreG, StoreItem, Shell } from "data.slint";
+import { StoreG, StoreItem, Shell, Sys } from "data.slint";
 import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, CheipLoader, Switch } from "components.slint";
 
 // The app's picture: its icon, or the system glyph on a tinted tile
@@ -201,8 +201,9 @@ export component StoreApp inherits Rectangle {
         // a turned phone is 360 px tall: shorter rows so Updates fits
         property <length> rh: root.height < 420px ? 44px : 52px;
         x: 12px; y: root.height < 420px ? 148px : 152px; width: root.lx - 24px; spacing: root.height < 420px ? 2px : 4px; alignment: start;
-        for t[i] in [{ l: "Android", g: Icons.android-f }, { l: "Linux", g: Icons.code-f }, { l: "System", g: Icons.app-settings }]: Rectangle {
-            height: parent.rh; border-radius: parent.rh / 2;
+        for t[i] in [{ l: "Android", g: Icons.android-f }, { l: Sys.has-android ? "Linux" : @tr("Apps"), g: Sys.has-android ? Icons.code-f : Icons.apps-f }, { l: "System", g: Icons.app-settings }]: Rectangle {
+            visible: i > 0 || Sys.has-android;
+            height: i > 0 || Sys.has-android ? parent.rh : 0px; border-radius: parent.rh / 2;
             background: StoreG.tab == i && !root.searching ? Theme.secondary-container : rt.pressed ? Theme.state-pressed : transparent;
             Icon { x: 18px; d: t.g; size: 22px; tint: StoreG.tab == i && !root.searching ? Theme.on-secondary-container : Theme.on-surface-variant; }
             Text { x: 54px; text: t.l; vertical-alignment: center; height: parent.height; color: StoreG.tab == i && !root.searching ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
@@ -251,9 +252,9 @@ export component StoreApp inherits Rectangle {
     property <length> tabs-y: 152px;
     if !root.searching && !root.wide: Segmented {
         x: 16px; y: root.tabs-y; width: root.width - 32px;
-        items: ["Android", "Linux", "System"];
-        selected: StoreG.tab;
-        picked(i) => { StoreG.tab = i; }
+        items: Sys.has-android ? ["Android", "Linux", "System"] : [@tr("Apps"), "System"];
+        selected: Sys.has-android ? StoreG.tab : max(0, StoreG.tab - 1);
+        picked(i) => { StoreG.tab = Sys.has-android ? i : i + 1; }
     }
     property <length> bar-y: root.wide ? 40px : root.searching ? 152px : root.tabs-y + 52px;
     if StoreG.state != "": Rectangle {
@@ -342,8 +343,23 @@ export component StoreApp inherits Rectangle {
         x: (1 - StoreG.tab) * root.cw; width: root.cw;
         animate x { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
         y: root.top; height: root.height - root.top;
-        viewport-height: 8px + StoreG.linux.length * 96px + 24px;
-        for it[i] in StoreG.linux: AppRow { y: 8px + i * 96px; width: parent.width; item: it; }
+        viewport-height: ll.preferred-height + 24px;
+        ll := VerticalLayout {
+            y: 0; width: parent.width;
+            for it[i] in StoreG.linux: VerticalLayout {
+                if i == 0 || StoreG.linux[i - 1].category != it.category: Text {
+                    height: 36px; x: 24px;
+                    text: it.category; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700;
+                    vertical-alignment: bottom;
+                }
+                AppRow { item: it; }
+            }
+            Text {
+                height: 72px; x: 24px;
+                text: @tr("Search finds many more apps"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
     }
     // System apps: made for this phone, updated with Cheip OS
     if !root.searching: Flickable {

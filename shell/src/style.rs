@@ -78,6 +78,8 @@ const WP_FILES: [&[u8]; 11] = [
 thread_local! {
     /// the chosen wallpaper and its blurred copy, kept while it stays chosen
     static FULL: RefCell<(i32, slint::Image)> = RefCell::new((-1, slint::Image::default()));
+    // the upright wallpaper for: which one, dark theme, light wallpaper, screen size
+    static FITTED: RefCell<Option<(i32, bool, bool, u32, u32)>> = const { RefCell::new(None) };
     static FULL_BLUR: RefCell<(i32, slint::Image)> = RefCell::new((-1, slint::Image::default()));
 }
 
@@ -96,6 +98,32 @@ fn full_wallpaper(wp: i32) -> slint::Image {
     // the old one is dropped here: one full wallpaper in memory, not eleven
     FULL.with(|c| *c.borrow_mut() = (wp, img.clone()));
     img
+}
+
+/// The wallpaper as the home and the lock screen show it upright: cut and
+/// scaled to the screen's pixels, already darkened by `dims`. The GPU then
+/// paints it in one opaque pass instead of the picture, its scaling and a
+/// veil over it (the N9's takes 12 ms for each of those layers)
+fn fitted(img: &slint::Image, w: u32, h: u32, dims: [f32; 2]) -> Option<[slint::Image; 2]> {
+    let buf = img.to_rgba8()?;
+    let (iw, ih) = (buf.width(), buf.height());
+    if iw < w || ih < h {
+        return None;
+    }
+    let full = image::RgbImage::from_fn(iw, ih, |x, y| {
+        let p = buf.as_slice()[(y * iw + x) as usize];
+        image::Rgb([p.r, p.g, p.b])
+    });
+    // the same cut `image-fit: cover` makes
+    let k = (iw as f32 / w as f32).min(ih as f32 / h as f32);
+    let (cw, ch) = (((w as f32 * k).round() as u32).min(iw), ((h as f32 * k).round() as u32).min(ih));
+    let cut = image::imageops::crop_imm(&full, (iw - cw) / 2, (ih - ch) / 2, cw, ch).to_image();
+    let small = image::imageops::resize(&cut, w, h, image::imageops::FilterType::Triangle);
+    Some(dims.map(|dim| {
+        let shade: Vec<u8> = (0..=255u32).map(|v| (v as f32 * (1.0 - dim)).round() as u8).collect();
+        let px: Vec<u8> = small.as_raw().iter().map(|v| shade[*v as usize]).collect();
+        slint::Image::from_rgb8(slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(&px, w, h))
+    }))
 }
 
 /// Luminosita media della parte alta dell'immagine
@@ -340,6 +368,24 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     if FULL_BLUR.with(|c| c.borrow().0 != wp) {
         if let Some(b) = blurred(&full) {
             FULL_BLUR.with(|c| *c.borrow_mut() = (wp, b));
+        }
+    }
+    if crate::ctl_rotate::n9() {
+        // the N9's panel (the window has no size yet on the first call)
+        let (w, h) = (480, 854);
+        let key = Some((wp, dark, light, w, h));
+        if FITTED.with(|c| *c.borrow() != key) {
+            // the veils these two screens put over it (screens.slint)
+            let dims = [if dark { 0.12 } else { 0.0 }, if light { 0.0 } else { 0.18 }];
+            let made = fitted(&full, w, h, dims);
+            g.set_wp_fitted(made.is_some());
+            if let Some([home, lock]) = made {
+                g.set_wp_home(home);
+                g.set_wp_lock(lock);
+                g.set_wp_home_dim(dims[0]);
+                g.set_wp_lock_dim(dims[1]);
+            }
+            FITTED.with(|c| *c.borrow_mut() = key);
         }
     }
     g.set_wp_image(full);

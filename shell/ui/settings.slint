@@ -116,6 +116,14 @@ component Page inherits Rectangle {
     // landscape and tablets: the page sits beside the list, no back button
     in property <bool> pane: false;
     background: Theme.surface;
+    // sliding in or out: one picture that only moves
+    cache-rendering-hint: !root.pane && root.x > 0px;
+    // Written only when it changes: bound to x it was dirty on every step of
+    // the slide, and the picture was drawn again each time
+    in property <length> off;
+    out property <bool> onscreen: false;
+    init => { root.onscreen = root.x < root.off; }
+    changed x => { root.onscreen = root.x < root.off; }
     // Taps on the page that hit nothing of its own stop here: they used to
     // fall through to the list below (tapping "Memory" opened another entry)
     TouchArea { }
@@ -315,7 +323,7 @@ export component SettingsApp inherits Rectangle {
                     MainRow { first: true; icon: Icons.wifi-f; hue: 0; label: @tr("Network & internet"); detail: !Sys.has-wifi ? @tr("No Wi-Fi hardware found") : (Sys.wifi-on ? @tr("Wi-Fi, mobile data") : @tr("Wi-Fi off")); clicked => { Settings.open-page("network"); } }
                     MainRow { last: true; icon: Icons.devices; hue: 0; label: @tr("Connected devices"); detail: @tr("Bluetooth, USB file transfer"); clicked => { Settings.open-page("devices"); } }
                     Rectangle { height: 14px; }
-                    MainRow { first: true; icon: Icons.apps; hue: 1; label: @tr("Apps"); detail: @tr("Recent apps, all apps, Android"); clicked => { Settings.open-page("apps"); } }
+                    MainRow { first: true; icon: Icons.apps; hue: 1; label: @tr("Apps"); detail: Sys.has-android ? @tr("Recent apps, all apps, Android") : @tr("Recent apps, all apps"); clicked => { Settings.open-page("apps"); } }
                     MainRow { icon: Icons.bell-f; hue: 1; label: @tr("Notifications"); detail: @tr("Do Not Disturb"); clicked => { Settings.open-page("notifications"); } }
                     MainRow { icon: Icons.battery-f; hue: 1; label: @tr("Battery"); detail: !Sys.has-battery ? @tr("Level not available") : Sys.battery + "%" + (Sys.charging ? @tr(" · Charging") : ""); clicked => { Settings.open-page("battery"); } }
                     MainRow { last: true; icon: Icons.storage; hue: 1; label: @tr("Storage"); detail: Settings.storage-used + @tr(" used of ") + Settings.storage-total; clicked => { Settings.open-page("storage"); } }
@@ -328,9 +336,9 @@ export component SettingsApp inherits Rectangle {
                     MainRow { first: true; icon: Icons.lock-f; hue: 0; label: @tr("Security & lock screen"); detail: @tr("PIN, pattern, lock screen shortcuts"); clicked => { Settings.open-page("security"); } }
                     MainRow { last: true; icon: Icons.location-f; hue: 0; label: @tr("Location"); detail: @tr("GPS"); clicked => { Settings.open-page("location"); } }
                     Rectangle { height: 14px; }
-                    MainRow { first: true; icon: Icons.android-f; hue: 1; label: @tr("Android apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { Settings.open-page("android"); } }
-                    MainRow { icon: Icons.phone-device; hue: 1; label: @tr("System"); detail: @tr("Languages, time, reset"); clicked => { Settings.open-page("system"); } }
-                    MainRow { icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("Cheip OS ") + Sys.version; clicked => { Settings.open-page("update"); } }
+                    if Sys.has-android: MainRow { first: true; icon: Icons.android-f; hue: 1; label: @tr("Android apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { Settings.open-page("android"); } }
+                    MainRow { first: !Sys.has-android; icon: Icons.phone-device; hue: 1; label: @tr("System"); detail: @tr("Languages, time, reset"); clicked => { Settings.open-page("system"); } }
+                    if Sys.has-android: MainRow { icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("Cheip OS ") + Sys.version; clicked => { Settings.open-page("update"); } }
                     MainRow { last: true; icon: Icons.info-f; hue: 1; label: @tr("About ") + Sys.dev; detail: Sys.model; clicked => { Settings.open-page("about"); } }
                 }
                 if Sys.demo && Settings.query == "": Header { text: @tr("   Try it (demo only)"); }
@@ -346,7 +354,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "gen" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: Settings.title;
         // About: the Cheip OS mark, the version, then what this device is
@@ -382,7 +390,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "wifi" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Internet");
         Rectangle {
@@ -444,7 +452,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "sound" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Sound & vibration");
         // ring mode: the same three as the volume panel, with their icons,
@@ -516,7 +524,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "keyboard" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Keyboard");
         Header { text: @tr("   Typing"); }
@@ -528,7 +536,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "display" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Display & touch");
         Header { text: @tr("   Brightness"); }
@@ -543,6 +551,12 @@ export component SettingsApp inherits Rectangle {
             enabled: Sys.has-accel;
             detail: Sys.has-accel ? @tr("Apps turn with the ") + Sys.dev + @tr(", the home stays upright") : @tr("Needs a sensor driver");
             on: Sys.auto-rotate; toggled(v) => { Settings.row-toggled("x:autorotate", v); }
+        }
+        if Sys.has-aod: Header { text: @tr("   Always-on display"); }
+        if Sys.has-aod: SwitchItem {
+            first: true; last: true; label: @tr("Always-on display");
+            detail: @tr("Time, date and notifications stay faintly lit when the screen is off. Uses some battery");
+            on: Sys.aod-on; toggled(v) => { Settings.row-toggled("p:aod", v); }
         }
         Header { text: @tr("   Night Light"); }
         SwitchItem { first: true; label: @tr("Night Light"); detail: @tr("Tints the screen amber, easier on the eyes"); on: Sys.night-alpha > 0.001; toggled(v) => { Settings.row-toggled("p:nightlight", v); } }
@@ -577,7 +591,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "battery" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Battery");
         GroupItem {
@@ -692,7 +706,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "storage" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Storage");
         // the used space as one bar, split by kind of data
@@ -743,7 +757,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "android" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Android apps");
         property <string> ph: Sys.android-phase;
@@ -793,7 +807,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "update" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("System update");
         GroupItem {
@@ -833,7 +847,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "appinfo" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("App info");
         Rectangle {
@@ -884,7 +898,7 @@ export component SettingsApp inherits Rectangle {
         x: Settings.page == "style" ? root.pane-x : root.width;
 
         width: root.pane-w; pane: root.wide;
-        visible: self.x < root.width;
+        visible: self.onscreen; off: root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Wallpaper & home");
         // Anteprima: blocco e home affiancati

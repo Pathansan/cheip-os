@@ -105,10 +105,10 @@ material-colors = { version = "0.5.0", features = ["quantize"] }
 slint-build = "1.19"
 
 [profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
-strip = true
+opt-level = 2
+lto = false
+codegen-units = 16
+strip = false
 # unwind: a panic in a background reader must not take the whole interface down
 panic = "unwind"
 
@@ -117,3 +117,6 @@ panic = "unwind"
 i-slint-backend-linuxkms = { path = "vendor/i-slint-backend-linuxkms-1.19.1" }
 i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia-1.19.1" }
 smithay = { path = "vendor/smithay-0.7.0" }
+
+# N9: SGX530 patched femtovg
+femtovg = { path = "vendor/femtovg-0.28.0" }

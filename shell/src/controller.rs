@@ -7,7 +7,7 @@ use crate::system as sys;
 use crate::update;
 use crate::*;
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, Timelike};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -865,6 +865,12 @@ pub fn on_key(k: crate::keys::Key) {
                 g.set_controls_open(false);
                 g.set_screen(ScreenId::Lock);
             }
+            // Always-on display (N9): a dim clock on black instead of nothing
+            let aod = s.screen_off && standby_clock(&s);
+            g.set_aod(aod);
+            if aod {
+                push_clock_force(&ui);
+            }
             g.set_screen_off(s.screen_off);
             g.set_power_menu(false);
             // the lock tick when the screen goes off; the unlock tick plays on
@@ -873,7 +879,11 @@ pub fn on_key(k: crate::keys::Key) {
                 play_system(crate::feedback::Sound::Lock, 0.4);
             }
             if s.live {
-                sys::set_screen(!s.screen_off);
+                if aod {
+                    sys::set_standby_light();
+                } else {
+                    sys::set_screen(!s.screen_off);
+                }
             }
             // CPU floor: responsive while the screen is on, idle when it is off
             let on = !s.screen_off;
@@ -927,6 +937,12 @@ pub fn kept_android() -> bool {
 /// The apps kept awake in standby (Settings > Battery), for other modules
 pub fn standby_kept() -> Vec<String> {
     shared().and_then(|st| st.try_borrow().ok().map(|s| standby_keep(&s))).unwrap_or_default()
+}
+
+/// The always-on display is wanted: on unless switched off in Settings,
+/// on the N9 only (its AMOLED panel refreshes itself, black costs nothing)
+pub fn standby_clock(st: &State) -> bool {
+    crate::ctl_rotate::n9() && st.store.data.prefs.get("aod").map(|v| v == "1").unwrap_or(true)
 }
 
 fn standby_keep(st: &State) -> Vec<String> {
@@ -1501,7 +1517,8 @@ thread_local! {
 /// does), once per connection
 fn check_usb_host(ui: &AppWindow) {
     let host = USB_HOST.load(std::sync::atomic::Ordering::Relaxed);
-    if PREV_HOST.with(|p| p.replace(host)) == host || !host {
+    // N9: no file transfer gadget to offer
+    if PREV_HOST.with(|p| p.replace(host)) == host || !host || crate::ctl_rotate::n9() {
         return;
     }
     let Some(st) = shared() else { return };
@@ -1953,8 +1970,10 @@ pub fn push_toggles(ui: &AppWindow, st: &State) {
         ToggleItem { id: t.id.into(), label: crate::i18n::tr(t.label).into(), glyph: glyph(ui, t.id), on }
     };
     let order = qs_order(st);
-    let v: Vec<ToggleItem> = order.iter().filter_map(|id| st.toggles.iter().find(|t| t.id == id)).map(item).collect();
-    let hidden: Vec<ToggleItem> = st.toggles.iter().filter(|t| !order.iter().any(|o| o == t.id)).map(item).collect();
+    // N9: tiles for hardware it does not have or that has no driver yet
+    let here = |t: &&Toggle| !(crate::ctl_rotate::n9() && matches!(t.id, "android" | "dati" | "gps" | "airplane" | "abright"));
+    let v: Vec<ToggleItem> = order.iter().filter_map(|id| st.toggles.iter().find(|t| t.id == id)).filter(here).map(item).collect();
+    let hidden: Vec<ToggleItem> = st.toggles.iter().filter(|t| !order.iter().any(|o| o == t.id)).filter(here).map(item).collect();
     let s = ui.global::<Sys>();
     s.set_toggles(model(v));
     s.set_toggles_hidden(model(hidden));
@@ -2063,6 +2082,8 @@ pub fn catalog() -> Vec<(String, String, bool, Option<PathBuf>)> {
     let mut v: Vec<_> = SYSTEM_APPS
         .iter()
         .filter(|(id, _, _)| !removed(id))
+        // N9: no working modem, so no Phone and Messages
+        .filter(|(id, _, _)| !(crate::ctl_rotate::n9() && matches!(*id, "phone" | "messages")))
         .map(|(id, n, _)| (id.to_string(), n.to_string(), false, None))
         .collect();
     DEMO_ANDROID.with(|d| {
@@ -2153,8 +2174,53 @@ pub fn push_apps(ui: &AppWindow, st: &State) {
         .collect::<Vec<_>>();
     let g = ui.global::<Shell>();
     g.set_dock_full(dock.len() >= crate::store::DOCK_MAX);
-    g.set_apps(model(grid));
-    g.set_dock(model(dock));
+    if let Some(m) = update_rows(g.get_apps(), grid) {
+        g.set_apps(m);
+    }
+    if let Some(m) = update_rows(g.get_dock(), dock) {
+        g.set_dock(m);
+    }
+}
+
+/// Same apps in the same places: change only the rows that differ and keep the
+/// model (None). A new model makes every icon again, and with it every cached
+/// icon picture: on the N9 (SGX530) that was the pause when an app opened,
+/// only to show the small "running" mark below one icon.
+fn update_rows(old: ModelRc<AppEntry>, new: Vec<AppEntry>) -> Option<ModelRc<AppEntry>> {
+    let same_apps = old.as_any().downcast_ref::<VecModel<AppEntry>>().is_some()
+        && old.row_count() == new.len()
+        && old.iter().zip(&new).all(|(o, n)| o.id == n.id);
+    if !same_apps {
+        return Some(model(new));
+    }
+    for (i, n) in new.into_iter().enumerate() {
+        let Some(o) = old.row_data(i) else { continue };
+        // the folder pictures are a model of their own, never equal as such
+        let kids_same = o.kids.iter().eq(n.kids.iter());
+        if !kids_same || (AppEntry { kids: n.kids.clone(), ..o }) != n {
+            old.set_row_data(i, n);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod home_rows {
+    use super::*;
+
+    fn app(id: &str, running: bool) -> AppEntry {
+        AppEntry { id: id.into(), running, kids: model(vec![MiniIcon { glyph: "g".into(), ..Default::default() }]), ..Default::default() }
+    }
+
+    #[test]
+    fn only_a_changed_app_set_makes_a_new_model() {
+        let old = model(vec![app("a", false), app("b", false)]);
+        assert!(update_rows(old.clone(), vec![app("a", true), app("b", false)]).is_none());
+        assert!(old.row_data(0).unwrap().running && !old.row_data(1).unwrap().running);
+        assert!(update_rows(old.clone(), vec![app("b", false), app("a", true)]).is_some());
+        assert!(update_rows(old.clone(), vec![app("a", true)]).is_some());
+        assert!(update_rows(ModelRc::default(), vec![app("a", true)]).is_some());
+    }
 }
 
 fn remove_demo_android(id: &str) {
@@ -3496,7 +3562,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 crate::ctl_novagram::open_note(&ui, n.id);
             }
             if n.app_id == "store" && n.app == "App updates" {
-                ui.global::<crate::StoreG>().set_tab(0);
+                ui.global::<crate::StoreG>().set_tab(if ui.global::<crate::Sys>().get_has_android() { 0 } else { 1 });
                 ui.global::<crate::StoreG>().set_updates_open(true);
             }
         } else if n.app_id == "usb" {
@@ -4239,6 +4305,9 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
         let rot = pf("autorotate").map(|v| v > 0.5).unwrap_or(false);
         sysg.set_auto_rotate(rot);
+        sysg.set_has_aod(crate::ctl_rotate::n9());
+        sysg.set_has_android(!crate::ctl_rotate::n9());
+        sysg.set_aod_on(pf("aod").map(|v| v > 0.5).unwrap_or(true));
         if rot && s.live {
             crate::ctl_rotate::apply(ui, true);
         }
@@ -4319,6 +4388,10 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             thread_local! { static OFF_TICK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
             if ui.global::<Shell>().get_screen_off() && live_t {
                 let n = OFF_TICK.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n });
+                // the always-on clock turns with the minute (it draws only then)
+                if ui.global::<Shell>().get_aod() {
+                    push_clock(&ui, Local::now().naive_local());
+                }
                 if n % 20 != 0 {
                     return;
                 }

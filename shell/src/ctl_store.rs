@@ -173,10 +173,27 @@ pub fn load_prefs(prefs: &std::collections::BTreeMap<String, String>) {
 /// The Android app catalog (F-Droid apps run in Waydroid)
 const ANDROID_CATALOG: bool = true;
 
+/// The picture of a Linux app, decoded once: rows are rebuilt at every step
+/// of an install and every letter of a search
+fn linux_icon(c: &crate::linux_apps::Curated, installed: bool) -> Option<Image> {
+    thread_local! { static SEEN: RefCell<HashMap<&'static str, Option<Image>>> = RefCell::new(HashMap::new()); }
+    let key = crate::linux_apps::by_id(&crate::linux_apps::shell_id(c.pkg))?.pkg;
+    SEEN.with(|m| {
+        m.borrow_mut()
+            .entry(key)
+            .or_insert_with(|| {
+                let p = crate::linux_apps::store_icon(c).or_else(|| if installed { crate::linux_apps::icon(c) } else { None })?;
+                Image::load_from_path(&p).ok()
+            })
+            .clone()
+    })
+}
+
 pub fn push(ui: &AppWindow) {
     let g = ui.global::<StoreG>();
     let inst = if ANDROID_CATALOG { installed_android() } else { Vec::new() };
     let codes = codes();
+    let found: RefCell<Vec<StoreItem>> = RefCell::new(Vec::new());
     ST.with(|st| {
         let st = st.borrow();
         let apps: Vec<StoreItem> = st
@@ -243,45 +260,51 @@ pub fn push(ui: &AppWindow) {
             "gnome-sudoku" => ic.get_keypad_f(),
             "gnome-mines" => ic.get_flag_f(),
             "warp" => ic.get_send_f(),
-            "flare" | "dino" => ic.get_message_f(),
+            "flare" | "dino" | "dino-im" => ic.get_message_f(),
             "komikku" => ic.get_doc_f(),
             "solanum" => ic.get_timer_f(),
             _ => ic.get_code_f(),
         };
-        let linux: Vec<StoreItem> = crate::linux_apps::CURATED
+        let on_phone: std::collections::HashSet<&str> = crate::linux_apps::installed_all().iter().map(|c| c.pkg).collect();
+        let row = |c: &crate::linux_apps::Curated| -> StoreItem {
+            let id = crate::linux_apps::shell_id(c.pkg);
+            let inst = on_phone.contains(c.pkg);
+            let (action, busy, progress) = match st.busy.get(&id) {
+                Some((t, p)) => (t.clone(), true, *p),
+                None if inst => ("Open".to_string(), false, 0.0),
+                None => ("Install".to_string(), false, 0.0),
+            };
+            let icon = linux_icon(c, inst);
+            StoreItem {
+                id: id.into(),
+                glyph: glyph_for(c.pkg),
+                name: c.name.into(),
+                summary: c.summary.into(),
+                category: c.category.into(),
+                version: SharedString::default(),
+                size: if c.size > 0 { size_text(c.size).into() } else { SharedString::default() },
+                has_icon: icon.is_some(),
+                icon: icon.unwrap_or_default(),
+                action: action.into(),
+                busy,
+                progress,
+                fixed: false,
+            }
+        };
+        // browsing: the hand-picked ones and what is installed; searching: all
+        let q = g.get_query().to_string();
+        let linux: Vec<StoreItem> = crate::linux_apps::all()
             .iter()
-            .filter(|c| !c.hidden || crate::linux_apps::installed(c))
-            .map(|c| {
-                let id = crate::linux_apps::shell_id(c.pkg);
-                let inst = crate::linux_apps::installed(c);
-                let (action, busy, progress) = match st.busy.get(&id) {
-                    Some((t, p)) => (t.clone(), true, *p),
-                    None if inst => ("Open".to_string(), false, 0.0),
-                    None => ("Install".to_string(), false, 0.0),
-                };
-                let icon = if inst { crate::linux_apps::icon(c).and_then(|p| slint::Image::load_from_path(&p).ok()) } else { None };
-                StoreItem {
-                    id: id.into(),
-                    glyph: glyph_for(c.pkg),
-                    name: c.name.into(),
-                    summary: c.summary.into(),
-                    category: c.category.into(),
-                    version: SharedString::default(),
-                    size: SharedString::default(),
-                    has_icon: icon.is_some(),
-                    icon: icon.unwrap_or_default(),
-                    action: action.into(),
-                    busy,
-                    progress,
-                    fixed: false,
-                }
-            })
+            .filter(|c| !c.hidden || on_phone.contains(c.pkg))
+            .map(row)
             .collect();
+        *found.borrow_mut() = if q.trim().is_empty() { Vec::new() } else { crate::linux_apps::search(&q, 40).into_iter().map(row).collect() };
         g.set_linux(ModelRc::new(VecModel::from(linux.clone())));
         // the open app page follows its row (progress, Open after install)
         if g.get_detail_open() {
             let cur = g.get_detail().id.to_string();
-            if let Some(it) = apps.iter().chain(linux.iter()).find(|a| a.id.as_str() == cur) {
+            let one = crate::linux_apps::by_id(&cur).map(row);
+            if let Some(it) = apps.iter().chain(one.iter()).find(|a| a.id.as_str() == cur) {
                 g.set_detail(it.clone());
             }
         }
@@ -308,7 +331,7 @@ pub fn push(ui: &AppWindow) {
     // search: Android, System and Linux apps together
     let q = g.get_query().to_lowercase();
     let hit = |a: &StoreItem| q.is_empty() || a.name.to_lowercase().contains(&q) || a.summary.to_lowercase().contains(&q) || a.category.to_lowercase().contains(&q);
-    let results: Vec<StoreItem> = g.get_apps().iter().chain(system.iter().cloned()).chain(g.get_linux().iter()).filter(|a| hit(a)).collect();
+    let results: Vec<StoreItem> = g.get_apps().iter().chain(system.iter().cloned()).filter(|a| hit(a)).chain(found.into_inner()).collect();
     g.set_results(ModelRc::new(VecModel::from(results)));
     g.set_system(ModelRc::new(VecModel::from(system)));
 }
@@ -390,7 +413,11 @@ fn set_busy(id: &str, text: Option<(String, f32)>) {
 
 fn refresh(ui: &AppWindow) {
     push(ui);
-    if !ANDROID_CATALOG {
+    // no Android on this phone: its list would only offer what cannot run
+    if !ANDROID_CATALOG || !ui.global::<crate::Sys>().get_has_android() {
+        if ui.global::<StoreG>().get_tab() == 0 {
+            ui.global::<StoreG>().set_tab(1);
+        }
         return;
     }
     let g = ui.global::<StoreG>();
@@ -463,7 +490,7 @@ fn android_booted() -> bool {
 /// A Linux app from the Store: apk through the helper, progress from apk's
 /// own progress lines, the app on the home when it is done
 pub fn install_linux(pkg: &str) {
-    let Some(c) = crate::linux_apps::CURATED.iter().find(|c| c.pkg == pkg) else { return };
+    let Some(c) = crate::linux_apps::all().iter().find(|c| c.pkg == pkg) else { return };
     let id = crate::linux_apps::shell_id(c.pkg);
     let (pkg, name) = (c.pkg.to_string(), c.name.to_string());
     set_busy(&id, Some(("Downloading…".into(), 0.02)));
@@ -496,7 +523,7 @@ pub fn install_linux(pkg: &str) {
     std::thread::spawn(move || {
         let ok = crate::system::helper(&["linux", "add", &pkg]);
         done.store(true, std::sync::atomic::Ordering::Relaxed);
-        let ok = ok && crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        let ok = ok && crate::linux_apps::all().iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
         set_busy(&id, None);
         if ok {
             controller::work_notif(&id, "store", &name, "Installed. Find it on the home screen", None);
@@ -523,7 +550,7 @@ pub fn uninstall_linux(id: &str) {
     crate::ctl_wl::kill_app(&id);
     std::thread::spawn(move || {
         crate::system::helper(&["linux", "del", &pkg]);
-        let gone = !crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        let gone = !crate::linux_apps::all().iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
         // its private home goes with it (settings, logins, caches)
         if gone {
             if let Some(home) = std::env::var_os("HOME") {
@@ -759,13 +786,14 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
     }
     if let Some(c) = crate::linux_apps::by_id(id) {
         push(ui);
-        let Some(item) = g.get_linux().iter().find(|a| a.id.as_str() == id) else { return };
+        let Some(item) = g.get_linux().iter().chain(g.get_results().iter()).find(|a| a.id.as_str() == id) else { return };
         g.set_detail(item);
         g.set_detail_perms(true);
         g.set_perm_cam(crate::perms::allowed(id, "cam"));
         g.set_perm_mic(crate::perms::allowed(id, "mic"));
-        g.set_detail_desc(c.about.into());
-        g.set_detail_meta(format!("Linux app  ·  {}  ·  from the Alpine repositories, signed", c.pkg).into());
+        let about = if c.about.is_empty() { c.summary } else { c.about };
+        g.set_detail_desc(if c.hidden { format!("Not tested on this phone. It may be slow or made for a bigger screen.\n\n{about}").into() } else { about.into() });
+        g.set_detail_meta(format!("Linux app  ·  {}  ·  from the Debian repositories, signed", c.pkg).into());
         g.set_detail_shots(ModelRc::default());
         g.set_detail_open(true);
         return;

@@ -294,6 +294,11 @@ pub fn rotate_by_hand(ui: &AppWindow) {
     });
 }
 
+/// Running on the N9 (CHEIP_N9, set by its start script)
+pub fn n9() -> bool {
+    std::env::var_os("CHEIP_N9").is_some()
+}
+
 /// Switch auto-rotate on or off (quick settings tile, Display settings)
 pub fn set(ui: &AppWindow, on: bool) {
     ui.global::<Sys>().set_auto_rotate(on);
@@ -308,6 +313,14 @@ pub fn set(ui: &AppWindow, on: bool) {
 
 /// At start and on change: the sensor runs only while auto-rotate is on
 pub fn apply(ui: &AppWindow, on: bool) {
+    // N9 on X11 (Leste): the shell is a window and n9-rotate turns the whole
+    // screen; the switch only tells it to follow the sensor or stay upright.
+    // On direct KMS (Alpine) the shell turns itself, as on other phones
+    if n9() && std::env::var_os("DISPLAY").is_some() {
+        let _ = ui;
+        std::thread::spawn(move || { crate::system::helper(&["autorotate", if on { "on" } else { "off" }]); });
+        return;
+    }
     if on {
         start_sensor();
     } else {

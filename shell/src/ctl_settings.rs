@@ -681,7 +681,9 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             }
             let n = catalog().len();
             v.push(nav("nav:apps_all", &format!("See all {n} apps"), "", i.get_apps()));
-            v.push(nav("nav:android", "Android apps", "Waydroid layer", i.get_android_f()));
+            if !crate::ctl_rotate::n9() {
+                v.push(nav("nav:android", "Android apps", "Waydroid layer", i.get_android_f()));
+            }
             ("Apps".into(), v)
         }
         "apps_all" => {
@@ -725,6 +727,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             },
             note("Makes everything on the screen smaller or larger"),
             val("", "Screen timeout", "Turn the screen off after a while"),
+            if crate::ctl_rotate::n9() || !st.live { sw("p:aod", "Always-on display", "A dim clock and your notifications while the screen rests", crate::controller::standby_clock(st)) } else { off("Always-on display", "Needs an AMOLED screen") },
             val("", "Frame rate", "Dynamic, 30 or 60 fps (more on faster screens)"),
             val("opt:gridcols", "Home grid", &opt(st, "gridcols")),
             val("opt:iconsize", "Icon size", &opt(st, "iconsize")),
@@ -1104,7 +1107,7 @@ const CUSTOM_INDEX: [(&str, &str, &str); 10] = [
     ("android", "Android apps", "waydroid android apk"),
     ("update", "System update", "ota version update upgrade"),
     ("style", "Wallpaper & home", "labels names widget home theme dark light colors colour icons wallpaper grid background"),
-    ("display", "Display & touch", "brightness adaptive screen timeout navigation buttons gestures sleep rotate rotation night frame rate fps refresh hz smooth"),
+    ("display", "Display & touch", "brightness adaptive screen timeout navigation buttons gestures sleep rotate rotation night frame rate fps refresh hz smooth always on clock standby aod"),
     ("datetime", "Date & time", "clock time zone date hour"),
     ("keyboard", "Keyboard", "typing vibration popup keys input"),
 ];
@@ -1722,6 +1725,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 }
                 if k == "noanim" {
                     crate::controller::set_lite_pref(&ui, on);
+                }
+                if k == "aod" {
+                    ui.global::<Sys>().set_aod_on(on);
                 }
                 if k == "labels" {
                     ui.global::<Style>().set_labels(on);

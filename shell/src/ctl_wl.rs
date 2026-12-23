@@ -322,7 +322,11 @@ pub fn start(ui: &AppWindow) {
     if h.is_some() && std::env::var("CHEIP_RENDERER").map(|r| r == "gpu").unwrap_or(false) && gpu::available() {
         if let Some(h) = &h {
             let _ = h.tx.send(ToWl::Gpu(true));
-            GPU_IMPORT.store(true, Ordering::Relaxed);
+            // N9: the shell keeps its textures on the GPU, but apps have no GPU
+            // path of their own (Mesa has no SGX530 driver). Told to draw with
+            // GL they compile shaders for the CPU with LLVM: GNOME Calculator
+            // showed its first picture after 30 s instead of 7 s
+            GPU_IMPORT.store(!crate::ctl_rotate::n9(), Ordering::Relaxed);
         }
     }
     // Frame pacing: the compositor hears that a frame was drawn right after

@@ -52,12 +52,35 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
     touch_activity();
     for mut dev in enumerate() {
         if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT)) {
-            // Touchscreen and the rest: only note that the user is there
-            let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || loop {
-                if dev.read_events().is_err() {
-                    return;
+            // N9: only the touchscreen counts as the user being there (the
+            // accelerometer is an input device too and never goes quiet, so
+            // the screen would never turn off). With the screen off a double
+            // tap wakes it: the power key of these phones often is dead
+            const BTN_TOUCH: u16 = 0x14a;
+            if !dev.has_key(BTN_TOUCH) {
+                continue;
+            }
+            let on_key = on_key.clone();
+            let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || {
+                let mut last = 0u64;
+                loop {
+                    let Ok(events) = dev.read_events() else { return };
+                    if !crate::ctl_wl::standby() {
+                        touch_activity();
+                        last = 0;
+                        continue;
+                    }
+                    for ev in events.iter().filter(|e| e.kind == EV_KEY && e.code == BTN_TOUCH && e.value == 1) {
+                        let _ = ev;
+                        let now = mono_ms();
+                        if last != 0 && now - last < 700 {
+                            last = 0;
+                            on_key(Key::Power);
+                            break;
+                        }
+                        last = now;
+                    }
                 }
-                touch_activity();
             });
             continue;
         }

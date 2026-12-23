@@ -7,12 +7,21 @@ export component Wallpaper inherits Rectangle {
     in property <float> dim: 0;
     clip: true;
     background: Style.amoled ? #000000 : transparent;
+    // a copy of the wallpaper with `baked` of the veil in it
+    in property <bool> fitted: false;
+    in property <image> picture;
+    in property <float> baked: 0;
+    property <bool> use-fitted: root.fitted && root.width < root.height && root.dim >= root.baked - 0.001;
     if !Style.amoled: Image {
         width: root.width; height: root.height;
-        source: Style.wp-image;
+        source: root.use-fitted ? root.picture : Style.wp-image;
         image-fit: cover;
     }
-    Rectangle { background: #000000.with-alpha(root.dim); animate background { duration: Theme.slow; } }
+    // what is left of the veil: both together darken by `dim`
+    property <float> veil: root.use-fitted ? max(0, 1 - (1 - root.dim) / (1 - root.baked)) : root.dim;
+    if !Style.amoled && (root.veil > 0.002 || veil-layer-used): Rectangle { background: #000000.with-alpha(root.veil); animate background { duration: Theme.slow; } }
+    property <bool> veil-layer-used: false;
+    changed veil => { root.veil-layer-used = true; }
 }
 
 // ---------- A notification: tap to open, the arrow to expand, drag sideways to remove ----------
@@ -389,7 +398,7 @@ export component LockScreen inherits Rectangle {
     property <length> fs: root.land ? max(56px, min(132px, (root.height - 208px) / 1.83)) : 132px;
     property <length> cy: root.land ? 28px + (root.height - 148px - (root.fs * 1.83 + 60px)) / 2 : 62px + (128px - root.fs) / 2;
 
-    Wallpaper { dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; }
+    Wallpaper { fitted: Style.wp-fitted; picture: Style.wp-lock; baked: Style.wp-lock-dim; dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; }
 
     ta := TouchArea {
         clicked => { root.peek = -1; }
@@ -566,7 +575,7 @@ component HeroItem inherits Rectangle {
         : root.kind == "bat" ? (Sys.has-battery ? Sys.battery + "%" : "--")
         : root.kind == "calendar" ? (Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events"))
         : (Audio.active ? Audio.title : @tr("Nothing playing"));
-    property <string> sub: root.kind == "weather" ? Weather.desc : root.kind == "ram" ? @tr("of ") + (Sys.mem-total + Sys.swap-total) + @tr(" MB, Android ") + Sys.mem-android
+    property <string> sub: root.kind == "weather" ? Weather.desc : root.kind == "ram" ? @tr("of ") + (Sys.mem-total + Sys.swap-total) + (Sys.has-android ? @tr(" MB, Android ") + Sys.mem-android : @tr(" MB"))
         : root.kind == "calendar" ? (Cal.upcoming.length > 0 ? Cal.upcoming[0].time : "") : root.kind == "music" ? (Audio.active ? Audio.sub : "") : "";
     property <float> frac: root.kind == "ram" ? (Sys.mem-used + Sys.swap-used) / max(1, Sys.mem-total + Sys.swap-total) : root.kind == "bat" ? Sys.battery / 100 : -1;
     height: root.ring + 4px;
@@ -775,7 +784,14 @@ export component HomeScreen inherits Rectangle {
     property <length> base-icon: (root.land ? (root.pcols == 2 ? 62px : root.pcols == 3 ? 56px : 50px) : root.cols == 2 ? 84px : root.cols == 3 ? 66px : 56px) * (Style.icon-size == 0 ? 0.9 : Style.icon-size == 2 ? 1.1 : 1);
     // the icon shrinks to fit its cell (rows chosen in Settings on a small
     // screen): icon, label and gaps always whole, nothing cut
-    property <length> icon: max(28px, min(root.base-icon, root.row-step - (Style.labels ? 34px : 16px), root.col-w - 20px));
+    // Written only when it changes: the space for the rows follows the keyboard,
+    // which follows the open app, so as a plain binding the size was dirty (with
+    // the same value) at each app opening, and all icon pictures were drawn again:
+    // one frame of 160 to 400 ms on the N9
+    property <length> icon-now: max(28px, min(root.base-icon, root.row-step - (Style.labels ? 34px : 16px), root.col-w - 20px));
+    property <length> icon: 56px;
+    init => { root.icon = root.icon-now; }
+    changed icon-now => { root.icon = root.icon-now; }
     // the dock keeps phone-sized icons whatever the grid: in 2 big columns
     // its four icons spilled out of the pill
     property <length> dicon: min((root.land ? 44px : 56px) * (Style.icon-size == 0 ? 0.9 : Style.icon-size == 2 ? 1.1 : 1), 64px);
@@ -938,7 +954,7 @@ export component HomeScreen inherits Rectangle {
     property <bool> covered: Shell.edit-mode || Shell.widget-picker || Sys.hero-sheet || Sys.w-style-sheet;
     changed covered => { if (root.covered) { root.close-menu(); } }
 
-    Wallpaper { dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); }
+    Wallpaper { fitted: Style.wp-fitted; picture: Style.wp-home; baked: Style.wp-home-dim; dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); }
     // (the status bar is the shell's fixed one, drawn over the home and apps)
 
     // Colpo d'occhio: data e prossima sveglia
@@ -1268,7 +1284,8 @@ export component HomeScreen inherits Rectangle {
             transform-rotation: Shell.edit-mode && !Shell.widget-picker && !Sys.hero-sheet ? sin((animation-tick() / 1ms) * 0.012rad) * 0.6deg : 0deg;
             transform-scale: root.wblock ? 1.04 : ht.pressed && !Shell.edit-mode ? 0.97 : 1;
             animate transform-scale { duration: 140ms; easing: Theme.ease; }
-            HeroWidget { width: parent.width; height: parent.height; }
+            // drawn once, then only moved with the pages
+            HeroWidget { width: parent.width; height: parent.height; cache-rendering-hint: true; }
             ht := TouchArea {
                 property <bool> long: false;
                 // a sideways swipe over the widget turns the page, like on the icons
@@ -1324,7 +1341,7 @@ export component HomeScreen inherits Rectangle {
                 transform-rotation: Shell.edit-mode && !Shell.widget-picker && root.wdrag < 0 ? sin((animation-tick() / 1ms + i * 131) * 0.012rad) * 1.2deg : 0deg;
                 transform-scale: i == root.wdrag ? 1.06 : wt.pressed && !Shell.edit-mode ? 0.96 : 1;
                 animate transform-scale { duration: 160ms; easing: Theme.ease; }
-                WidgetTile { width: parent.width; height: parent.height; kind: w; }
+                WidgetTile { width: parent.width; height: parent.height; kind: w; cache-rendering-hint: true; }
                 wt := TouchArea {
                     property <bool> long: false;
                     property <bool> slid: false;
@@ -1443,6 +1460,8 @@ export component HomeScreen inherits Rectangle {
         // centred on the screen (in landscape too: the panel on the left
         // ends above it)
         width: root.dock-w; x: (root.uw - self.width) / 2;
+        // pill and icons are one texture until one of them changes
+        cache-rendering-hint: root.dock-drag < 0;
         // the hop is one translate of the whole pill: no per-icon fade or
         // scale (each made an offscreen layer per frame while the app was
         // still closing over it, the lag seen on the Adreno 305)

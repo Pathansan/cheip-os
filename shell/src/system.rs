@@ -690,9 +690,33 @@ pub fn brightness() -> Option<f32> {
 /// Spegne o riaccende il pannello (bl_power: 0 acceso, 4 spento)
 pub fn set_screen(on: bool) {
     if let Some(d) = backlight_dir() {
+        if on {
+            // back from the always-on display: the light it had before
+            let before = STANDBY_LIGHT.swap(-1, std::sync::atomic::Ordering::Relaxed);
+            if before >= 0 {
+                let _ = fs::write(d.join("brightness"), before.to_string());
+            }
+        }
         let _ = fs::write(d.join("bl_power"), if on { "0" } else { "4" });
     }
     set_key_lights(on);
+}
+
+/// The brightness the always-on display took over from, -1 while it is off
+static STANDBY_LIGHT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+
+/// Always-on display: the panel stays lit, as dim as it stays readable.
+/// Only for panels whose black pixels are off (AMOLED)
+pub fn set_standby_light() {
+    if let Some(d) = backlight_dir() {
+        let now = read_trim(d.join("brightness")).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+        let max = read_trim(d.join("max_brightness")).and_then(|v| v.parse::<i64>().ok()).unwrap_or(255);
+        let dim = (max * 12 / 100).max(1);
+        let _ = STANDBY_LIGHT.compare_exchange(-1, now, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
+        let _ = fs::write(d.join("brightness"), dim.min(now.max(1)).to_string());
+        let _ = fs::write(d.join("bl_power"), "0");
+    }
+    set_key_lights(false);
 }
 
 /// The light of the hardware keys (capacitive Menu and Back beside Home,

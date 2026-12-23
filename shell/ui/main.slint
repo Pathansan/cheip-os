@@ -27,6 +27,7 @@ import { CalculatorApp } from "calculator.slint";
 import { SetupScreen } from "setup.slint";
 import { Icon, Icons, StatusBar, Shapes, PillButton, CheipLoader, AppGear } from "components.slint";
 import { BootSplash } from "splash.slint";
+import { StandbyClock } from "standby.slint";
 import { Keyboard, Kbd } from "keyboard.slint";
 import { PickSheet } from "picker.slint";
 import { ShareSheet } from "share.slint";
@@ -148,10 +149,15 @@ export component AppWindow inherits Window {
     property <bool> web-desk: Sys.dev == "tablet";
     // the browser's page in full screen (a video): no bars, no status bar
     property <bool> web-full: Shell.app-open && Shell.wl-app && Shell.app-id == "browser" && WebG.full;
-    property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open ? 48px : 0px;
+    // both written only when they change (see icon-now in screens.slint)
+    property <length> side-now: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open ? 48px : 0px;
+    property <length> side-w: 0px;
+    changed side-now => { root.side-w = root.side-now; }
     property <length> nav-h: Sys.nav-buttons && root.side-w == 0px ? 40px : 0px;
     // Space at the bottom taken by the keyboard or the navigation buttons
-    property <length> bottom-h: root.kb-open ? root.kb-h : (root.unlocked ? root.nav-h : 0px);
+    property <length> bottom-now: root.kb-open ? root.kb-h : (root.unlocked ? root.nav-h : 0px);
+    property <length> bottom-h: 0px;
+    changed bottom-now => { root.bottom-h = root.bottom-now; }
 
     // Auto-rotate: the whole interface turns into its new orientation
     // (the screen itself is turned by the backend, this is the animation)
@@ -248,7 +254,10 @@ export component AppWindow inherits Window {
         height: self.from-h + (self.card-h - self.from-h) * self.t;
         border-radius: (Shell.from-h >= 0px ? 20px : Shell.from-size * 0.4) * (1 - self.t) + 32px * min(1, self.dp * 4) * self.t;
         visible: root.awake && self.t > 0.002;
-        clip: true;
+        // The splash draws its own round corners: a rounded clip needs an
+        // offscreen texture as large as the window, and while the window
+        // grows that was a new one on every frame
+        clip: !host.splash;
         background: Theme.surface;
 
         // While the window moves (opening, closing, the swipe) draw the app's
@@ -266,11 +275,12 @@ export component AppWindow inherits Window {
             z: 1;
             opacity: host.splash-a;
             background: Theme.surface;
+            border-radius: host.border-radius;
             Rectangle {
                 width: min(parent.width, parent.height) * 0.36; height: self.width;
                 border-radius: self.width / 2;
                 background: Shell.app-has-picture ? transparent : Theme.primary-container;
-                clip: true;
+                clip: Shell.app-has-picture;
                 if !Shell.app-has-picture: Icon { d: Shell.app-glyph; size: parent.width * 0.5; tint: Theme.on-primary-container; }
                 if Shell.app-has-picture: Image { width: parent.width; height: parent.height; source: Shell.app-picture; image-fit: contain; }
             }
@@ -293,7 +303,11 @@ export component AppWindow inherits Window {
         // it closes (destroying it would cost a frame at the start too)
         property <bool> built: Shell.app-open && !self.moving;
         changed moving => { if (!self.moving && Shell.app-open) { self.built = true; } }
-        changed t => { if (self.t < 0.002) { self.built = false; } }
+        // Settings stays built until another app opens: opened most often, and
+        // making its page costs over half a second on the N9
+        changed t => { if (self.t < 0.002 && Shell.app-id != "settings") { self.built = false; } }
+        property <string> aid: Shell.app-id;
+        changed aid => { if (self.moving) { self.built = false; } }
         if host.built: Rectangle {
             x: 0; y: 0;
             width: root.width - root.side-w; height: root.height - root.bottom-h;
@@ -512,6 +526,7 @@ export component AppWindow inherits Window {
         TouchArea {
             enabled: !Shell.gbar-pass;
             property <length> far: 0px;
+            property <duration> down-t: 0ms;
             moved => {
                 let was = parent.d;
                 self.far = max(self.far, max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)));
@@ -520,7 +535,10 @@ export component AppWindow inherits Window {
                 if (was <= parent.recents-d && parent.d > parent.recents-d) { Shell.haptic(); }
                 let dt = (animation-tick() - parent.last-t) / 1ms;
                 if (dt > 0) {
-                    parent.vy = parent.vy * 0.5 + ((parent.d - parent.last-d) / 1px) / dt * 0.5;
+                    // the first step counts whole: moves come once per frame, and
+                    // a flick can be over after one or two of them
+                    let v = ((parent.d - parent.last-d) / 1px) / dt;
+                    parent.vy = parent.last-d == 0px ? v : parent.vy * 0.5 + v * 0.5;
                 }
                 parent.last-d = parent.d; parent.last-t = animation-tick();
                 if (!Theme.lite) { Shell.close-drag = parent.d; }
@@ -529,10 +547,14 @@ export component AppWindow inherits Window {
                 if (ev.kind == PointerEventKind.down) {
                     self.far = 0px;
                     parent.vy = 0; parent.last-d = 0px; parent.last-t = animation-tick();
+                    self.down-t = animation-tick();
                     if (Shell.app-open) { Shell.capture-app(); }
                 }
                 if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                     let d = parent.d;
+                    // speed of the whole swipe: a short stall just before the
+                    // finger lifts must not turn a flick into "recent apps"
+                    let mean = (d / 1px) / max(1, (animation-tick() - self.down-t) / 1ms);
                     // moving back down when let go: the app stays (as on a Pixel);
                     // a quick flick up closes it even from a short swipe
                     let back = parent.vy < -0.25;
@@ -542,7 +564,7 @@ export component AppWindow inherits Window {
                         Shell.tap-through(self.mouse-x, gbar.y + self.mouse-y);
                     } else if (ev.kind == PointerEventKind.cancel || back) {
                         // nothing: the window glides back to full screen
-                    } else if (d > parent.recents-d && parent.vy < 1.2) {
+                    } else if (d > parent.recents-d && parent.vy < 1.2 && mean < 1.2) {
                         Shell.controls-open = false;
                         rotwrap.into-switcher();
                     } else if (d > (root.width > root.height ? 26px : 40px) || fling) {
@@ -644,7 +666,13 @@ export component AppWindow inherits Window {
         width: root.width; height: root.height;
         y: Shell.controls-open ? -self.lift : -root.height + min(root.height, Shell.controls-drag * 1.15);
         animate y { duration: (Shell.controls-drag > 0px || self.lift > 0px) ? 0ms : (Theme.lite ? 260ms : 380ms); easing: Theme.lite ? ease-out : spring(0.15); }
-        visible: root.awake && self.y > -root.height + 0.5px;
+        // "shown" is written only when it changes: bound to y, visible was
+        // dirty on every step and the picture below was drawn again
+        property <bool> shown: false;
+        changed y => { self.shown = self.y > -root.height + 0.5px; }
+        visible: root.awake && self.shown;
+        // on its way down or up: one picture that only moves
+        cache-rendering-hint: self.y != 0px;
     }
 
     // Notifica a comparsa: scende dall'alto, tocca per aprire, scorri su per chiudere
@@ -1033,6 +1061,7 @@ export component AppWindow inherits Window {
     // Screen off: everything black, swallows touches until the power key is pressed again
     if Shell.screen-off: Rectangle {
         background: black;
+        if Shell.aod: StandbyClock { width: root.width; height: root.height; }
         TouchArea { }
     }
 

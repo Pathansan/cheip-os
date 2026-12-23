@@ -141,6 +141,8 @@ export component StatusBar inherits Rectangle {
     // the battery percentage beside the icon (quick settings only)
     in property <bool> pct: false;
     height: 28px;
+    // one texture until something in it changes (the clock, an icon)
+    cache-rendering-hint: root.system || !Shell.app-open;
     if root.system || !Shell.app-open: HorizontalLayout {
         width: root.width; height: root.height;
         padding-left: 20px;
@@ -206,7 +208,13 @@ export component AppIcon inherits Rectangle {
     in property <bool> interactive: true;
     in property <bool> pressed;
     callback activated(length, length, length);
-    property <bool> down: root.pressed || ta.pressed;
+    // Written only when the value really changes. As a plain binding it was
+    // marked dirty for every icon at each touch (they all read the pressed
+    // index), so every icon ran its 420 ms press animation from 1 to 1 and
+    // drew its texture again on each frame of a page turn
+    property <bool> down: false;
+    property <bool> down-now: root.pressed || ta.pressed;
+    changed down-now => { root.down = root.down-now; }
     property <int> pack: Style.icon-pack;
     property <color> bg: root.pack == 0 ? Theme.primary-container : root.pack == 1 ? root.app.tone : root.pack == 2 ? Theme.container-highest : transparent;
     property <color> fg: root.pack == 0 ? Theme.on-primary-container : root.pack == 1 ? root.app.tone-on : Theme.on-surface;

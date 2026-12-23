@@ -1,0 +1,46 @@
+// The always-on display: what the screen shows while it rests, after the one
+// the N9 had under MeeGo. Time, date and the icons of waiting notifications,
+// grey on black: on an AMOLED panel the black pixels are off, and nothing is
+// drawn again until the minute turns. It sits a little elsewhere every minute
+// so no pixel burns in.
+import { Theme } from "theme.slint";
+import { Sys, Clock } from "data.slint";
+import { Icon, Icons } from "components.slint";
+
+export component StandbyClock inherits Rectangle {
+    property <int> minute: Sys.minutes.to-float();
+    property <int> hour: Sys.hours.to-float();
+    property <color> ink: #b4b4b4;
+    property <color> soft: #7c7c7c;
+    // five places across, seven down: 35 minutes before it comes back to one
+    property <length> dx: (mod(root.minute, 5) - 2) * 9px;
+    property <length> dy: (mod(root.minute + root.hour * 3, 7) - 3) * root.height * 0.025;
+
+    VerticalLayout {
+        x: root.dx;
+        y: (root.height - self.preferred-height) * 0.36 + root.dy;
+        width: root.width;
+        height: self.preferred-height;
+        spacing: 4px;
+        Text {
+            text: Sys.hours + ":" + Sys.minutes;
+            color: root.ink; font-family: Theme.display; font-size: 88px; font-weight: 300;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: Sys.date;
+            color: root.soft; font-family: Theme.body; font-size: 17px; horizontal-alignment: center;
+        }
+        if Sys.charging || Clock.next-alarm != "": HorizontalLayout {
+            alignment: center; spacing: 6px; padding-top: 10px;
+            if Clock.next-alarm != "": Icon { d: Icons.alarm-f; size: 16px; tint: root.soft; }
+            if Clock.next-alarm != "": Text { text: Clock.next-alarm; color: root.soft; font-family: Theme.body; font-size: 14px; }
+            if Sys.charging: Icon { d: Icons.bolt-f; size: 16px; tint: root.soft; }
+            if Sys.charging && Sys.has-battery: Text { text: Sys.battery + "%"; color: root.soft; font-family: Theme.body; font-size: 14px; }
+        }
+        if Sys.notif-icons.length > 0: HorizontalLayout {
+            alignment: center; spacing: 18px; padding-top: 22px;
+            for glyph[i] in Sys.notif-icons: Icon { visible: i < 6; width: i < 6 ? 26px : 0px; d: glyph; size: 26px; tint: root.ink; }
+        }
+    }
+}

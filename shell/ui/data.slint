@@ -226,6 +226,11 @@ export global Sys {
     // media volume (music, radio, video, apps), apart from ring and system
     in-out property <float> media-volume: 0.6;
     in-out property <bool> auto-rotate: false;
+    // a dim clock while the screen rests (N9: its AMOLED panel lights only the digits)
+    in property <bool> has-aod: false;
+    // N9: no Android layer and no Cheip OS image updates
+    in property <bool> has-android: true;
+    in-out property <bool> aod-on: true;
     in-out property <bool> auto-bright: false;
     in-out property <bool> has-light: false;
     // an accelerometer with a driver: Auto-rotate can work (Display settings)
@@ -267,6 +272,8 @@ export global Shell {
     in-out property <ScreenId> screen: ScreenId.lock;
     // Power key: screen black (AMOLED pixels off) and touches ignored
     in property <bool> screen-off: false;
+    // Always-on display: the screen rests on a dim clock instead of black
+    in property <bool> aod: false;
     // Charger plugged in: short full-screen animation
     in property <bool> charge-anim: false;
     in-out property <bool> controls-open: false;
@@ -1055,6 +1062,13 @@ export global Style {
         @image-url("wallpapers/thumbs/dusk.jpg"), @image-url("wallpapers/thumbs/midnight.jpg")];
     // the chosen wallpaper, full size
     in property <image> wp-image;
+    // the same cut to the upright screen, with the home's and the lock
+    // screen's usual veil already in it (slow GPUs: one layer, not three)
+    in property <bool> wp-fitted: false;
+    in property <image> wp-home;
+    in property <image> wp-lock;
+    in property <float> wp-home-dim: 0;
+    in property <float> wp-lock-dim: 0;
     // the wallpaper blurred (glass behind the PIN pad and sheets)
     in property <image> wp-blur;
     in property <[string]> wallpaper-names: ["Petal", "Lagoon", "Dune", "Bloom", "Graphite", "Aurora", "Ember", "Ocean", "Moss", "Dusk", "Midnight"];
