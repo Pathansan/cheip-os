@@ -1,0 +1,66 @@
+{
+  "methods": {
+    "lumia-sd": {
+      "name": {
+        "en": "Install on a microSD card (experimental)"
+      },
+      "summary": {
+        "en": "Windows 10 Mobile stays on the phone. Not tried on a phone yet: only for people who can restore it."
+      },
+      "requirements": {
+        "en": [
+          "A full backup of the eMMC made with WPInternals, and an FFU of your exact model",
+          "The bootloader unlocked with WPInternals",
+          "A microSD card of 16 GB or more that can be erased",
+          "`UEFI.elf` from Lumia950XLPkg 2.24b (MSM8994) and `BootShim.efi`",
+          "A Windows PC and a USB-C data cable"
+        ]
+      },
+      "steps": [
+        {
+          "title": {
+            "en": "Write the card"
+          },
+          "body": {
+            "en": "Write the Cheip OS image to the microSD card and put it in the phone."
+          }
+        },
+        {
+          "title": {
+            "en": "Open the EFIESP partition"
+          },
+          "body": {
+            "en": "Start the phone in Mass Storage mode from WPInternals and copy the whole EFIESP drive to a folder on the PC."
+          }
+        },
+        {
+          "title": {
+            "en": "Copy the boot files"
+          },
+          "body": {
+            "en": "Put `UEFI.elf` in the root of EFIESP and `BootShim.efi` in `EFI\\boot`."
+          }
+        },
+        {
+          "title": {
+            "en": "Add the boot entry"
+          },
+          "body": {
+            "en": "Run the `bcdedit` commands of the device's README, always with `/store` and the BCD of the phone."
+          }
+        },
+        {
+          "title": {
+            "en": "Start Cheip OS"
+          },
+          "body": {
+            "en": "Restart the phone and choose Cheip OS in the menu."
+          }
+        }
+      ],
+      "revert": {
+        "en": "Take the card out and choose Windows 10 Mobile. To remove everything, copy the saved EFIESP files back."
+      }
+    }
+  }
+}

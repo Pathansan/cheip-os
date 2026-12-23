@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Wed, 23 Dec 2026 08:02:18 -0500
+Subject: [PATCH 103/103] arm64: dts: qcom: msm8994-cityman: buttons, Wi-Fi,
+ battery and USB
+
+What: polls the PMIC GPIO buttons (volume up, camera) and gives the
+camera half press its own key, adds the PCIe port of the Wi-Fi as the
+firmware set it up, the battery and the USB PHY.
+
+Why: these are the parts the mainline device tree of the Lumia 950 XL
+lacks for daily use. Values from github.com/netrotion/lumia950xl-linux
+(Linux 5.7), where they work on the phone.
+
+Tested: not yet, neither built nor run on 6.16.
+---
+ .../msm8994-msft-lumia-octagon-cityman.dts    | 74 +++++++++++++++++++
+ 1 file changed, 74 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+index c593418..08d80ac 100644
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -13,4 +13,78 @@
+ 	model = "Microsoft Lumia 950 XL";
+ 	compatible = "microsoft,cityman", "qcom,msm8994";
+ 	chassis-type = "handset";
++
++	/*
++	 * The PM8994 GPIO interrupts never fire on this phone, although the
++	 * pins read correctly: poll them.
++	 */
++	gpio-keys {
++		compatible = "gpio-keys-polled";
++		poll-interval = <30>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&camfocus_default>;
++
++		camfocus-key {
++			linux,code = <KEY_CAMERA_FOCUS>;
++		};
++	};
++};
++
++&pm8994_gpios {
++	/* the firmware leaves this one pulled down */
++	camfocus_default: camfocus-default-state {
++		pins = "gpio5";
++		function = PMIC_GPIO_FUNC_NORMAL;
++		input-enable;
++		bias-pull-up;
++		power-source = <PM8994_GPIO_S4>;
++	};
++};
++
++&soc {
++	/*
++	 * PCIe root port 1 with the QCA6174 Wi-Fi. The UEFI firmware
++	 * (Lumia950XLPkg) brings up the link; Linux only uses it. Its clocks
++	 * must stay on: boot with clk_ignore_unused and pd_ignore_unused, or
++	 * the first access hangs the bus.
++	 */
++	pcie@f8800000 {
++		compatible = "pci-host-ecam-generic";
++		device_type = "pci";
++		reg = <0xf8800000 0x200000>;
++		bus-range = <0 1>;
++		#address-cells = <3>;
++		#size-cells = <2>;
++		ranges = <0x02000000 0x0 0xf8a00000 0xf8a00000 0x0 0x600000>;
++		#interrupt-cells = <1>;
++		interrupt-map-mask = <0 0 0 7>;
++		interrupt-map = <0 0 0 1 &intc GIC_SPI 272 IRQ_TYPE_LEVEL_HIGH>,
++				<0 0 0 2 &intc GIC_SPI 273 IRQ_TYPE_LEVEL_HIGH>,
++				<0 0 0 3 &intc GIC_SPI 274 IRQ_TYPE_LEVEL_HIGH>,
++				<0 0 0 4 &intc GIC_SPI 275 IRQ_TYPE_LEVEL_HIGH>;
++	};
++
++	usb_hs_phy: phy@f92f8800 {
++		compatible = "qcom,msm8994-usb-hs-phy";
++		reg = <0xf92f8800 0x400>, <0xfd4ab000 0x4>;
++		#phy-cells = <0>;
++	};
++};
++
++&spmi_bus {
++	pmic@2 {
++		battery@1000 {
++			compatible = "microsoft,cityman-battery";
++			reg = <0x1000>;
++		};
++	};
++};
++
++&usb3 {
++	usb@f9200000 {
++		phys = <&usb_hs_phy>;
++		phy-names = "usb2-phy";
++		/* this PHY loses packets when it leaves the L1 state */
++		snps,usb2-gadget-lpm-disable;
++	};
+ };

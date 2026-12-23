@@ -1,0 +1,40 @@
+#!/bin/sh
+# Lumia 950 XL, at the end of the boot (OpenRC local service).
+
+# 1. The kernel starts on the four small cores (maxcpus=4), so that a problem
+# with the big ones never stops the boot. They are wanted: the shell draws
+# with the CPU. Without cpuidle they cost about 100 mA:
+#   touch /var/lib/cheip/cityman-eco   keeps them off
+if [ ! -e /var/lib/cheip/cityman-eco ]; then
+	for c in 4 5 6 7; do
+		echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null
+	done
+fi
+
+# 2. The Wi-Fi board data of this phone is not free to redistribute, but it is
+# in the Windows partition: copied once, read only.
+FW=/lib/firmware/ath10k/QCA6174/hw3.0
+DONE=/var/lib/cheip/cityman-wifi-board
+[ -e "$DONE" ] && exit 0
+DEV=
+for u in /sys/class/block/mmcblk*p*/uevent; do
+	if grep -qx 'PARTNAME=MainOS' "$u" 2>/dev/null; then
+		DEV=/dev/$(basename "$(dirname "$u")")
+		break
+	fi
+done
+[ -b "$DEV" ] || exit 0
+M=$(mktemp -d) || exit 0
+modprobe ntfs3 2>/dev/null
+if mount -t ntfs3 -o ro "$DEV" "$M"; then
+	B=$(find "$M/Windows/System32" -iname bdwlan30.bin -type f 2>/dev/null | head -n 1)
+	if [ -n "$B" ] && mkdir -p "$FW" && cp "$B" "$FW/board.bin.new" && mv "$FW/board.bin.new" "$FW/board.bin"; then
+		mkdir -p /var/lib/cheip
+		touch "$DONE"
+		modprobe -r ath10k_pci 2>/dev/null
+		modprobe ath10k_pci 2>/dev/null
+	fi
+	umount "$M"
+fi
+rmdir "$M" 2>/dev/null
+exit 0

@@ -1,0 +1,453 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Wed, 23 Dec 2026 08:02:16 -0500
+Subject: [PATCH 101/103] power: supply: add Lumia 950 XL battery status
+ (PMI8994)
+
+What: battery level, charging state, voltage, current, temperature and
+the USB input as power supplies, read from the PMI8994.
+
+Why: without it Cheip OS shows no battery level. Mainline has no driver
+for the PMI8994 fuel gauge. The charger is not touched.
+
+Origin: the 5.7 module of github.com/netrotion/lumia950xl-linux, which
+runs on the phone. Changed here: probed from the device tree, and the
+slow fuel gauge memory (about 2 s) is read only by the worker, so no
+reader waits for it.
+
+Tested: not yet, neither built nor run on 6.16.
+---
+ drivers/power/supply/Kconfig                 |   8 +
+ drivers/power/supply/Makefile                |   1 +
+ drivers/power/supply/pmi8994_lumia_battery.c | 396 +++++++++++++++++++
+ 3 files changed, 405 insertions(+)
+ create mode 100644 drivers/power/supply/pmi8994_lumia_battery.c
+
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 79ddb00..ca8a621 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1074,4 +1074,12 @@ config FUEL_GAUGE_MM8013
+ 	  the state of charge, temperature, cycle count, actual and design
+ 	  capacity, etc.
+ 
++config BATTERY_PMI8994_LUMIA
++	tristate "Microsoft Lumia 950 XL battery status (PMI8994)"
++	depends on MFD_SPMI_PMIC && OF
++	help
++	  Say Y or M here to report the battery level, voltage, current and
++	  temperature and the USB input of the Microsoft Lumia 950 XL. The
++	  driver only reads: the PMIC charges with the firmware's settings.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 4f5f8e3..0ca3f24 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -122,3 +122,4 @@ obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
+ obj-$(CONFIG_BATTERY_UG3105)	+= ug3105_battery.o
+ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_pmi8998_charger.o
+ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
++obj-$(CONFIG_BATTERY_PMI8994_LUMIA)	+= pmi8994_lumia_battery.o
+diff --git a/drivers/power/supply/pmi8994_lumia_battery.c b/drivers/power/supply/pmi8994_lumia_battery.c
+new file mode 100644
+index 0000000..cf8ea63
+--- /dev/null
++++ b/drivers/power/supply/pmi8994_lumia_battery.c
+@@ -0,0 +1,396 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Battery and USB input status of the Microsoft Lumia 950 XL (PMI8994).
++ *
++ * The PMI8994 charges on its own with the settings the firmware left behind.
++ * This driver only reports: it never writes a charger register. The one
++ * register it writes is the access request of the fuel gauge memory.
++ *
++ * Based on lumia_pmi8994_batt.c for Linux 5.7 from
++ * https://github.com/netrotion/lumia950xl-linux (GPL-2.0), whose register
++ * map comes from the downstream qpnp-smbcharger and qpnp-fg drivers.
++ */
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/devm-helpers.h>
++#include <linux/err.h>
++#include <linux/math64.h>
++#include <linux/module.h>
++#include <linux/mod_devicetable.h>
++#include <linux/mutex.h>
++#include <linux/platform_device.h>
++#include <linux/power_supply.h>
++#include <linux/regmap.h>
++#include <linux/workqueue.h>
++
++/* Charger */
++#define CHGR_STS		0x100e
++#define CHGR_STS_TYPE(v)	(((v) >> 1) & 0x3)
++#define CHGR_RT_STS		0x1010
++#define CHGR_RT_TCC_REACHED	BIT(7)
++#define BATIF_PRES_STS		0x1208
++#define BATIF_PRES		BIT(7)
++#define USBIN_RT_STS		0x1310
++#define USBIN_SRC_DET		BIT(2)
++
++/* Fuel gauge */
++#define FG_TYPE			0x0d
++#define FG_SOC_TYPE		0x4004
++#define FG_MONOTONIC_SOC	0x4009
++#define FG_MEM_TYPE		0x4404
++#define FG_MEM_RT_STS		0x4410
++#define FG_MEM_AVAIL		BIT(0)
++#define FG_MEM_CFG		0x4440
++#define FG_MEM_ACCESS_REQ	BIT(7)
++#define FG_MEM_CTL		0x4441
++#define FG_MEM_ADDR		0x4442
++#define FG_MEM_RD0		0x444c
++
++/* Words in the fuel gauge memory */
++#define FG_SRAM_TEMP		0x550
++#define FG_SRAM_VOLT_CUR	0x5cc
++
++#define LUMIA_DESIGN_UAH	3340000		/* BV-T4D */
++#define LUMIA_POLL_MS		30000
++
++struct lumia_batt {
++	struct device *dev;
++	struct regmap *map;
++	struct power_supply *bat;
++	struct power_supply *usb;
++	struct delayed_work poll;
++	struct mutex lock;		/* protects the values below */
++	bool sram_ok;
++	bool valid;
++	int uv, ua, decidegc;
++	int last_cap, last_status, last_usb;
++};
++
++static int lumia_batt_usb_present(struct lumia_batt *lb, int *present)
++{
++	unsigned int v;
++	int ret;
++
++	ret = regmap_read(lb->map, USBIN_RT_STS, &v);
++	if (ret)
++		return ret;
++
++	*present = !!(v & USBIN_SRC_DET);
++	return 0;
++}
++
++static int lumia_batt_capacity(struct lumia_batt *lb, int *cap)
++{
++	unsigned int soc;
++	int ret;
++
++	ret = regmap_read(lb->map, FG_MONOTONIC_SOC, &soc);
++	if (ret)
++		return ret;
++
++	if (soc == 0)
++		*cap = 0;
++	else if (soc >= 0xff)
++		*cap = 100;
++	else
++		*cap = DIV_ROUND_CLOSEST((soc - 1) * 99, 253) + 1;
++	return 0;
++}
++
++static int lumia_batt_status(struct lumia_batt *lb, int *status)
++{
++	unsigned int v;
++	int ret, usb;
++
++	ret = lumia_batt_usb_present(lb, &usb);
++	if (ret)
++		return ret;
++	if (!usb) {
++		*status = POWER_SUPPLY_STATUS_DISCHARGING;
++		return 0;
++	}
++
++	ret = regmap_read(lb->map, CHGR_RT_STS, &v);
++	if (ret)
++		return ret;
++	if (v & CHGR_RT_TCC_REACHED) {
++		*status = POWER_SUPPLY_STATUS_FULL;
++		return 0;
++	}
++
++	ret = regmap_read(lb->map, CHGR_STS, &v);
++	if (ret)
++		return ret;
++	*status = CHGR_STS_TYPE(v) ? POWER_SUPPLY_STATUS_CHARGING :
++				     POWER_SUPPLY_STATUS_NOT_CHARGING;
++	return 0;
++}
++
++/* Read 32-bit words of the fuel gauge memory; the access is always released */
++static int lumia_batt_sram_read(struct lumia_batt *lb, u16 addr, u8 *out,
++				int words)
++{
++	unsigned int sts;
++	int i, ret, ret2;
++
++	ret = regmap_update_bits(lb->map, FG_MEM_CFG, FG_MEM_ACCESS_REQ,
++				 FG_MEM_ACCESS_REQ);
++	if (ret)
++		return ret;
++
++	/* the fuel gauge grants the access between two of its own cycles */
++	ret = regmap_read_poll_timeout(lb->map, FG_MEM_RT_STS, sts,
++				       sts & FG_MEM_AVAIL, 5000, 2500000);
++
++	for (i = 0; !ret && i < words; i++) {
++		u16 word = addr + 4 * i;
++		u8 a[2] = { word & 0xff, word >> 8 };
++
++		ret = regmap_write(lb->map, FG_MEM_CTL, 0);
++		if (!ret)
++			ret = regmap_bulk_write(lb->map, FG_MEM_ADDR, a, 2);
++		if (!ret)
++			ret = regmap_bulk_read(lb->map, FG_MEM_RD0,
++					       out + 4 * i, 4);
++	}
++
++	ret2 = regmap_update_bits(lb->map, FG_MEM_CFG, FG_MEM_ACCESS_REQ, 0);
++	return ret ? ret : ret2;
++}
++
++/*
++ * Takes up to a few seconds, so it runs only in the worker: reading the
++ * properties returns the last values and never waits for the fuel gauge.
++ */
++static void lumia_batt_sram_update(struct lumia_batt *lb)
++{
++	u8 vi[8], t[4];
++	int uv = 0, ua = 0, dc = 0, ret;
++	bool valid = false;
++
++	ret = lumia_batt_sram_read(lb, FG_SRAM_VOLT_CUR, vi, 2);
++	if (!ret)
++		ret = lumia_batt_sram_read(lb, FG_SRAM_TEMP, t, 1);
++	if (ret) {
++		dev_warn_ratelimited(lb->dev, "fuel gauge read failed: %d\n",
++				     ret);
++	} else {
++		/* 152.587 uV or uA per bit, positive current discharges */
++		uv = div_s64((s64)(u16)(vi[1] | vi[2] << 8) * 152587, 1000);
++		ua = -div_s64((s64)(s16)(vi[3] | vi[4] << 8) * 152587, 1000);
++		dc = (t[2] | t[3] << 8) * 625 / 1000 - 2730;
++		valid = uv >= 2500000 && uv <= 4600000 &&
++			dc >= -400 && dc <= 1000;
++		if (!valid)
++			dev_warn_ratelimited(lb->dev,
++					     "implausible values: %d uV %d uA %d dC\n",
++					     uv, ua, dc);
++	}
++
++	mutex_lock(&lb->lock);
++	lb->valid = valid;
++	lb->uv = uv;
++	lb->ua = ua;
++	lb->decidegc = dc;
++	mutex_unlock(&lb->lock);
++}
++
++static const enum power_supply_property lumia_batt_props[] = {
++	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_PRESENT,
++	POWER_SUPPLY_PROP_CAPACITY,
++	POWER_SUPPLY_PROP_CHARGE_TYPE,
++	POWER_SUPPLY_PROP_TECHNOLOGY,
++	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
++	POWER_SUPPLY_PROP_VOLTAGE_NOW,
++	POWER_SUPPLY_PROP_CURRENT_NOW,
++	POWER_SUPPLY_PROP_TEMP,
++};
++
++static int lumia_batt_get(struct power_supply *psy,
++			  enum power_supply_property psp,
++			  union power_supply_propval *val)
++{
++	struct lumia_batt *lb = power_supply_get_drvdata(psy);
++	unsigned int v;
++	int ret, usb;
++
++	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		return lumia_batt_status(lb, &val->intval);
++	case POWER_SUPPLY_PROP_PRESENT:
++		ret = regmap_read(lb->map, BATIF_PRES_STS, &v);
++		if (ret)
++			return ret;
++		val->intval = !!(v & BATIF_PRES);
++		return 0;
++	case POWER_SUPPLY_PROP_CAPACITY:
++		return lumia_batt_capacity(lb, &val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_TYPE:
++		ret = lumia_batt_usb_present(lb, &usb);
++		if (!ret)
++			ret = regmap_read(lb->map, CHGR_STS, &v);
++		if (ret)
++			return ret;
++		switch (usb ? CHGR_STS_TYPE(v) : 0) {
++		case 1:
++			val->intval = POWER_SUPPLY_CHARGE_TYPE_TRICKLE;
++			break;
++		case 2:
++			val->intval = POWER_SUPPLY_CHARGE_TYPE_FAST;
++			break;
++		case 3:
++			val->intval = POWER_SUPPLY_CHARGE_TYPE_STANDARD;
++			break;
++		default:
++			val->intval = POWER_SUPPLY_CHARGE_TYPE_NONE;
++			break;
++		}
++		return 0;
++	case POWER_SUPPLY_PROP_TECHNOLOGY:
++		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
++		val->intval = LUMIA_DESIGN_UAH;
++		return 0;
++	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
++	case POWER_SUPPLY_PROP_CURRENT_NOW:
++	case POWER_SUPPLY_PROP_TEMP:
++		mutex_lock(&lb->lock);
++		ret = lb->valid ? 0 : -ENODATA;
++		if (psp == POWER_SUPPLY_PROP_VOLTAGE_NOW)
++			val->intval = lb->uv;
++		else if (psp == POWER_SUPPLY_PROP_CURRENT_NOW)
++			val->intval = lb->ua;
++		else
++			val->intval = lb->decidegc;
++		mutex_unlock(&lb->lock);
++		return ret;
++	default:
++		return -EINVAL;
++	}
++}
++
++static const enum power_supply_property lumia_usb_props[] = {
++	POWER_SUPPLY_PROP_ONLINE,
++};
++
++static int lumia_usb_get(struct power_supply *psy,
++			 enum power_supply_property psp,
++			 union power_supply_propval *val)
++{
++	struct lumia_batt *lb = power_supply_get_drvdata(psy);
++
++	if (psp != POWER_SUPPLY_PROP_ONLINE)
++		return -EINVAL;
++
++	return lumia_batt_usb_present(lb, &val->intval);
++}
++
++static const struct power_supply_desc lumia_batt_desc = {
++	.name = "battery",
++	.type = POWER_SUPPLY_TYPE_BATTERY,
++	.properties = lumia_batt_props,
++	.num_properties = ARRAY_SIZE(lumia_batt_props),
++	.get_property = lumia_batt_get,
++};
++
++static const struct power_supply_desc lumia_usb_desc = {
++	.name = "usb",
++	.type = POWER_SUPPLY_TYPE_USB,
++	.properties = lumia_usb_props,
++	.num_properties = ARRAY_SIZE(lumia_usb_props),
++	.get_property = lumia_usb_get,
++};
++
++static void lumia_batt_poll(struct work_struct *work)
++{
++	struct lumia_batt *lb = container_of(to_delayed_work(work),
++					     struct lumia_batt, poll);
++	int cap = -1, status = -1, usb = -1;
++
++	if (lb->sram_ok)
++		lumia_batt_sram_update(lb);
++
++	lumia_batt_capacity(lb, &cap);
++	lumia_batt_status(lb, &status);
++	lumia_batt_usb_present(lb, &usb);
++
++	if (cap != lb->last_cap || status != lb->last_status)
++		power_supply_changed(lb->bat);
++	if (usb != lb->last_usb)
++		power_supply_changed(lb->usb);
++
++	lb->last_cap = cap;
++	lb->last_status = status;
++	lb->last_usb = usb;
++	schedule_delayed_work(&lb->poll, msecs_to_jiffies(LUMIA_POLL_MS));
++}
++
++static int lumia_batt_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct power_supply_config cfg = {};
++	struct lumia_batt *lb;
++	unsigned int type;
++	int ret;
++
++	lb = devm_kzalloc(dev, sizeof(*lb), GFP_KERNEL);
++	if (!lb)
++		return -ENOMEM;
++
++	lb->dev = dev;
++	lb->last_cap = -1;
++	lb->last_status = -1;
++	lb->last_usb = -1;
++	mutex_init(&lb->lock);
++
++	lb->map = dev_get_regmap(dev->parent, NULL);
++	if (!lb->map)
++		return dev_err_probe(dev, -ENODEV, "no regmap\n");
++
++	ret = regmap_read(lb->map, FG_SOC_TYPE, &type);
++	if (ret || type != FG_TYPE)
++		return dev_err_probe(dev, ret ? ret : -ENODEV,
++				     "no fuel gauge (type 0x%02x)\n",
++				     ret ? 0 : type);
++
++	ret = regmap_read(lb->map, FG_MEM_TYPE, &type);
++	lb->sram_ok = !ret && type == FG_TYPE;
++	if (!lb->sram_ok)
++		dev_warn(dev, "no fuel gauge memory: no voltage or current\n");
++
++	cfg.drv_data = lb;
++	lb->bat = devm_power_supply_register(dev, &lumia_batt_desc, &cfg);
++	if (IS_ERR(lb->bat))
++		return dev_err_probe(dev, PTR_ERR(lb->bat), "battery\n");
++
++	lb->usb = devm_power_supply_register(dev, &lumia_usb_desc, &cfg);
++	if (IS_ERR(lb->usb))
++		return dev_err_probe(dev, PTR_ERR(lb->usb), "usb\n");
++
++	ret = devm_delayed_work_autocancel(dev, &lb->poll, lumia_batt_poll);
++	if (ret)
++		return ret;
++
++	schedule_delayed_work(&lb->poll, 0);
++	return 0;
++}
++
++static const struct of_device_id lumia_batt_of_match[] = {
++	{ .compatible = "microsoft,cityman-battery" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, lumia_batt_of_match);
++
++static struct platform_driver lumia_batt_driver = {
++	.probe = lumia_batt_probe,
++	.driver = {
++		.name = "pmi8994-lumia-battery",
++		.of_match_table = lumia_batt_of_match,
++	},
++};
++module_platform_driver(lumia_batt_driver);
++
++MODULE_DESCRIPTION("Microsoft Lumia 950 XL PMI8994 battery status");
++MODULE_LICENSE("GPL");

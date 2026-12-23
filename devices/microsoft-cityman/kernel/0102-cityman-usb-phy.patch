@@ -1,0 +1,205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Wed, 23 Dec 2026 08:02:17 -0500
+Subject: [PATCH 102/103] phy: qcom: add the MSM8994 USB high-speed PHY
+
+What: sets up the high-speed PHY for the DWC3 controller, device mode.
+
+Why: mainline describes the controller but no PHY for it. The firmware
+leaves the PHY wired to the old USB_HS controller, so the PC never sees
+the phone. With this, SSH and the report work over the cable.
+
+Origin: the sequence of lumia_usb.c in
+github.com/netrotion/lumia950xl-linux (Linux 5.7), which works on the
+phone, as a PHY driver for the mainline dwc3.
+
+Tested: not yet, neither built nor run on 6.16.
+---
+ drivers/phy/qualcomm/Kconfig               |   8 ++
+ drivers/phy/qualcomm/Makefile              |   1 +
+ drivers/phy/qualcomm/phy-qcom-msm8994-hs.c | 145 +++++++++++++++++++++
+ 3 files changed, 154 insertions(+)
+ create mode 100644 drivers/phy/qualcomm/phy-qcom-msm8994-hs.c
+
+diff --git a/drivers/phy/qualcomm/Kconfig b/drivers/phy/qualcomm/Kconfig
+index ef14f4e..f28905d 100644
+--- a/drivers/phy/qualcomm/Kconfig
++++ b/drivers/phy/qualcomm/Kconfig
+@@ -195,6 +195,14 @@ config PHY_QCOM_USB_HS_28NM
+ 	  is usually paired with either the ChipIdea or Synopsys DWC3 USB
+ 	  IPs on MSM SOCs.
+ 
++config PHY_QCOM_MSM8994_HS
++	tristate "Qualcomm MSM8994 USB High-Speed PHY driver"
++	depends on OF && (ARCH_QCOM || COMPILE_TEST)
++	select GENERIC_PHY
++	help
++	  Enable this to use the USB port of MSM8994 devices in device mode,
++	  such as the Microsoft Lumia 950 XL.
++
+ config PHY_QCOM_USB_SS
+ 	tristate "Qualcomm USB Super-Speed PHY driver"
+ 	depends on OF && (ARCH_QCOM || COMPILE_TEST)
+diff --git a/drivers/phy/qualcomm/Makefile b/drivers/phy/qualcomm/Makefile
+index 3851e28..9bd7187 100644
+--- a/drivers/phy/qualcomm/Makefile
++++ b/drivers/phy/qualcomm/Makefile
+@@ -20,6 +20,7 @@ obj-$(CONFIG_PHY_QCOM_UNIPHY_PCIE_28LP)	+= phy-qcom-uniphy-pcie-28lp.o
+ obj-$(CONFIG_PHY_QCOM_USB_HS) 		+= phy-qcom-usb-hs.o
+ obj-$(CONFIG_PHY_QCOM_USB_HSIC) 	+= phy-qcom-usb-hsic.o
+ obj-$(CONFIG_PHY_QCOM_USB_HS_28NM)	+= phy-qcom-usb-hs-28nm.o
++obj-$(CONFIG_PHY_QCOM_MSM8994_HS)	+= phy-qcom-msm8994-hs.o
+ obj-$(CONFIG_PHY_QCOM_USB_SS)		+= phy-qcom-usb-ss.o
+ obj-$(CONFIG_PHY_QCOM_USB_SNPS_FEMTO_V2)+= phy-qcom-snps-femto-v2.o
+ obj-$(CONFIG_PHY_QCOM_IPQ806X_USB)	+= phy-qcom-ipq806x-usb.o
+diff --git a/drivers/phy/qualcomm/phy-qcom-msm8994-hs.c b/drivers/phy/qualcomm/phy-qcom-msm8994-hs.c
+new file mode 100644
+index 0000000..8f65db9
+--- /dev/null
++++ b/drivers/phy/qualcomm/phy-qcom-msm8994-hs.c
+@@ -0,0 +1,145 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * USB high-speed PHY of the MSM8994 (femto PHY behind the DWC3 QSCRATCH
++ * registers), device mode only.
++ *
++ * Based on lumia_usb.c for Linux 5.7 from
++ * https://github.com/netrotion/lumia950xl-linux (GPL-2.0), which follows
++ * the downstream phy-msm-hsusb.c and dwc3-msm.c.
++ */
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/mod_devicetable.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++
++#define HS_PHY_CTRL			0x10
++#define HS_PHY_RETENABLEN		BIT(1)
++#define HS_PHY_VBUSVLDEXT0		BIT(13)
++#define HS_PHY_UTMI_CLK_EN		BIT(21)
++#define HS_PHY_SUSPEND_N_SEL		BIT(23)
++#define HS_PHY_CLAMP_DPSE_DMSE_EN_N	BIT(26)
++
++#define HS_PHY_PARAM_OVR		0x14
++#define HS_PHY_PARAM_OVR_MASK		0x03ffffff
++#define HS_PHY_PARAM_OVR_MSM8994	0x00d191a4
++
++#define HS_PHY_COMMON			0xec
++#define HS_PHY_COMMON_OTGDISABLE0	BIT(11)
++#define HS_PHY_COMMON_VBUSVLDEXTSEL0	BIT(12)
++#define HS_PHY_COMMON_PLLITUNE_1	BIT(18)
++
++/* TCSR_USB30_CONTROL: 1 gives the PHY to the DWC3, 0 to the old USB_HS */
++#define TCSR_USB30_CONTROL_DWC3		1
++
++struct msm8994_hs_phy {
++	void __iomem *qscratch;
++	void __iomem *tcsr;
++};
++
++static void msm8994_hs_phy_rmw(struct msm8994_hs_phy *p, u32 reg, u32 clear,
++			       u32 set)
++{
++	u32 val = readl(p->qscratch + reg);
++
++	writel((val & ~clear) | set, p->qscratch + reg);
++	/* post the write before the next step */
++	readl(p->qscratch + reg);
++}
++
++static int msm8994_hs_phy_init(struct phy *phy)
++{
++	struct msm8994_hs_phy *p = phy_get_drvdata(phy);
++
++	writel(TCSR_USB30_CONTROL_DWC3, p->tcsr);
++	readl(p->tcsr);
++
++	msm8994_hs_phy_rmw(p, HS_PHY_CTRL, 0,
++			   HS_PHY_UTMI_CLK_EN | HS_PHY_CLAMP_DPSE_DMSE_EN_N |
++			   HS_PHY_RETENABLEN);
++	usleep_range(2000, 2200);
++	msm8994_hs_phy_rmw(p, HS_PHY_PARAM_OVR, HS_PHY_PARAM_OVR_MASK,
++			   HS_PHY_PARAM_OVR_MSM8994);
++
++	/* out of retention and suspend */
++	msm8994_hs_phy_rmw(p, HS_PHY_COMMON, HS_PHY_COMMON_PLLITUNE_1, 0);
++	msm8994_hs_phy_rmw(p, HS_PHY_CTRL, HS_PHY_SUSPEND_N_SEL, 0);
++
++	/* VBUS is not wired to the PHY: say it is there, for the D+ pull-up */
++	msm8994_hs_phy_rmw(p, HS_PHY_COMMON, HS_PHY_COMMON_OTGDISABLE0,
++			   HS_PHY_COMMON_VBUSVLDEXTSEL0);
++	msm8994_hs_phy_rmw(p, HS_PHY_CTRL, 0, HS_PHY_VBUSVLDEXT0);
++
++	return 0;
++}
++
++static int msm8994_hs_phy_exit(struct phy *phy)
++{
++	struct msm8994_hs_phy *p = phy_get_drvdata(phy);
++
++	msm8994_hs_phy_rmw(p, HS_PHY_CTRL, HS_PHY_VBUSVLDEXT0, 0);
++	return 0;
++}
++
++static const struct phy_ops msm8994_hs_phy_ops = {
++	.init = msm8994_hs_phy_init,
++	.exit = msm8994_hs_phy_exit,
++	.owner = THIS_MODULE,
++};
++
++static void __iomem *msm8994_hs_phy_map(struct platform_device *pdev, int i)
++{
++	struct resource *res = platform_get_resource(pdev, IORESOURCE_MEM, i);
++
++	if (!res)
++		return NULL;
++
++	/* shared with the DWC3 glue: mapped, but not requested */
++	return devm_ioremap(&pdev->dev, res->start, resource_size(res));
++}
++
++static int msm8994_hs_phy_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct phy_provider *provider;
++	struct msm8994_hs_phy *p;
++	struct phy *phy;
++
++	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
++	if (!p)
++		return -ENOMEM;
++
++	p->qscratch = msm8994_hs_phy_map(pdev, 0);
++	p->tcsr = msm8994_hs_phy_map(pdev, 1);
++	if (!p->qscratch || !p->tcsr)
++		return -ENOMEM;
++
++	phy = devm_phy_create(dev, NULL, &msm8994_hs_phy_ops);
++	if (IS_ERR(phy))
++		return PTR_ERR(phy);
++	phy_set_drvdata(phy, p);
++
++	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
++	return PTR_ERR_OR_ZERO(provider);
++}
++
++static const struct of_device_id msm8994_hs_phy_of_match[] = {
++	{ .compatible = "qcom,msm8994-usb-hs-phy" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, msm8994_hs_phy_of_match);
++
++static struct platform_driver msm8994_hs_phy_driver = {
++	.probe = msm8994_hs_phy_probe,
++	.driver = {
++		.name = "phy-qcom-msm8994-hs",
++		.of_match_table = msm8994_hs_phy_of_match,
++	},
++};
++module_platform_driver(msm8994_hs_phy_driver);
++
++MODULE_DESCRIPTION("Qualcomm MSM8994 USB high-speed PHY");
++MODULE_LICENSE("GPL");
