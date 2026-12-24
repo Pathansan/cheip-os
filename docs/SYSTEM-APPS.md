@@ -18,6 +18,7 @@ for a change to an app and for a new app.
 | Novagram | `apps/novagram/ui/app.slint` | `apps/novagram/src/` (`tg.rs` Telegram, `ui.rs` screen, `call.rs` calls), tied to the system in `shell/src/ctl_novagram.rs` |
 | Maps | `apps/maps/ui/app.slint` | `apps/maps/src/`, tied to the system in `shell/src/ctl_maps.rs` |
 | Code | `apps/code/ui/app.slint` | `apps/code/src/` (`buffer.rs` the text, `syntax.rs` the colours, `lint.rs` the problems, `ai.rs` the assistant, `term.rs` the terminal), tied to the system in `shell/src/ctl_code.rs` |
+| Pipe | `apps/pipe/ui/app.slint` | `apps/pipe/src/` (`yt.rs` what it asks YouTube, `db.rs` what it remembers, `ui.rs` the pages and the player), tied to the system in `shell/src/ctl_pipe.rs` |
 | Calculator | `shell/ui/calculator.slint` | `apps/calc/` |
 | Phone | `shell/ui/phone.slint` | `shell/src/ctl_comm.rs`, `shell/src/modem.rs` |
 | Messages | `shell/ui/messages.slint` | `shell/src/ctl_comm.rs` |

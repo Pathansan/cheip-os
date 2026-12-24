@@ -1,0 +1,652 @@
+// Pipe for Cheip OS: YouTube without an account, as NewPipe does it on
+// Android. Search, channels followed on the phone, playlists, sound in the
+// background, downloads.
+import { Theme } from "../../../shell/ui/theme.slint";
+import { Icons } from "../../../shell/ui/icons.slint";
+import { Icon, RoundButton, Field, Chip, NavBar, EmptyState, BottomSheet, Switch, CheipLoader, StatusBar } from "../../../shell/ui/components.slint";
+
+// kind: 0 video, 1 channel, 2 playlist, 4 own playlist, 5 a page, 6 download
+export struct PipeRow { kind: int, id: string, title: string, by: string, sub: string, badge: string, seen: float, on: bool, art: image, has-art: bool }
+export struct PipeComment { who: string, when: string, text: string, likes: string, replies: string }
+
+export global PipeG {
+    // home, search, channel, playlist, local, history, downloads, settings, video
+    in property <string> page: "home";
+    in property <int> depth: 1;
+    in property <string> title;
+    in property <string> sub;
+    in property <int> tab;
+    in property <[PipeRow]> rows;
+    in property <bool> busy;
+    in property <bool> has-more;
+    in property <string> error;
+    in property <image> head-art;
+    in property <bool> has-head-art;
+    in property <bool> followed;
+    in property <bool> follows-any;
+    in-out property <bool> live;
+    // where the list is, and where a page starts when it comes back
+    in-out property <float> scrolled;
+    in-out property <int> top-row;
+    in property <float> start-at;
+    in-out property <int> show-gen;
+    // search
+    in-out property <string> query;
+    in-out property <bool> typing;
+    in property <[string]> suggestions;
+    in-out property <int> filter;
+    // the video on its page
+    in property <string> vtitle;
+    in property <string> by;
+    in property <string> by-sub;
+    in property <image> by-art;
+    in property <bool> has-by-art;
+    in property <bool> followed-by;
+    in property <string> info;
+    in property <string> likes;
+    in property <string> about;
+    in-out property <int> vtab;
+    in property <[PipeComment]> comments;
+    in property <bool> comments-more;
+    in property <bool> comments-busy;
+    // the player
+    in property <bool> active;
+    in property <bool> playing;
+    in property <bool> loading;
+    in property <bool> has-frame;
+    in property <image> frame;
+    in property <image> poster;
+    in property <string> play-error;
+    in property <bool> sound-only;
+    in property <string> pos;
+    in property <string> dur;
+    in property <float> progress;
+    in property <string> now-title;
+    in property <string> now-by;
+    in property <string> queue-text;
+    in-out property <bool> full;
+    // the video takes the whole screen: no status bar
+    in-out property <bool> covers;
+    // 0 none, 1 what to do, 2 which playlist, 3 a new playlist, 4 download, 5 picture
+    in-out property <int> sheet;
+    in property <string> menu-title;
+    in property <int> menu-kind;
+    in property <bool> menu-owned;
+    in property <[string]> lists;
+    in-out property <string> list-name;
+    // settings
+    in property <int> quality: 360;
+    in property <bool> autoplay;
+    in property <bool> background: true;
+    in property <bool> history-on: true;
+
+    callback opened();
+    callback back() -> bool;
+    callback pick-tab(int);
+    callback pick-live(bool);
+    callback refresh();
+    callback search(string);
+    callback typed(string);
+    callback pick-filter(int);
+    callback look(int);
+    callback more();
+    callback tap(int);
+    callback menu(int);
+    callback ask(string);
+    callback act(string);
+    callback save-to(int);
+    callback new-list(string);
+    callback follow();
+    callback channel-tab(int);
+    callback play-all(bool, bool);
+    callback load-comments();
+    callback open-settings();
+    callback setting(string, int);
+    callback toggle();
+    callback seek(float);
+    callback skip(int);
+    callback step(int);
+    callback stop();
+    callback set-full(bool);
+    callback set-sound(bool);
+    callback show-now();
+}
+
+component T inherits Text {
+    color: Theme.on-surface; font-family: Theme.body; font-size: 15px; overflow: elide;
+}
+
+component Row inherits Rectangle {
+    in property <PipeRow> r;
+    in property <int> index;
+    property <length> aw: root.r.kind == 0 || root.r.kind == 2 ? 128px : 72px;
+    height: 92px;
+    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+    ta := TouchArea { clicked => { PipeG.tap(root.index); } }
+    if root.r.kind == 0 || root.r.kind == 2: Rectangle {
+        x: 16px; y: 10px; width: 128px; height: 72px; border-radius: 12px; clip: true;
+        background: Theme.container-highest;
+        if root.r.has-art: Image { width: parent.width; height: parent.height; source: root.r.art; image-fit: cover; }
+        if root.r.badge != "": Rectangle {
+            x: parent.width - self.width - 5px; y: parent.height - self.height - (root.r.seen > 0 ? 8px : 5px);
+            width: bt.preferred-width + 10px; height: 18px; border-radius: 6px;
+            background: root.r.badge == "LIVE" ? Theme.error-container : #000000c0;
+            bt := Text { text: root.r.badge; color: root.r.badge == "LIVE" ? Theme.on-error-container : #ffffff; font-family: Theme.body; font-size: 11px; font-weight: 600; }
+        }
+        if root.r.seen > 0: Rectangle { x: 0; y: parent.height - 4px; width: parent.width * root.r.seen; height: 4px; background: Theme.primary; }
+    }
+    if root.r.kind == 1: Rectangle {
+        x: 52px; y: 18px; width: 56px; height: 56px; border-radius: 28px; clip: true;
+        background: Theme.tertiary-container;
+        if root.r.has-art: Image { width: parent.width; height: parent.height; source: root.r.art; image-fit: cover; }
+        if !root.r.has-art: Icon { d: Icons.user-f; size: 28px; tint: Theme.on-tertiary-container; }
+    }
+    if root.r.kind >= 4: Rectangle {
+        x: 20px; y: 18px; width: 56px; height: 56px; border-radius: 18px;
+        background: Theme.secondary-container;
+        Icon {
+            d: root.r.kind == 6 ? (root.r.on ? Icons.music-f : Icons.video-f) : root.r.id == "history" ? Icons.history-f : root.r.id == "downloads" ? Icons.download-f : root.r.id == "newlist" ? Icons.plus : Icons.play-f;
+            size: 26px; tint: Theme.on-secondary-container;
+        }
+    }
+    property <length> tx: root.r.kind >= 4 ? 92px : 156px;
+    T {
+        x: root.tx; y: root.r.kind == 0 ? 9px : root.r.sub == "" && root.r.by == "" ? 36px : 24px; width: root.width - self.x - (root.r.kind >= 4 ? 16px : 46px);
+        height: root.r.kind == 0 ? 38px : 20px;
+        text: root.r.title; wrap: root.r.kind == 0 ? word-wrap : no-wrap;
+        color: root.r.on && root.r.kind == 0 ? Theme.primary : Theme.on-surface; font-weight: 500; vertical-alignment: top;
+    }
+    T {
+        x: root.tx; y: root.r.kind == 0 ? 48px : 46px; width: root.width - self.x - 46px;
+        text: root.r.kind == 0 || root.r.kind == 2 ? root.r.by : root.r.sub;
+        color: Theme.on-surface-variant; font-size: 13px;
+    }
+    if root.r.kind == 0: T { x: root.tx; y: 66px; width: root.width - self.x - 16px; text: root.r.sub; color: Theme.on-surface-variant; font-size: 12px; }
+    if root.r.kind == 6 && root.r.seen > 0: Rectangle {
+        x: root.tx; y: 74px; width: root.width - self.x - 16px; height: 4px; border-radius: 2px; background: Theme.container-highest;
+        Rectangle { x: 0; width: parent.width * root.r.seen; border-radius: 2px; background: Theme.primary; }
+    }
+    if root.r.kind < 4: Rectangle {
+        x: parent.width - 48px; y: 4px; width: 48px; height: 52px;
+        Icon { d: Icons.more; size: 20px; tint: dots.pressed ? Theme.primary : Theme.on-surface-variant; }
+        dots := TouchArea { clicked => { PipeG.menu(root.index); } }
+    }
+}
+
+// The rows of the page. Only those on screen exist (and one more), used
+// again for the next ones as the list moves
+component Rows inherits Rectangle {
+    in property <length> top;
+    in property <length> view-top;
+    in property <length> view-h;
+    property <int> first: max(0, floor((root.view-top - root.top) / 92px));
+    property <int> slots: ceil(root.view-h / 92px) + 1;
+    height: PipeG.rows.length * 92px;
+    changed first => { PipeG.top-row = root.first; PipeG.look(root.first); }
+    for k in root.slots: Rectangle {
+        property <int> i: root.first + mod(k - root.first + 1000 * root.slots, root.slots);
+        y: self.i * 92px; width: root.width; height: 92px;
+        if self.i < PipeG.rows.length: Row { width: parent.width; index: parent.i; r: PipeG.rows[parent.i]; }
+    }
+}
+
+component Tail inherits Rectangle {
+    height: PipeG.busy ? 84px : 24px;
+    if PipeG.busy: CheipLoader { x: (parent.width - 48px) / 2; y: 18px; size: 48px; }
+}
+
+component Pill inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    width: 38px + lt.preferred-width + 14px; height: 40px; border-radius: 20px;
+    background: ta.pressed ? Theme.secondary-container.darker(0.12) : root.on ? Theme.primary : Theme.secondary-container;
+    Icon { x: 12px; d: root.icon; size: 20px; tint: root.on ? Theme.on-primary : Theme.on-secondary-container; }
+    lt := Text { x: 38px; text: root.label; color: root.on ? Theme.on-primary : Theme.on-secondary-container; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component PlayerView inherits Rectangle {
+    in property <bool> full;
+    property <bool> chrome: true;
+    property <bool> held;
+    // clear of the strip of the home gesture, which takes the touches there
+    property <length> foot: root.full ? 36px : 0px;
+    property <float> want;
+    property <float> shown: root.held ? root.want : PipeG.progress;
+    background: #000000; clip: true;
+    if !PipeG.has-frame: Image { width: parent.width; height: parent.height; source: PipeG.poster; image-fit: contain; opacity: PipeG.sound-only ? 0.45 : 0.7; }
+    if PipeG.has-frame: Image { width: parent.width; height: parent.height; source: PipeG.frame; image-fit: contain; }
+    if PipeG.sound-only && !PipeG.loading: Icon { x: (parent.width - 40px) / 2; y: 34px; d: Icons.music-f; size: 40px; tint: #ffffffc0; visible: !root.chrome; }
+    hide := Timer { interval: 3200ms; running: root.chrome && PipeG.playing && !PipeG.loading && !root.held; triggered => { root.chrome = false; } }
+    tap := TouchArea {
+        clicked => { root.chrome = !root.chrome; }
+        double-clicked => {
+            if (self.mouse-x < self.width * 0.35) { PipeG.skip(-10); }
+            else if (self.mouse-x > self.width * 0.65) { PipeG.skip(10); }
+            root.chrome = true;
+        }
+    }
+    if root.chrome || PipeG.play-error != "": Rectangle {
+        background: #00000070;
+        property <length> cy: (parent.height - 60px) / 2;
+        if PipeG.play-error == "" && !PipeG.loading: Rectangle {
+            x: (parent.width - 60px) / 2; y: parent.cy; width: 60px; height: 60px; border-radius: 30px;
+            background: pp.pressed ? #ffffff50 : #ffffff28;
+            Icon { d: PipeG.playing ? Icons.pause-f : Icons.play-f; size: 34px; tint: #ffffff; }
+            pp := TouchArea { clicked => { PipeG.toggle(); } }
+        }
+        for b in [{ s: -1, x: -110px, i: Icons.prev-f }, { s: 1, x: 110px, i: Icons.next-f }]: Rectangle {
+            visible: PipeG.queue-text != "" && !PipeG.loading;
+            x: (parent.width - 48px) / 2 + b.x; y: parent.cy + 6px; width: 48px; height: 48px; border-radius: 24px;
+            background: qa.pressed ? #ffffff40 : transparent;
+            Icon { d: b.i; size: 28px; tint: #ffffff; }
+            qa := TouchArea { clicked => { PipeG.step(b.s); } }
+        }
+        if PipeG.play-error != "": Rectangle {
+            Text { x: 24px; y: parent.height / 2 - 52px; width: parent.width - 48px; text: PipeG.play-error; color: #ffffff; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+            Rectangle {
+                x: (parent.width - 120px) / 2; y: parent.height / 2 + 8px; width: 120px; height: 40px; border-radius: 20px; background: Theme.primary;
+                Text { text: @tr("Try again"); color: Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                TouchArea { clicked => { PipeG.toggle(); } }
+            }
+        }
+        Rectangle {
+            x: 2px; y: 2px; width: 48px; height: 48px;
+            Icon { d: root.full ? Icons.down : Icons.back; size: 24px; tint: #ffffff; }
+            TouchArea { clicked => { PipeG.back(); } }
+        }
+        if root.full: Text { x: 54px; y: 14px; width: parent.width - 190px; text: PipeG.vtitle; color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+        Rectangle {
+            x: parent.width - 66px; y: 6px; width: 60px; height: 40px; border-radius: 20px; background: qt.pressed ? #ffffff40 : transparent;
+            Text { text: PipeG.sound-only ? @tr("Sound") : PipeG.quality + "p"; color: #ffffff; font-family: Theme.body; font-size: 13px; font-weight: 700; }
+            qt := TouchArea { clicked => { PipeG.sheet = 5; } }
+        }
+        Text { x: 14px; y: parent.height - 50px - root.foot; text: PipeG.pos + (PipeG.dur != "" ? " / " + PipeG.dur : "") + (PipeG.queue-text != "" ? "   ·   " + PipeG.queue-text : ""); color: #ffffff; font-family: Theme.body; font-size: 13px; font-weight: 500; }
+        Rectangle {
+            x: parent.width - 50px; y: parent.height - 66px - root.foot; width: 48px; height: 44px;
+            Icon { d: Icons.rotate; size: 22px; tint: #ffffff; }
+            TouchArea { clicked => { PipeG.set-full(!PipeG.full); } }
+        }
+        bar := Rectangle {
+            x: 14px; y: parent.height - 28px - root.foot; width: parent.width - 28px; height: 28px;
+            Rectangle { x: 0; y: 10px; width: parent.width; height: 4px; border-radius: 2px; background: #ffffff50; }
+            Rectangle { x: 0; y: 10px; width: parent.width * root.shown; height: 4px; border-radius: 2px; background: Theme.dark ? Theme.primary : Theme.inverse-primary; }
+            Rectangle { x: parent.width * root.shown - 7px; y: 5px; width: 14px; height: 14px; border-radius: 7px; background: #ffffff; }
+            st := TouchArea {
+                y: -8px; height: parent.height + 8px;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) { root.want = clamp(self.mouse-x / self.width, 0, 1); root.held = true; }
+                    if (ev.kind == PointerEventKind.up) { PipeG.seek(root.want); root.held = false; }
+                    if (ev.kind == PointerEventKind.cancel) { root.held = false; }
+                }
+                moved => { root.want = clamp(self.mouse-x / self.width, 0, 1); }
+            }
+        }
+    }
+    if PipeG.loading && PipeG.play-error == "": CheipLoader { x: (parent.width - 56px) / 2; y: (parent.height - 56px) / 2; size: 56px; tint: #ffffff; }
+    if !root.chrome && !root.full: Rectangle { x: 0; y: parent.height - 3px; width: parent.width * PipeG.progress; height: 3px; background: Theme.primary; }
+}
+
+component VideoPage inherits Rectangle {
+    in property <length> vtop;
+    background: Theme.surface;
+    property <length> cw: self.width;
+    fl := Flickable {
+        width: parent.width; height: parent.height;
+        content-height: head.height + (PipeG.vtab == 0 ? rl.height + tl.height : PipeG.vtab == 1 ? cl.preferred-height + 24px : ab.preferred-height + 40px);
+        changed content-y => { PipeG.scrolled = -self.content-y / 1px; }
+        property <string> which: PipeG.vtitle;
+        changed which => { self.content-y = 0px; }
+        head := Rectangle {
+            y: 0; width: parent.width; height: acts.y + 40px + 62px;
+            tt := Text { x: 16px; y: 14px; width: parent.width - 32px; text: PipeG.vtitle; color: Theme.on-surface; font-family: Theme.display; font-size: 19px; font-weight: 500; wrap: word-wrap; }
+            inf := T { x: 16px; y: tt.y + tt.height + 6px; width: parent.width - 32px; text: PipeG.info + (PipeG.likes != "" ? "  ·  " + PipeG.likes + " " + @tr("likes") : ""); color: Theme.on-surface-variant; font-size: 13px; }
+            who := Rectangle {
+                x: 0; y: inf.y + 26px; width: parent.width; height: 60px;
+                background: wt.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+                wt := TouchArea { width: parent.width - 130px; clicked => { PipeG.ask("channel"); } }
+                Rectangle {
+                    x: 16px; y: 9px; width: 42px; height: 42px; border-radius: 21px; clip: true; background: Theme.tertiary-container;
+                    if PipeG.has-by-art: Image { width: parent.width; height: parent.height; source: PipeG.by-art; }
+                    if !PipeG.has-by-art: Icon { d: Icons.user-f; size: 22px; tint: Theme.on-tertiary-container; }
+                }
+                T { x: 70px; y: 11px; width: parent.width - 206px; text: PipeG.by; font-weight: 600; }
+                T { x: 70px; y: 31px; width: parent.width - 206px; text: PipeG.by-sub; color: Theme.on-surface-variant; font-size: 12px; }
+                Rectangle {
+                    x: parent.width - 128px; y: 11px; width: 112px; height: 38px; border-radius: 19px;
+                    background: PipeG.followed-by ? Theme.container-highest : Theme.primary;
+                    Text { text: PipeG.followed-by ? @tr("Following") : @tr("Follow"); color: PipeG.followed-by ? Theme.on-surface : Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                    TouchArea { clicked => { PipeG.follow(); } }
+                }
+            }
+            acts := Flickable {
+                x: 0; y: who.y + 66px; width: parent.width; height: 40px; content-width: ah.preferred-width; content-height: 40px;
+                ah := HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 8px;
+                    Pill { icon: Icons.music-f; label: @tr("Sound only"); on: PipeG.sound-only; clicked => { PipeG.set-sound(!PipeG.sound-only); } }
+                    Pill { icon: Icons.download-f; label: @tr("Download"); clicked => { PipeG.ask("download"); } }
+                    Pill { icon: Icons.plus; label: @tr("Save"); clicked => { PipeG.ask("save"); } }
+                    Pill { icon: Icons.share; label: @tr("Share"); clicked => { PipeG.ask("share"); } }
+                }
+            }
+            HorizontalLayout {
+                x: 0; y: parent.height - 50px; width: parent.width; height: 44px;
+                for t[i] in [@tr("Related"), @tr("Comments"), @tr("About")]: Rectangle {
+                    Text { text: t; color: PipeG.vtab == i ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                    if PipeG.vtab == i: Rectangle { x: (parent.width - 56px) / 2; y: parent.height - 3px; width: 56px; height: 3px; border-radius: 1.5px; background: Theme.primary; }
+                    TouchArea { clicked => { PipeG.vtab = i; if (i == 1 && PipeG.comments.length == 0) { PipeG.load-comments(); } } }
+                }
+            }
+        }
+        if PipeG.vtab == 0: Rows { x: 0; y: head.height; width: root.cw; top: head.height; view-top: -fl.content-y; view-h: root.height; }
+        rl := Rectangle { x: 0; y: head.height; width: 0px; height: PipeG.rows.length * 92px; }
+        tl := Rectangle { x: 0; y: head.height + rl.height; width: parent.width; height: 90px; if PipeG.vtab == 0 && PipeG.busy: Tail { width: parent.width; } }
+        cl := VerticalLayout {
+            x: 0; y: head.height + 8px; width: root.cw; height: self.preferred-height; padding-left: 16px; padding-right: 16px; spacing: 18px;
+            visible: PipeG.vtab == 1;
+            for c in PipeG.vtab == 1 ? PipeG.comments : []: VerticalLayout {
+                spacing: 4px;
+                T { text: c.who + "  ·  " + c.when; color: Theme.on-surface-variant; font-size: 12px; font-weight: 600; }
+                Text { text: c.text; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+                T { text: (c.likes != "" && c.likes != "0" ? c.likes + " " + @tr("likes") : "") + (c.replies != "" && c.replies != "0" ? "   " + c.replies + " " + @tr("replies") : ""); color: Theme.on-surface-variant; font-size: 12px; }
+            }
+            if PipeG.comments-busy: Rectangle { height: 70px; CheipLoader { size: 48px; } }
+            if !PipeG.comments-busy && PipeG.comments.length == 0: Rectangle { height: 80px; T { text: @tr("No comments"); color: Theme.on-surface-variant; } }
+            if !PipeG.comments-busy && PipeG.comments-more: Rectangle {
+                height: 60px;
+                Rectangle { width: 160px; height: 42px; border-radius: 21px; background: Theme.secondary-container;
+                    Text { text: @tr("More comments"); color: Theme.on-secondary-container; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                    TouchArea { clicked => { PipeG.load-comments(); } } }
+            }
+        }
+        ab := Text { x: 16px; y: head.height + 12px; width: root.cw - 32px; visible: PipeG.vtab == 2; text: PipeG.vtab == 2 ? PipeG.about : ""; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+    }
+}
+
+// What plays while other pages are open
+component MiniPlayer inherits Rectangle {
+    height: 68px;
+    Rectangle {
+        x: 10px; y: 2px; width: parent.width - 20px; height: 62px; border-radius: 20px; clip: true;
+        background: Theme.secondary-container;
+        TouchArea { width: parent.width - 100px; clicked => { PipeG.show-now(); } }
+        Rectangle {
+            x: 6px; y: 6px; width: 88px; height: 50px; border-radius: 14px; clip: true; background: #000000;
+            Image { width: parent.width; height: parent.height; source: PipeG.has-frame ? PipeG.frame : PipeG.poster; image-fit: contain; }
+        }
+        T { x: 104px; y: 12px; width: parent.width - 208px; text: PipeG.now-title; color: Theme.on-secondary-container; font-size: 14px; font-weight: 600; }
+        T { x: 104px; y: 32px; width: parent.width - 208px; text: PipeG.play-error != "" ? PipeG.play-error : PipeG.now-by; color: Theme.on-secondary-container.with-alpha(0.75); font-size: 12px; }
+        Rectangle {
+            x: parent.width - 100px; y: 8px; width: 46px; height: 46px; border-radius: 23px; background: Theme.primary;
+            Icon { d: PipeG.playing ? Icons.pause-f : Icons.play-f; size: 24px; tint: Theme.on-primary; }
+            TouchArea { clicked => { PipeG.toggle(); } }
+        }
+        Rectangle {
+            x: parent.width - 50px; y: 8px; width: 46px; height: 46px;
+            Icon { d: Icons.close; size: 22px; tint: Theme.on-secondary-container; }
+            TouchArea { clicked => { PipeG.stop(); } }
+        }
+        Rectangle { x: 0; y: parent.height - 3px; width: parent.width * PipeG.progress; height: 3px; background: Theme.primary; }
+    }
+}
+
+component Line inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> has-switch;
+    in property <bool> on;
+    callback clicked();
+    height: 68px;
+    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Icon { x: 22px; d: root.icon; size: 24px; tint: Theme.on-surface-variant; }
+    T { x: 64px; y: root.hint == "" ? 24px : 14px; width: root.width - 64px - (root.has-switch ? 88px : 20px); text: root.title; font-size: 16px; }
+    T { x: 64px; y: 36px; width: root.width - 64px - (root.has-switch ? 88px : 20px); text: root.hint; color: Theme.on-surface-variant; font-size: 13px; }
+    if root.has-switch: Switch { x: parent.width - self.width - 20px; on: root.on; toggled(v) => { root.clicked(); } }
+}
+
+component SettingsPage inherits Flickable {
+    content-height: 640px;
+    T { x: 22px; y: 8px; text: @tr("Picture"); color: Theme.primary; font-size: 14px; font-weight: 600; }
+    HorizontalLayout {
+        x: 20px; y: 34px; height: 36px; spacing: 8px; width: self.preferred-width;
+        for q in [144, 240, 360, 480]: Chip { label: q + "p"; selected: PipeG.quality == q; clicked => { PipeG.setting("quality", q); } }
+    }
+    T { x: 22px; y: 78px; width: parent.width - 44px; height: 36px; wrap: word-wrap; text: @tr("360p is the most this processor plays smoothly. Downloads take the same size."); color: Theme.on-surface-variant; font-size: 13px; }
+    Line { x: 0; y: 122px; width: parent.width; icon: Icons.play; title: @tr("Go on with a related video"); hint: @tr("When a video ends"); has-switch: true; on: PipeG.autoplay; clicked => { PipeG.setting("autoplay", PipeG.autoplay ? 0 : 1); } }
+    Line { x: 0; y: 190px; width: parent.width; icon: Icons.music; title: @tr("Keep playing out of sight"); hint: @tr("The sound goes on, the picture rests"); has-switch: true; on: PipeG.background; clicked => { PipeG.setting("background", PipeG.background ? 0 : 1); } }
+    Line { x: 0; y: 258px; width: parent.width; icon: Icons.history; title: @tr("Remember what I watch"); hint: @tr("On this phone only"); has-switch: true; on: PipeG.history-on; clicked => { PipeG.setting("history", PipeG.history-on ? 0 : 1); } }
+    Line { x: 0; y: 326px; width: parent.width; icon: Icons.trash; title: @tr("Delete the history"); hint: @tr("Watched videos and searches"); clicked => { PipeG.setting("forget", 0); } }
+    Line { x: 0; y: 394px; width: parent.width; icon: Icons.download; title: @tr("Bring in channels"); hint: @tr("From NewPipe or Google Takeout"); clicked => { PipeG.setting("import", 0); } }
+    Line { x: 0; y: 462px; width: parent.width; icon: Icons.share; title: @tr("Save my channels to a file"); hint: @tr("NewPipe can read it"); clicked => { PipeG.setting("export", 0); } }
+    T { x: 22px; y: 548px; width: parent.width - 44px; height: 60px; wrap: word-wrap; text: @tr("No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."); color: Theme.on-surface-variant; font-size: 13px; }
+}
+
+component ListPage inherits Rectangle {
+    // the head above the rows, by page
+    property <bool> listy: PipeG.page == "playlist" || PipeG.page == "local";
+    property <length> hh: PipeG.page == "channel" ? 150px : root.listy ? 62px : PipeG.page == "search" || (PipeG.page == "home" && PipeG.tab == 0 && PipeG.follows-any) ? 48px : 0px;
+    property <int> gen: PipeG.show-gen;
+    function go-there() { fl.content-y = max(fl.height - fl.content-height, min(0px, -PipeG.start-at * 1px)); }
+    changed gen => { self.go-there(); }
+    init => { self.go-there(); }
+    if PipeG.rows.length == 0 && PipeG.error == "" && !PipeG.busy && (PipeG.page != "home" || PipeG.tab == 1): EmptyState {
+        y: root.hh; height: parent.height - root.hh;
+        icon: PipeG.page == "downloads" ? Icons.download-f : PipeG.page == "home" ? Icons.users-f : Icons.video-f;
+        title: PipeG.page == "downloads" ? @tr("No downloads yet") : PipeG.page == "home" ? @tr("No channels yet") : @tr("Nothing here");
+        hint: PipeG.page == "home" ? @tr("Follow one, or bring yours in from Settings") : "";
+    }
+    fl := Flickable {
+        width: parent.width; height: parent.height;
+        content-height: max(self.height, root.hh + PipeG.rows.length * 92px + tail.height);
+        changed content-y => {
+            PipeG.scrolled = -self.content-y / 1px;
+            if (PipeG.has-more && !PipeG.busy && -self.content-y + self.height > self.content-height - 500px) { PipeG.more(); }
+        }
+        // chips: what is new or live, what to search for
+        if PipeG.page == "home" && PipeG.tab == 0 && PipeG.follows-any: HorizontalLayout {
+            x: 16px; y: 4px; height: 36px; spacing: 8px; width: self.preferred-width;
+            Chip { label: @tr("New videos"); selected: !PipeG.live; clicked => { PipeG.pick-live(false); } }
+            Chip { label: @tr("Live now"); selected: PipeG.live; clicked => { PipeG.pick-live(true); } }
+        }
+        if PipeG.page == "search": Flickable {
+            x: 0; y: 4px; width: parent.width; height: 36px; content-width: sc.preferred-width; content-height: 36px;
+            sc := HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                for f[i] in [@tr("All"), @tr("Videos"), @tr("Channels"), @tr("Playlists")]: Chip { label: f; selected: PipeG.filter == i; clicked => { PipeG.pick-filter(i); } }
+            }
+        }
+        if PipeG.page == "channel": Rectangle {
+            x: 0; y: 0; width: parent.width; height: 150px;
+            Rectangle {
+                x: 20px; y: 10px; width: 72px; height: 72px; border-radius: 36px; clip: true; background: Theme.tertiary-container;
+                if PipeG.has-head-art: Image { width: parent.width; height: parent.height; source: PipeG.head-art; }
+                if !PipeG.has-head-art: Icon { d: Icons.user-f; size: 36px; tint: Theme.on-tertiary-container; }
+            }
+            T { x: 108px; y: 16px; width: parent.width - 124px; text: PipeG.sub; color: Theme.on-surface-variant; font-size: 13px; }
+            Rectangle {
+                x: 108px; y: 42px; width: 120px; height: 38px; border-radius: 19px;
+                background: PipeG.followed ? Theme.container-highest : Theme.primary;
+                Text { text: PipeG.followed ? @tr("Following") : @tr("Follow"); color: PipeG.followed ? Theme.on-surface : Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                TouchArea { clicked => { PipeG.follow(); } }
+            }
+            HorizontalLayout {
+                x: 16px; y: 100px; height: 36px; spacing: 8px; width: self.preferred-width;
+                for f[i] in [@tr("Videos"), @tr("Live"), @tr("Playlists")]: Chip { label: f; selected: PipeG.tab == i; clicked => { PipeG.channel-tab(i); } }
+            }
+        }
+        if root.listy: Flickable {
+            x: 0; y: 8px; width: parent.width; height: 40px; content-width: pl.preferred-width; content-height: 40px;
+            pl := HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                Pill { icon: Icons.play-f; label: @tr("Play all"); on: true; clicked => { PipeG.play-all(false, false); } }
+                Pill { icon: Icons.music-f; label: @tr("Sound only"); clicked => { PipeG.play-all(true, false); } }
+                Pill { icon: Icons.shuffle; label: @tr("Shuffle"); clicked => { PipeG.play-all(false, true); } }
+                if PipeG.page == "local": Pill { icon: Icons.trash; label: @tr("Delete"); clicked => { PipeG.setting("dellist", 0); } }
+            }
+        }
+        Rows { x: 0; y: root.hh; width: parent.width; top: root.hh; view-top: -fl.content-y; view-h: root.height; }
+        tail := Tail { x: 0; y: root.hh + PipeG.rows.length * 92px; width: parent.width; }
+    }
+    if PipeG.error != "" && PipeG.rows.length == 0: Rectangle {
+        y: root.hh + 40px; height: 130px;
+        T { x: 32px; y: 10px; width: parent.width - 64px; height: 40px; wrap: word-wrap; horizontal-alignment: center; text: PipeG.error; color: Theme.on-surface-variant; }
+        Rectangle {
+            y: 66px; width: 130px; height: 44px; border-radius: 22px; background: Theme.primary;
+            Text { text: @tr("Try again"); color: Theme.on-primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+            TouchArea { clicked => { PipeG.refresh(); } }
+        }
+    }
+}
+
+component SheetRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    callback clicked();
+    height: 52px;
+    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+    Icon { x: 24px; d: root.icon; size: 22px; tint: Theme.on-surface-variant; }
+    T { x: 64px; width: parent.width - 84px; text: root.label; font-size: 16px; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PipeApp inherits Rectangle {
+    background: Theme.surface;
+    init => { PipeG.opened(); PipeG.covers = root.all; }
+    changed all => { PipeG.covers = root.all; }
+    property <bool> video: PipeG.page == "video";
+    property <bool> wide: root.width > root.height * 1.05;
+    // a phone on its side with a video open: the video is all there is
+    property <bool> all: root.video && (PipeG.full || (root.wide && root.height < 560px));
+    // tablets: the video and its page side by side
+    property <bool> beside: root.video && root.wide && !root.all;
+    property <length> pw: root.beside ? floor(root.width * 0.6 / 1px) * 1px : root.width;
+    property <length> ph: root.all ? root.height : min(root.pw * 9 / 16, root.height * 0.5);
+
+    if !root.video: pg := Rectangle {
+        // a phone on its side: the three pages down the left, the list keeps the height
+        property <bool> rail: PipeG.page == "home" && root.wide && root.height < 560px;
+        property <length> bar: PipeG.page == "home" && !self.rail ? 80px : 0px;
+        property <length> lx: self.rail ? 84px : 0px;
+        // the search field, or the name of the page
+        hb := Rectangle {
+            x: pg.lx; y: 28px; width: parent.width - pg.lx; height: 64px;
+            property <bool> field: PipeG.page == "home" || PipeG.page == "search";
+            if !hb.field || PipeG.page == "search": RoundButton { x: 6px; y: 10px; icon: Icons.back; clicked => { PipeG.back(); } }
+            if !hb.field: Text { x: 58px; width: parent.width - 74px; text: PipeG.title; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
+            if hb.field: Rectangle {
+                x: PipeG.page == "search" ? 54px : 16px; y: 8px; height: 48px; width: parent.width - self.x - (PipeG.page == "home" ? 60px : 16px); border-radius: 24px;
+                background: Theme.container-high;
+                Icon { x: 16px; d: Icons.search; size: 22px; tint: Theme.on-surface-variant; }
+                T { x: 50px; width: parent.width - 66px; text: PipeG.page == "search" ? PipeG.query : @tr("Search YouTube"); color: PipeG.page == "search" ? Theme.on-surface : Theme.on-surface-variant; font-size: 16px; }
+                TouchArea { clicked => { if (PipeG.page == "home") { PipeG.query = ""; } PipeG.typing = true; PipeG.typed(PipeG.query); } }
+            }
+            if PipeG.page == "home": RoundButton { x: parent.width - 52px; y: 10px; icon: Icons.gear; clicked => { PipeG.open-settings(); } }
+        }
+        if PipeG.page != "settings": ListPage { x: pg.lx; y: 92px; width: parent.width - pg.lx; height: parent.height - 92px - pg.bar - (PipeG.active ? 68px : 0px); clip: true; }
+        if PipeG.page == "settings": SettingsPage { x: 0; y: 92px; width: parent.width; height: parent.height - 92px - (PipeG.active ? 68px : 0px); }
+        if PipeG.active: MiniPlayer { x: pg.lx; y: parent.height - pg.bar - 68px; width: parent.width - pg.lx; }
+        if PipeG.page == "home": NavBar {
+            x: 0; y: pg.rail ? 28px : parent.height - 80px; width: pg.rail ? 84px : parent.width; height: pg.rail ? parent.height - 28px : 80px; rail: pg.rail;
+            items: [{ label: @tr("Videos"), icon: Icons.video, icon-f: Icons.video-f }, { label: @tr("Channels"), icon: Icons.users, icon-f: Icons.users-f }, { label: @tr("Library"), icon: Icons.folder, icon-f: Icons.folder-f }];
+            selected: PipeG.tab;
+            picked(i) => { PipeG.pick-tab(i); }
+        }
+    }
+
+    if root.video && !root.all: VideoPage {
+        x: root.beside ? root.pw : 0px; y: root.beside ? 28px : 28px + root.ph;
+        width: root.beside ? root.width - root.pw : root.width; height: root.height - self.y; clip: true;
+    }
+    if root.video: PlayerView { x: 0; y: root.all ? 0px : 28px; width: root.pw; height: root.ph; full: root.all; }
+
+    if !root.all: StatusBar { y: 0; width: parent.width; }
+
+    // typing a search: the field, what was searched before, what others ask
+    if PipeG.typing: Rectangle {
+        background: Theme.surface;
+        TouchArea { }
+        StatusBar { y: 0; width: parent.width; }
+        RoundButton { x: 6px; y: 38px; icon: Icons.back; clicked => { PipeG.back(); } }
+        sf := Field {
+            x: 54px; y: 34px; width: parent.width - 70px; border-radius: 26px;
+            placeholder: @tr("Search YouTube"); text: PipeG.query;
+            edited(t) => { PipeG.query = t; PipeG.typed(t); }
+            accepted(t) => { PipeG.search(t); }
+        }
+        init => { sf.focus-it(); }
+        Flickable {
+            y: 96px; height: parent.height - 96px; content-height: PipeG.suggestions.length * 50px;
+            for s[i] in PipeG.suggestions: Rectangle {
+                y: i * 50px; width: parent.width; height: 50px;
+                background: sg.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+                Icon { x: 22px; d: PipeG.query == "" ? Icons.history : Icons.search; size: 20px; tint: Theme.on-surface-variant; }
+                T { x: 58px; width: parent.width - 74px; text: s; font-size: 16px; }
+                sg := TouchArea { clicked => { PipeG.search(s); } }
+            }
+        }
+    }
+
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PipeG.sheet == 1; closed => { PipeG.sheet = 0; }
+        property <int> n: PipeG.menu-kind == 0 ? (PipeG.menu-owned ? 7 : 6) : 1;
+        sheet-height: 64px + self.n * 52px + 20px;
+        T { x: 24px; y: 24px; width: root.width - 48px; text: PipeG.menu-title; font-weight: 600; font-size: 16px; }
+        VerticalLayout {
+            x: 0; y: 60px; width: root.width;
+            if PipeG.menu-kind == 0: SheetRow { icon: Icons.music; label: @tr("Play the sound only"); clicked => { PipeG.act("sound"); } }
+            if PipeG.menu-kind == 0: SheetRow { icon: Icons.next; label: @tr("Add to the queue"); clicked => { PipeG.act("queue"); } }
+            if PipeG.menu-kind == 0: SheetRow { icon: Icons.plus; label: @tr("Save in a playlist"); clicked => { PipeG.act("save"); } }
+            if PipeG.menu-kind == 0: SheetRow { icon: Icons.download; label: @tr("Download"); clicked => { PipeG.act("download"); } }
+            if PipeG.menu-kind == 0: SheetRow { icon: Icons.user; label: @tr("Go to the channel"); clicked => { PipeG.act("channel"); } }
+            SheetRow { icon: Icons.share; label: @tr("Share"); clicked => { PipeG.act("share"); } }
+            if PipeG.menu-kind == 0 && PipeG.menu-owned: SheetRow { icon: Icons.trash; label: @tr("Remove from this list"); clicked => { PipeG.act("remove"); } }
+        }
+    }
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PipeG.sheet == 2; closed => { PipeG.sheet = 0; }
+        sheet-height: 64px + min(6, PipeG.lists.length + 1) * 52px + 20px;
+        T { x: 24px; y: 24px; width: root.width - 48px; text: @tr("Save in a playlist"); font-weight: 600; font-size: 16px; }
+        Flickable {
+            x: 0; y: 60px; width: root.width; height: min(6, PipeG.lists.length + 1) * 52px; content-height: (PipeG.lists.length + 1) * 52px;
+            SheetRow { y: 0; width: root.width; icon: Icons.plus; label: @tr("New playlist"); clicked => { PipeG.save-to(-1); } }
+            for l[i] in PipeG.lists: SheetRow { y: (i + 1) * 52px; width: root.width; icon: Icons.play; label: l; clicked => { PipeG.save-to(i); } }
+        }
+    }
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PipeG.sheet == 3; closed => { PipeG.sheet = 0; }
+        sheet-height: 200px;
+        T { x: 24px; y: 24px; text: @tr("New playlist"); font-weight: 600; font-size: 16px; }
+        if PipeG.sheet == 3: Rectangle {
+            x: 0; y: 60px; width: root.width; height: 130px;
+            nf := Field { x: 20px; y: 0; width: parent.width - 40px; placeholder: @tr("Name"); text: PipeG.list-name; edited(t) => { PipeG.list-name = t; } accepted(t) => { PipeG.new-list(t); } }
+            init => { nf.focus-it(); }
+            Rectangle {
+                x: parent.width - 130px; y: 66px; width: 110px; height: 44px; border-radius: 22px; background: Theme.primary;
+                Text { text: @tr("Create"); color: Theme.on-primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+                TouchArea { clicked => { PipeG.new-list(PipeG.list-name); } }
+            }
+        }
+    }
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PipeG.sheet == 4; closed => { PipeG.sheet = 0; }
+        sheet-height: 190px;
+        T { x: 24px; y: 24px; text: @tr("Download"); font-weight: 600; font-size: 16px; }
+        SheetRow { x: 0; y: 60px; width: root.width; icon: Icons.video; label: @tr("Video") + " (" + PipeG.quality + "p)"; clicked => { PipeG.act("video-file"); } }
+        SheetRow { x: 0; y: 112px; width: root.width; icon: Icons.music; label: @tr("Sound"); clicked => { PipeG.act("sound-file"); } }
+    }
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PipeG.sheet == 5; closed => { PipeG.sheet = 0; }
+        sheet-height: 296px;
+        T { x: 24px; y: 24px; text: @tr("Picture"); font-weight: 600; font-size: 16px; }
+        for q[i] in [480, 360, 240, 144]: SheetRow { x: 0; y: 60px + i * 52px; width: root.width; icon: PipeG.quality == q ? Icons.check : Icons.video; label: q + "p"; clicked => { PipeG.setting("quality", q); } }
+    }
+}
