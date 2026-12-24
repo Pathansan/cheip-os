@@ -1393,6 +1393,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
     std::thread::Builder::new()
         .name("wayland".into())
         .spawn(move || {
+            crate::ctl_wl::ui_first();
             let mut event_loop: EventLoop<State> = match EventLoop::try_new() {
                 Ok(l) => l,
                 Err(e) => {

@@ -62,5 +62,6 @@ fn main() -> Result<(), slint::PlatformError> {
     cheip_shell::keys::listen(|k| {
         let _ = slint::invoke_from_event_loop(move || controller::on_key(k));
     });
+    cheip_shell::ctl_wl::ui_first();
     ui.run()
 }

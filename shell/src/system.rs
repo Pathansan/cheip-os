@@ -250,6 +250,14 @@ pub fn charger_online() -> Option<bool> {
             }
         }
     }
+    if !seen {
+        // N9: the charger has no "online", and its status goes back and forth
+        // when the battery is full. The USB part knows if there is a cable
+        const VBUS: &str = "/sys/bus/platform/devices/48070000.i2c:twl@48:twl4030-usb/vbus";
+        if let Some(v) = read_trim(std::path::PathBuf::from(VBUS)) {
+            return Some(v == "on");
+        }
+    }
     seen.then_some(false)
 }
 

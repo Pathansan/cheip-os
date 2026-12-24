@@ -33,6 +33,8 @@ pub struct Event {
     pub kind: u16,
     pub code: u16,
     pub value: i32,
+    /// the kernel's own time of it, in ms: only good for differences
+    pub ms: i64,
 }
 
 pub struct Device {
@@ -98,10 +100,12 @@ impl Device {
             .chunks_exact(EVENT_SIZE)
             .map(|c| {
                 let t = 2 * LONG;
+                let long = |i: usize| c[i..i + LONG].try_into().map(libc::c_long::from_ne_bytes).unwrap_or(0) as i64;
                 Event {
                     kind: u16::from_ne_bytes([c[t], c[t + 1]]),
                     code: u16::from_ne_bytes([c[t + 2], c[t + 3]]),
                     value: i32::from_ne_bytes([c[t + 4], c[t + 5], c[t + 6], c[t + 7]]),
+                    ms: long(0) * 1000 + long(LONG) / 1000,
                 }
             })
             .collect())

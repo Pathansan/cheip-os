@@ -209,6 +209,7 @@ pub fn open_url(ui: &AppWindow, url: &str) {
     let socket = WL.with(|w| w.borrow().handle.as_ref().map(|h| h.socket.clone()));
     let Some(socket) = socket else { return };
     let running = WL.with(|w| w.borrow().windows.contains_key("browser"));
+    ui_priority(0);
     let _ = std::process::Command::new(prog)
         .args(if running && !prog.ends_with("cheip-web") { vec!["--new-tab", url] } else { vec![url] })
         .env("XDG_RUNTIME_DIR", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
@@ -220,6 +221,7 @@ pub fn open_url(ui: &AppWindow, url: &str) {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
+    ui_first();
     if !running {
         WL.with(|w| w.borrow_mut().pending = Some("browser".into()));
     }
@@ -1218,7 +1220,11 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
     }
     // own process group, so a low-memory close takes every process
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
-    match c.spawn() {
+    // a child starts as its parent is: not ahead of others
+    ui_priority(0);
+    let started = c.spawn();
+    ui_first();
+    match started {
         Ok(mut child) => {
             PIDS.lock().unwrap_or_else(|e| e.into_inner()).push((app.to_string(), child.id()));
             // An app that dies at start must not leave "Opening…" on
@@ -2032,4 +2038,17 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
 /// The screen is off (standby): background work that only serves the screen waits
 pub fn standby() -> bool {
     SCREEN_OFF.load(Ordering::Relaxed)
+}
+
+/// N9: one core. A page that loads or an app that starts took half of it from
+/// the shell, and touches came 300 ms late. The calling thread goes first from
+/// now on; sound (PipeWire at -11) stays ahead of it
+pub fn ui_first() {
+    ui_priority(-8);
+}
+
+fn ui_priority(nice: i32) {
+    if crate::ctl_rotate::n9() {
+        unsafe { libc::setpriority(libc::PRIO_PROCESS as _, 0, nice) };
+    }
 }

@@ -1,11 +1,11 @@
 //! Auto-rotate: the accelerometer (Kionix KX022 on the Lumia 735, through
-//! IIO; a DSP's accelerometer through iio-sensor-proxy) says how the phone is
+//! IIO; lis3lv02d on the N9; a DSP's accelerometer through iio-sensor-proxy) says how the phone is
 //! held, the backend turns the screen and the
 //! interface turns into place with an animation.
 //!
 //! Apps, the home and the shade turn; the lock screen stays upright.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use crate::controller::{remember, shared, ui_handle};
 use crate::{AppWindow, Shell, Sys};
@@ -29,6 +29,70 @@ fn read(dir: &std::path::Path, axis: &str) -> Option<f32> {
     std::fs::read_to_string(dir.join(format!("in_accel_{axis}_raw"))).ok()?.trim().parse().ok()
 }
 
+/// ST's lis3lv02d (Nokia N9) is no IIO device: one file, "(x,y,z)" in mg
+const LIS3: &str = "/sys/devices/platform/lis3lv02d/position";
+
+/// Which way the lis3 reads when the phone is upright: > 0 as elsewhere, < 0
+/// turned half a turn on the board (then x is mirrored too). Nothing in the
+/// device tree says it, so it is learned from how the phone is held in use:
+/// nobody uses it upside down for long
+static UPRIGHT: AtomicI32 = AtomicI32::new(3);
+const UPRIGHT_MAX: i32 = 150;
+/// Sure enough to be kept for the next start
+const UPRIGHT_SURE: i32 = 25;
+
+#[derive(Clone)]
+enum Accel {
+    Iio(std::path::PathBuf, [[f32; 3]; 3]),
+    Lis3,
+}
+
+impl Accel {
+    fn find() -> Option<Accel> {
+        if let Some(d) = accel_dir() {
+            let m = mount_matrix(&d);
+            return Some(Accel::Iio(d, m));
+        }
+        std::path::Path::new(LIS3).exists().then_some(Accel::Lis3)
+    }
+
+    /// x to the right, y to the top, z out of the screen
+    fn sample(&self) -> Option<(f32, f32, f32)> {
+        match self {
+            Accel::Iio(dir, m) => {
+                let (rx, ry, rz) = (read(dir, "x")?, read(dir, "y")?, read(dir, "z")?);
+                let f = |i: usize| m[i][0] * rx + m[i][1] * ry + m[i][2] * rz;
+                Some((f(0), f(1), f(2)))
+            }
+            Accel::Lis3 => {
+                let (x, y, z) = parse_lis3(&std::fs::read_to_string(LIS3).ok()?)?;
+                let s = if UPRIGHT.load(Ordering::Relaxed) < 0 { -1.0 } else { 1.0 };
+                Some((x * s, y * s, z))
+            }
+        }
+    }
+}
+
+fn parse_lis3(t: &str) -> Option<(f32, f32, f32)> {
+    let mut v = t.trim().trim_matches(|c| c == '(' || c == ')').split(',').map(|n| n.trim().parse::<f32>());
+    Some((v.next()?.ok()?, v.next()?.ok()?, v.next()?.ok()?))
+}
+
+/// One reading of the lis3 (as `sample` gives it) while the phone is used.
+/// True when x and y just turned round
+fn learn_upright(x: f32, y: f32) -> bool {
+    if y.abs() < 450.0 || y.abs() < x.abs() * 2.0 {
+        return false;
+    }
+    let old = UPRIGHT.load(Ordering::Relaxed);
+    let raw = if old < 0 { -y } else { y };
+    let new = (old + if raw > 0.0 { 1 } else { -1 }).clamp(-UPRIGHT_MAX, UPRIGHT_MAX);
+    // no zero: it would count as upright on the way down only
+    let new = if new == 0 { if raw > 0.0 { 1 } else { -1 } } else { new };
+    UPRIGHT.store(new, Ordering::Relaxed);
+    (old < 0) != (new < 0)
+}
+
 /// "a, b, c; d, e, f; g, h, i" from in_mount_matrix (identity when missing)
 fn mount_matrix(dir: &std::path::Path) -> [[f32; 3]; 3] {
     let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -44,12 +108,8 @@ fn mount_matrix(dir: &std::path::Path) -> [[f32; 3]; 3] {
 /// on its side), for the camera's level line. None with no accelerometer
 /// file or when the phone lies flat
 pub fn roll_deg() -> Option<f32> {
-    static DIR: std::sync::OnceLock<Option<(std::path::PathBuf, [[f32; 3]; 3])>> = std::sync::OnceLock::new();
-    let (dir, m) = DIR.get_or_init(|| accel_dir().map(|d| { let m = mount_matrix(&d); (d, m) })).as_ref()?;
-    let (rx, ry, rz) = (read(dir, "x")?, read(dir, "y")?, read(dir, "z")?);
-    let x = m[0][0] * rx + m[0][1] * ry + m[0][2] * rz;
-    let y = m[1][0] * rx + m[1][1] * ry + m[1][2] * rz;
-    let z = m[2][0] * rx + m[2][1] * ry + m[2][2] * rz;
+    static ACCEL: std::sync::OnceLock<Option<Accel>> = std::sync::OnceLock::new();
+    let (x, y, z) = ACCEL.get_or_init(Accel::find).as_ref()?.sample()?;
     if (x * x + y * y).sqrt() < z.abs() * 0.5 {
         return None;
     }
@@ -144,9 +204,9 @@ fn start_sensor() {
         // the driver is a module: at boot it can show up after the shell;
         // a DSP's sensors (iio-sensor-proxy) take longer still
         let mut tries = 0;
-        let dir = loop {
-            if let Some(d) = accel_dir() {
-                break d;
+        let accel = loop {
+            if let Some(a) = Accel::find() {
+                break a;
             }
             #[cfg(unix)]
             if crate::sensorproxy::Conn::system()
@@ -165,8 +225,10 @@ fn start_sensor() {
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         };
-        let m = mount_matrix(&dir);
-        eprintln!("rotate: accelerometer at {}, mount {:?}", dir.display(), m);
+        match &accel {
+            Accel::Iio(dir, m) => eprintln!("rotate: accelerometer at {}, mount {:?}", dir.display(), m),
+            Accel::Lis3 => eprintln!("rotate: accelerometer at {LIS3}, upright {}", UPRIGHT.load(Ordering::Relaxed)),
+        }
         let (mut last, mut same) = (None, 0);
         let mut logged = 0;
         while RUNNING.load(Ordering::SeqCst) {
@@ -174,13 +236,22 @@ fn start_sensor() {
             if !SCREEN_ON.load(Ordering::Relaxed) {
                 continue;
             }
-            let (Some(rx), Some(ry), Some(rz)) = (read(&dir, "x"), read(&dir, "y"), read(&dir, "z")) else { continue };
-            // the chip sits turned on the board: the device tree's mount
-            // matrix brings its axes to the phone's
-            let x = m[0][0] * rx + m[0][1] * ry + m[0][2] * rz;
-            let y = m[1][0] * rx + m[1][1] * ry + m[1][2] * rz;
-            let z = m[2][0] * rx + m[2][1] * ry + m[2][2] * rz;
-            let o = orientation(x, y, z);
+            let Some((mut x, mut y, z)) = accel.sample() else { continue };
+            if matches!(accel, Accel::Lis3) {
+                let before = UPRIGHT.load(Ordering::Relaxed);
+                if learn_upright(x, y) {
+                    (x, y) = (-x, -y);
+                }
+                let up = UPRIGHT.load(Ordering::Relaxed);
+                if before.abs() < UPRIGHT_SURE && up.abs() == UPRIGHT_SURE {
+                    let v = if up < 0 { "-1" } else { "1" };
+                    eprintln!("rotate: upright reads {v}");
+                    let _ = slint::invoke_from_event_loop(move || remember("acc_upright", v.into()));
+                }
+            }
+            // orientation() was made with a chip that reads x > 0 with the left
+            // edge up; the lis3 (y > 0 upright, z > 0 face up) with the right one
+            let o = orientation(if matches!(accel, Accel::Lis3) { -x } else { x }, y, z);
             if logged < 5 && o.is_some() && o != last {
                 eprintln!("rotate: x {x} y {y} z {z} -> {o:?}");
                 logged += 1;
@@ -322,6 +393,15 @@ pub fn apply(ui: &AppWindow, on: bool) {
         return;
     }
     if on {
+        if let Some(st) = shared() {
+            if let Ok(s) = st.try_borrow() {
+                match s.store.data.prefs.get("acc_upright").map(String::as_str) {
+                    Some("-1") => UPRIGHT.store(-UPRIGHT_MAX, Ordering::Relaxed),
+                    Some(_) => UPRIGHT.store(UPRIGHT_MAX, Ordering::Relaxed),
+                    None => {}
+                }
+            }
+        }
         start_sensor();
     } else {
         stop_sensor();

@@ -264,6 +264,7 @@ export struct WlLayer { x: length, y: length, w: length, h: length, img: image }
 export global Shell {
     // Short vibration for system buttons
     callback haptic();
+    callback touch-ms() -> float; // the last touch by the driver's clock, 0 = not known
     // Gesture strip: a tap on it is handed to what is under it (x, y in the window)
     callback tap-through(length, length);
     in-out property <bool> gbar-pass: false;

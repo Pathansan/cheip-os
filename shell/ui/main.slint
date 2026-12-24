@@ -557,7 +557,9 @@ export component AppWindow inherits Window {
                     let d = parent.d;
                     // speed of the whole swipe: a short stall just before the
                     // finger lifts must not turn a flick into "recent apps"
-                    let mean = (d / 1px) / max(1, (animation-tick() - self.down-t) / 1ms);
+                    let seen = (animation-tick() - self.down-t) / 1ms;
+                    let real = Shell.touch-ms();
+                    let mean = (d / 1px) / max(1, real > 0 ? min(real, seen) : seen);
                     // moving back down when let go: the app stays (as on a Pixel);
                     // a quick flick up closes it even from a short swipe
                     let back = parent.vy < -0.25;

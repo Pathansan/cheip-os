@@ -2952,6 +2952,15 @@ fn screen_timeout_tick(ui: &AppWindow) {
         crate::keys::LAST_ACTIVITY.store(now, std::sync::atomic::Ordering::Relaxed);
         return;
     }
+    // a page still loads in front of you: a dark screen would pause it. At
+    // most a minute and a half longer (a page that never ends)
+    if !busy {
+        let sh = ui.global::<Shell>();
+        let loads = sh.get_app_open() && sh.get_app_id().as_str() == "browser" && ui.global::<crate::WebG>().get_loading();
+        if loads && now.saturating_sub(last) < limit + 90 {
+            return;
+        }
+    }
     // Detox night clock: the screen stays on, dim, with only the clock
     if crate::ctl_detox::keep_awake(ui, !busy && last > 0 && now.saturating_sub(last) >= limit) {
         return;
@@ -3122,6 +3131,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             });
         });
         // a short buzz on every tap, unless turned off in Sound & vibration
+        ui.global::<Shell>().on_touch_ms(|| crate::keys::TOUCH_MS.load(std::sync::atomic::Ordering::Relaxed) as f32);
         ui.global::<Shell>().on_haptic(|| {
             let on = shared().and_then(|st| st.try_borrow().ok().map(|s| s.store.data.prefs.get("p_touchvib").map(|v| v != "0").unwrap_or(true))).unwrap_or(true);
             if on {

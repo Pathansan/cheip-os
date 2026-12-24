@@ -42,6 +42,11 @@ pub fn mono_ms() -> u64 {
     START.get_or_init(web_time::Instant::now).elapsed().as_millis() as u64 + 1
 }
 
+/// How long the last touch really lasted (0: not known, or still down). The
+/// interface sees touches late when the CPU is busy, and took a quick swipe
+/// for a slow one
+pub static TOUCH_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub fn touch_activity() {
     LAST_ACTIVITY.store(mono_secs(), std::sync::atomic::Ordering::Relaxed);
 }
@@ -62,9 +67,17 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
             }
             let on_key = on_key.clone();
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || {
+                crate::ctl_wl::ui_first();
                 let mut last = 0u64;
+                let mut down = 0i64;
                 loop {
                     let Ok(events) = dev.read_events() else { return };
+                    for e in events.iter().filter(|e| e.kind == EV_KEY && e.code == BTN_TOUCH) {
+                        if e.value == 1 {
+                            down = e.ms;
+                        }
+                        TOUCH_MS.store(if e.value == 0 { (e.ms - down).clamp(1, 60_000) as u32 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+                    }
                     if !crate::ctl_wl::standby() {
                         touch_activity();
                         last = 0;
