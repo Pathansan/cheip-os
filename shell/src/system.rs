@@ -1334,7 +1334,12 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
     }
     // The password never goes on a command line (every process can read
     // those in /proc): a keyfile only root can read, loaded by NetworkManager
-    let _ = Command::new("nmcli").args(["connection", "delete", "id", ssid]).output();
+    // N9: the helper replaces the saved network itself, and only once the new
+    // password has worked
+    let n9 = crate::ctl_rotate::n9();
+    if !n9 {
+        let _ = Command::new("nmcli").args(["connection", "delete", "id", ssid]).output();
+    }
     let uuid = fs::read_to_string("/proc/sys/kernel/random/uuid").map(|u| u.trim().to_string()).unwrap_or_default();
     if uuid.is_empty() {
         return Err("Connection failed".into());
@@ -1344,7 +1349,7 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
     // The shell runs as the phone's user (0.6.36): the keyfile folder is
     // root's, so the helper writes it, the password on its stdin
     #[cfg(unix)]
-    if unsafe { libc::geteuid() } != 0 {
+    if n9 || unsafe { libc::geteuid() } != 0 {
         use std::io::Write;
         let ssid_line = ssid.replace(['\n', '\r'], " ");
         let mut child = Command::new("doas")

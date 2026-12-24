@@ -129,9 +129,13 @@ unsafe impl i_slint_renderer_femtovg::opengl::OpenGLInterface for GlContextWrapp
     }
 
     fn swap_buffers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // Make sure the in-flight font-buffer from the previous swap_buffers call has been
-        // posted to the screen.
-        self.gbm_display.drm_output.wait_for_page_flip();
+        // N9: hand the frame to the GPU at once, so it draws while the last one is still
+        // on its way to the panel (`DrmOutput::present` waits for that flip). Waiting here
+        // made the GPU sit idle until the panel was done. Only when every buffer is taken
+        // does the wait have to come first.
+        if !self.gbm_display.has_free_buffer() {
+            self.gbm_display.drm_output.wait_for_page_flip();
+        }
         self.glutin_surface.swap_buffers(&self.glutin_context).map_err(
             |glutin_error| -> PlatformError {
                 format!("FemtoVG: Error swapping buffers: {glutin_error}").into()

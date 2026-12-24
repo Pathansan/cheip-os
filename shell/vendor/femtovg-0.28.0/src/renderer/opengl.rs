@@ -676,9 +676,19 @@ impl OpenGl {
         glyph_tex: GlyphTexture,
         edges: bool,
     ) {
-        let mipmaps = image_tex
-            .and_then(|id| images.get(id))
-            .is_some_and(|image| image.info().flags().contains(ImageFlags::GENERATE_MIPMAPS));
+        let mipmapped = image_tex.and_then(|id| images.get(id)).filter(|image| {
+            image.has_mipmaps() && !image.info().flags().contains(ImageFlags::NEAREST) && !image.external
+        });
+        // Where the bias toward the larger level leaves only the full size, neither the bias nor the levels
+        // are needed: a biased lookup is one a tile GPU cannot fetch ahead, at several times the cost.
+        let full_size = mipmapped.is_some_and(|image| {
+            matches!(paint.shader_type, ShaderType::FillImage)
+                && paint.texels_per_pixel([image.info().width(), image.info().height()]) <= std::f32::consts::SQRT_2
+        });
+        let mipmaps = !full_size
+            && image_tex
+                .and_then(|id| images.get(id))
+                .is_some_and(GlTexture::has_mipmaps);
         self.select_main_program(paint, edges, mipmaps);
         // What covers its pixels whole replaces them: without blending a tile GPU drops all that lies under it
         // instead of shading it first.
@@ -729,6 +739,9 @@ impl OpenGl {
                 },
                 tex,
             );
+        }
+        if let Some(image) = mipmapped {
+            image.sample_full_size(&self.context, full_size);
         }
 
         let glyphtex = glyph_tex.image_id().and_then(|id| images.get(id).map(GlTexture::id));

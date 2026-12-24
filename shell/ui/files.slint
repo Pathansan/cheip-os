@@ -133,10 +133,12 @@ export component FilesApp inherits Rectangle {
     property <length> cell2: (root.cw - 32px - 10px) / 2;
     property <bool> is-list: Files.view == "folder" || Files.view == "documents" || Files.view == "downloads" || Files.view == "audio";
 
-    StatusBar { y: 0; width: parent.width; }
+    StatusBar { visible: Files.viewer == ""; y: 0; width: parent.width; }
 
     // ---------- Home di Files ----------
     if Files.view == "home" || root.wide: Flickable {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         x: 0; y: 0; width: root.wide ? root.lx : root.width; height: root.height;
         viewport-height: max(self.height, (root.wide ? 230px + Files.categories.length * 62px : 238px + ceil(Files.categories.length / 2) * 82px) + 24px);
         Title { x: 16px; y: 34px; text: @tr("Files"); }
@@ -189,6 +191,8 @@ export component FilesApp inherits Rectangle {
     }
     // ---------- Intestazione delle viste interne ----------
     if Files.view != "home" && !root.selecting: Rectangle {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         height: 84px; y: 0;
         RoundButton {
             x: 8px; y: 30px; icon: Icons.back; outlined: false;
@@ -228,6 +232,8 @@ export component FilesApp inherits Rectangle {
 
     // Elenco (cartelle, documenti, download, audio)
     if root.is-list: Flickable {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         x: 16px; y: 92px; width: parent.width - 32px;
         height: parent.height - self.y - root.bottom-pad;
         content-height: Files.entries.length * 64px;
@@ -242,6 +248,8 @@ export component FilesApp inherits Rectangle {
 
     // Galleria immagini: griglia 3 colonne
     if Files.view == "images": Flickable {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         x: 16px; y: 92px; width: parent.width - 32px; height: parent.height - 92px - root.bottom-pad;
         content-height: ceil(Files.entries.length / 3) * (root.cell3 + 8px);
         for e[i] in Files.entries: cell := Rectangle {
@@ -272,6 +280,8 @@ export component FilesApp inherits Rectangle {
 
     // Video: griglia 2 colonne 16:9 con durata
     if Files.view == "videos": Flickable {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         x: 16px; y: 92px; width: parent.width - 32px; height: parent.height - 92px - root.bottom-pad;
         content-height: ceil(Files.entries.length / 2) * (root.cell2 * 9 / 16 + 40px);
         for e[i] in Files.entries: Rectangle {
@@ -300,6 +310,8 @@ export component FilesApp inherits Rectangle {
 
     // Mini player
     if Files.audio-active && !Files.audio-full: Rectangle {
+        // under a video, a photo or a document: not drawn
+        visible: Files.viewer == "";
         x: 12px; y: parent.height - 92px; width: parent.width - 24px; height: 64px;
         border-radius: 20px; background: Theme.raised;
         Rectangle {
@@ -495,6 +507,7 @@ export component FilesApp inherits Rectangle {
         // photos, videos and PDFs on black, documents on the app surface
         background: Files.viewer == "text" ? Theme.surface : #000000;
         property <length> drag-start;
+        init => { root.chrome = true; }
 
         // Zoom: pinch with two fingers or tap twice (photos and PDF pages);
         // zoomed in, one finger moves the picture. Back to 1x on a new file
@@ -630,15 +643,22 @@ export component FilesApp inherits Rectangle {
         if Files.viewer == "video": Rectangle {
             opacity: root.chrome ? 1 : 0;
             animate opacity { duration: Theme.fast; }
+            // A playing video is left alone after a moment: the controls come
+            // back with a tap, and every frame has that much less to draw
+            hide := Timer {
+                interval: 3500ms; running: Files.playing && root.chrome;
+                triggered => { root.chrome = false; }
+            }
             Rectangle {
                 x: (parent.width - 72px) / 2; y: (parent.height - 72px) / 2; width: 72px; height: 72px; border-radius: 36px;
                 background: #000000a0;
                 Icon { d: Files.playing ? Icons.pause : Icons.play; size: 26px; weight: 2.4px; }
-                TouchArea { clicked => { Files.play-pause(); } }
+                // hidden, the first tap only shows them
+                TouchArea { enabled: root.chrome; clicked => { Files.play-pause(); } }
             }
             Rectangle {
                 y: parent.height - 92px; height: 92px; background: #00000099;
-                Seek { x: 20px; y: 16px; width: parent.width - 40px; value: Files.progress; seek(f) => { Files.seek(f); } }
+                Seek { visible: root.chrome; x: 20px; y: 16px; width: parent.width - 40px; value: Files.progress; seek(f) => { Files.seek(f); if (hide.running) { hide.restart(); } } }
                 Text { x: 20px; y: 44px; text: Files.pos-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
                 Text { x: parent.width - 20px - self.width; y: 44px; text: Files.dur-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
             }

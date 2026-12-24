@@ -417,6 +417,33 @@ fn ensure_player(ui: &AppWindow, st: &mut State) -> bool {
     }
     let weak = ui.as_weak();
     let weak = std::sync::Mutex::new(weak);
+    // On the GPU the frames go up as the decoder made them
+    #[cfg(feature = "native")]
+    if crate::yuvgl::available() {
+        // the newest frame waiting for the screen: a busy shell drops the ones between
+        let waiting = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let ui_weak = ui.as_weak();
+        let made = Player::new_yuv(move |sample| {
+            let had = waiting.lock().unwrap_or_else(|e| e.into_inner()).replace(sample).is_some();
+            if had {
+                return;
+            }
+            let waiting = waiting.clone();
+            let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                let Some(sample) = waiting.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+                let f = ui.global::<Files>();
+                if f.get_viewer() == "video" {
+                    if let Some(img) = crate::yuvgl::picture(&sample) {
+                        f.set_viewer_image(img);
+                    }
+                }
+            });
+        });
+        if let Ok(p) = made {
+            st.fx.player = Some(p);
+            return true;
+        }
+    }
     match Player::new(720, move |w, h, data| {
         let weak = weak.lock().map(|g| g.clone()).ok();
         let _ = slint::invoke_from_event_loop(move || {
@@ -480,7 +507,59 @@ fn stop_player(ui: &AppWindow, st: &mut State) {
     f.set_audio_full(false);
 }
 
+thread_local! {
+    /// What plays a video from the network: set once the app is wired
+    static PLAY_URL: std::cell::RefCell<Option<std::rc::Rc<dyn Fn(&str, &str)>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A video on the network in the viewer of Files, for Linux apps that hand over
+/// what to play (`{"play": url, "title": ...}` on cheip-pick.sock)
+pub fn play_url(url: &str, title: &str) -> bool {
+    let Some(f) = PLAY_URL.with(|p| p.borrow().clone()) else { return false };
+    f(url, title);
+    true
+}
+
+fn show_url(ui: &AppWindow, st: &mut State, url: &str, title: &str) {
+    if !ensure_player(ui, st) {
+        return;
+    }
+    let f = ui.global::<Files>();
+    f.set_audio_active(false);
+    f.set_audio_full(false);
+    st.fx.video = true;
+    if let Some(p) = st.fx.player.as_mut() {
+        if url.is_empty() {
+            p.stop();
+        } else if let Err(e) = p.load_uri(url) {
+            f.set_status(e.into());
+        }
+    }
+    f.set_viewer_image(Image::default());
+    f.set_viewer_title(title.into());
+    f.set_viewer_pos(if url.is_empty() { "Loading…" } else { "" }.into());
+    f.set_playing(!url.is_empty());
+    f.set_viewer("video".into());
+    let w = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+        if let Some(ui) = w.upgrade() {
+            let sz = ui.window().size().to_logical(ui.window().scale_factor());
+            ui.global::<Shell>().invoke_open_app("files".into(), sz.width / 2.0 - 28.0, sz.height / 2.0, 56.0);
+        }
+    });
+}
+
 pub fn wire(ui: &AppWindow, st: &Shared) {
+    {
+        let (w, st) = (ui.as_weak(), st.clone());
+        PLAY_URL.with(|p| {
+            *p.borrow_mut() = Some(std::rc::Rc::new(move |url: &str, title: &str| {
+                if let Some(ui) = w.upgrade() {
+                    show_url(&ui, &mut st.borrow_mut(), url, title);
+                }
+            }))
+        });
+    }
     let live = st.borrow().live;
     if live {
         index(ui, st, true);
@@ -784,6 +863,10 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
             let f = ui.global::<Files>();
             if !f.get_audio_active() && f.get_viewer() != "video" {
                 return;
+            }
+            // a video being watched counts as using the phone: the screen stays on
+            if f.get_viewer() == "video" && p.is_playing() && ui.global::<Shell>().get_app_open() && !ui.global::<Shell>().get_screen_off() {
+                crate::keys::LAST_ACTIVITY.store(crate::keys::mono_secs(), std::sync::atomic::Ordering::Relaxed);
             }
             let (pos, dur) = (p.position(), p.duration());
             f.set_pos_label(media::fmt_duration(pos).into());

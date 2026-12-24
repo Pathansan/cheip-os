@@ -64,6 +64,8 @@ pub mod media;
 pub mod modem;
 pub mod voice;
 pub mod player;
+#[cfg(feature = "native")]
+pub mod yuvgl;
 pub mod i18n;
 pub mod perms;
 pub mod store;

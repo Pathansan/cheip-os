@@ -133,7 +133,6 @@ impl Player {
         if !media::gst_ready() {
             return Err("GStreamer non disponibile".into());
         }
-        let playbin = gst::ElementFactory::make("playbin").build().map_err(|e| e.to_string())?;
         let (bin, sink) = media::video_branch(None)?;
         // Il limite di larghezza lo mette videoscale tramite le caps dell'appsink
         sink.set_caps(Some(
@@ -143,13 +142,45 @@ impl Player {
                 .field("width", gst::IntRange::new(16, max_width as i32))
                 .build(),
         ));
+        Self::with_branch(bin, sink, move |s| {
+            if let Some((w, h, data)) = media::sample_rgba(s) {
+                on_frame(w, h, data);
+            }
+        })
+    }
+
+    /// A player whose frames stay as decoded (I420), for `yuvgl` to draw: the
+    /// CPU converts and scales nothing, up to what a texture can hold
+    pub fn new_yuv<F>(on_frame: F) -> Result<Self, String>
+    where
+        F: Fn(gst::Sample) + Send + Sync + 'static,
+    {
+        if !media::gst_ready() {
+            return Err("GStreamer non disponibile".into());
+        }
+        let (bin, sink) = media::video_branch(None)?;
+        let side = gst::IntRange::new(16, 2048);
+        sink.set_caps(Some(
+            &gst::Caps::builder("video/x-raw")
+                .field("format", "I420")
+                .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+                .field("width", side)
+                .field("height", side)
+                .build(),
+        ));
+        Self::with_branch(bin, sink, move |s| on_frame(s.clone()))
+    }
+
+    fn with_branch<F>(bin: gst::Bin, sink: gst_app::AppSink, on_sample: F) -> Result<Self, String>
+    where
+        F: Fn(&gst::Sample) + Send + Sync + 'static,
+    {
+        let playbin = gst::ElementFactory::make("playbin").build().map_err(|e| e.to_string())?;
         sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |s| {
                     let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-                    if let Some((w, h, data)) = media::sample_rgba(&sample) {
-                        on_frame(w, h, data);
-                    }
+                    on_sample(&sample);
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .build(),

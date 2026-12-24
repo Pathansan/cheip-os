@@ -164,6 +164,26 @@ impl<'a> LibInputHandler<'a> {
     }
 }
 
+/// N9: the moves of one finger since the last frame
+struct PendingMove {
+    slot: i32,
+    position: LogicalPosition,
+    at: Instant,
+    history: Vec<(i_slint_core::lengths::LogicalPoint, Instant)>,
+}
+
+fn send_moves(window: &i_slint_core::api::Window, moves: &mut Vec<PendingMove>) {
+    for m in moves.drain(..) {
+        window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+            id: m.slot,
+            position: logical_point_from_api(m.position),
+            phase: i_slint_core::input::TouchPhase::Moved,
+            event_time: Some(m.at),
+            history: i_slint_core::input::TouchHistory { history: m.history },
+        }));
+    }
+}
+
 fn set_touch_pos(
     positions: &mut [(i32, Option<LogicalPosition>); 5],
     slot: i32,
@@ -269,7 +289,20 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
             )
         };
 
+        // N9: the panel reports far more often than a frame can be drawn. Moves that
+        // piled up go to Slint as one per finger, the earlier ones as its history
+        // (a flick keeps its speed).
+        let mut moves: Vec<PendingMove> = Vec::new();
+
         for event in &mut self.libinput {
+            if !matches!(
+                event,
+                input::Event::Touch(
+                    input::event::TouchEvent::Motion(_) | input::event::TouchEvent::Frame(_)
+                )
+            ) {
+                send_moves(window, &mut moves);
+            }
             // Cheip OS: frame pacing goes to the full rate on any input
             if matches!(event, input::Event::Touch(_) | input::Event::Pointer(_) | input::Event::Keyboard(_)) {
                 crate::display::note_input();
@@ -409,13 +442,14 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         let slot = touch_motion_event.slot().unwrap_or(0) as i32;
                         touch_hook(1, slot, tx, ty);
                         set_touch_pos(&mut self.last_touch_positions, slot, pos);
-                        window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
-                            id: slot,
-                            position: logical_point_from_api(pos),
-                            phase: i_slint_core::input::TouchPhase::Moved,
-                            event_time: Some(input_timestamp(touch_motion_event.time_usec())),
-                            history: Default::default(),
-                        }));
+                        let at = input_timestamp(touch_motion_event.time_usec());
+                        if let Some(m) = moves.iter_mut().find(|m| m.slot == slot) {
+                            m.history.push((logical_point_from_api(m.position), m.at));
+                            m.position = pos;
+                            m.at = at;
+                        } else {
+                            moves.push(PendingMove { slot, position: pos, at, history: Vec::new() });
+                        }
                     }
                     input::event::TouchEvent::Cancel(touch_cancel_event) => {
                         let slot = touch_cancel_event.slot().unwrap_or(0) as i32;
@@ -491,6 +525,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
             }
             //println!("Got event: {:?}", event);
         }
+        send_moves(window, &mut moves);
 
         Ok(calloop::PostAction::Continue)
     }

@@ -2926,6 +2926,12 @@ fn screen_timeout_tick(ui: &AppWindow) {
     if !busy && crate::ctl_wl::android_pending() {
         return;
     }
+    // a Linux app too, and the whole timeout starts once it is there
+    #[cfg(feature = "native")]
+    if !busy && crate::ctl_wl::app_opening() {
+        crate::keys::LAST_ACTIVITY.store(now, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
     // Detox night clock: the screen stays on, dim, with only the clock
     if crate::ctl_detox::keep_awake(ui, !busy && last > 0 && now.saturating_sub(last) >= limit) {
         return;

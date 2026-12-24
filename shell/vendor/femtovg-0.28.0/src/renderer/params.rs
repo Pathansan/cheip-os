@@ -104,6 +104,17 @@ impl Params {
         params.with_clip(clip)
     }
 
+    /// How many texels of an image of `size` a pixel spans, along the axis
+    /// where they are most.
+    #[cfg_attr(not(feature = "opengl"), allow(dead_code))]
+    pub(crate) fn texels_per_pixel(&self, size: [usize; 2]) -> f32 {
+        let scale = [0, 1].map(|axis| size[axis] as f32 / self.extent[axis]);
+        [0, 4]
+            .map(|column| (self.paint_mat[column] * scale[0]).hypot(self.paint_mat[column + 1] * scale[1]))
+            .into_iter()
+            .fold(0.0, f32::max)
+    }
+
     /// The parameters of a stencil-only pass - winding accumulation, clip
     /// arm/resolve: the stencil shader, no paint, no stroke threshold.
     pub(crate) fn stencil() -> Self {

@@ -508,6 +508,8 @@ pub fn install_linux(pkg: &str) {
                 let t = std::fs::read_to_string(&f).unwrap_or_default();
                 let p = t.lines().rev().find_map(|l| {
                     let (a, b) = l.trim().split_once('/')?;
+                    // apk 3 adds what it is doing: "12/34 install"
+                    let b = b.split_whitespace().next()?;
                     let (a, b): (f32, f32) = (a.parse().ok()?, b.parse().ok()?);
                     (b > 0.0).then_some(a / b)
                 });

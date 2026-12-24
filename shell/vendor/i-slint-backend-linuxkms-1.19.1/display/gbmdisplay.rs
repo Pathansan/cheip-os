@@ -44,6 +44,11 @@ impl GbmDisplay {
         })
     }
 
+    /// A buffer is left to draw into besides those on, or on the way to, the screen
+    pub fn has_free_buffer(&self) -> bool {
+        self.gbm_surface.has_free_buffers()
+    }
+
     pub fn config_template_builder(&self) -> glutin::config::ConfigTemplateBuilder {
         let mut config_template_builder = glutin::config::ConfigTemplateBuilder::new();
 

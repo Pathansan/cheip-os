@@ -28,7 +28,10 @@ uniform vec4 frag[UNIFORMARRAY_SIZE];
 #define GLYPH_TYPE 0
 #endif
 // The precision a fill's color is worked out in: its result lands in 8 bits.
-// Gradients keep the bits their dither needs, filters all of them.
+// Gradients keep the bits their dither needs, filters all of them. What a
+// function returns has a precision of its own: left at the default, each color
+// is widened to floats and narrowed again, twice the cost of a whole fill on
+// PowerVR SGX.
 #if SELECT_SHADER == 1 || SELECT_SHADER == 2 || SELECT_SHADER == 5 || SELECT_SHADER == 6
 #define COLORP lowp
 #elif SELECT_SHADER == 0 || SELECT_SHADER == 3 || SELECT_SHADER == 8 || SELECT_SHADER == 9 || SELECT_SHADER == 11 || SELECT_SHADER == 12
@@ -97,7 +100,7 @@ float sdroundrect(vec2 pt, vec2 ext, float rad) {
 
 // Scissoring
 #if SCISSOR == 2
-float scissorMask() {
+COLORP float scissorMask() {
     if (scissorRadius > 0.0) {
         float distance = sdroundrect(vscissor, scissorExt, scissorRadius);
         return clamp(0.5 - distance * min(scissorScale.x, scissorScale.y), 0.0, 1.0);
@@ -107,7 +110,7 @@ float scissorMask() {
 }
 #elif SCISSOR == 1
 // A scissor without round corners, its position already in mask steps.
-float scissorMask() {
+COLORP float scissorMask() {
     vec2 sc = clamp(scissorExt * scissorScale + vec2(0.5) - abs(vscissor), 0.0, 1.0);
     return sc.x * sc.y;
 }
@@ -163,7 +166,7 @@ float clipMask(vec2 p) {
 
 #ifdef EDGE_AA
 // Stroke - from [0..1] to clipped pyramid, where the slope is 1px.
-float strokeMask() {
+COLORP float strokeMask() {
     return min(1.0, strokeMult - abs(vedge.x)) * min(1.0, vedge.y);
     // Using this smoothstep preduces maybe better results when combined with fringe_width of 2, but it may look blurrier
     // maybe this should be controlled via flag
@@ -205,7 +208,7 @@ mediump vec4 premultiplyGradient(mediump vec4 color) {
     return vec4(rgb, color.a);
 }
 
-vec4 renderGradient() {
+COLORP vec4 renderGradient() {
     // Calculate gradient color using box gradient
     float d = gradientPosition();
     mediump vec4 color = ditherGradient(mix(innerCol,outerCol,d));
@@ -220,7 +223,7 @@ vec2 lutCoord(float d) {
 }
 
 // Image-based Gradient; sample a texture using the gradient position.
-vec4 renderImageGradient() {
+COLORP vec4 renderImageGradient() {
     // Calculate gradient color using box gradient
     float d = gradientPosition();
     return ditherGradient(texture2D(tex, lutCoord(d)));
@@ -236,13 +239,13 @@ float conicAngleFraction() {
     return fract((atan(pt.y, pt.x) - conicStartAngle) / TAU);
 }
 
-vec4 renderGradientConic() {
+COLORP vec4 renderGradientConic() {
     float d = conicAngleFraction();
     mediump vec4 color = ditherGradient(mix(innerCol,outerCol,d));
     return premultiplyGradient(color);
 }
 
-vec4 renderImageGradientConic() {
+COLORP vec4 renderImageGradientConic() {
     float d = conicAngleFraction();
     return ditherGradient(texture2D(tex, lutCoord(d)));
 }
@@ -316,7 +319,7 @@ float radialTwoPointT(out bool covered) {
     return clamp(t, 0.0, 1.0);
 }
 
-vec4 renderGradientTwoPointRadial() {
+COLORP vec4 renderGradientTwoPointRadial() {
     bool covered;
     float d = radialTwoPointT(covered);
     if (!covered) return vec4(0.0);
@@ -324,7 +327,7 @@ vec4 renderGradientTwoPointRadial() {
     return premultiplyGradient(color);
 }
 
-vec4 renderImageGradientTwoPointRadial() {
+COLORP vec4 renderImageGradientTwoPointRadial() {
     bool covered;
     float d = radialTwoPointT(covered);
     if (!covered) return vec4(0.0);
@@ -370,7 +373,7 @@ COLORP vec4 paintTexel(COLORP vec4 color) {
     return color * tint;
 }
 
-vec4 renderImage() {
+COLORP vec4 renderImage() {
     // Calculate color from texture
     // Half a level toward the larger mip: browsers minify sharper than plain
     // trilinear (Chromium samples the larger level, Firefox downsamples
@@ -378,7 +381,7 @@ vec4 renderImage() {
     return paintTexel(SAMPLE_IMAGE(vpaint));
 }
 
-vec4 renderPlainTextureCopy() {
+COLORP vec4 renderPlainTextureCopy() {
     return paintTexel(SAMPLE_IMAGE(ftcoord));
 }
 

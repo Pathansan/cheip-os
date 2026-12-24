@@ -258,6 +258,8 @@ impl DrmOutput {
         front_buffer: impl Buffer + 'static,
         framebuffer_handle: drm::control::framebuffer::Handle,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        // N9: the GPU already works on this frame; only its flip waits for the last one
+        self.wait_for_page_flip();
         // The buffer this one replaces is the one still on screen until the flip
         // completes, so that is the one to keep alive.
         let last_buffer = self.last_buffer.replace(Some(Box::new(front_buffer)));

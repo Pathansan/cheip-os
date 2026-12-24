@@ -9,7 +9,7 @@ build = "build.rs"
 [lib]
 name = "cheip_shell"
 path = "src/lib.rs"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "cheip-shell"
@@ -106,14 +106,27 @@ slint-build = "1.19"
 
 [profile.release]
 opt-level = 2
-lto = false
+lto = "off"
 codegen-units = 16
 strip = false
 # unwind: a panic in a background reader must not take the whole interface down
 panic = "unwind"
 
+# N9: the crates that draw every frame are optimised as a whole (the build has
+# no cross-unit pass, lto "off": it held the huge generated UI crate in memory twice)
+[profile.release.package.i-slint-core]
+codegen-units = 1
+[profile.release.package.i-slint-renderer-femtovg]
+codegen-units = 1
+[profile.release.package.femtovg]
+codegen-units = 1
+[profile.release.package.i-slint-backend-linuxkms]
+codegen-units = 1
+
 # Cheip OS: linuxkms with double-buffered dumb buffers (partial redraws on the phone)
 [patch.crates-io]
+# N9: the instantiation pass skips what did not change (model/repeater.rs, window.rs)
+i-slint-core = { path = "vendor/i-slint-core-1.19.1" }
 i-slint-backend-linuxkms = { path = "vendor/i-slint-backend-linuxkms-1.19.1" }
 i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia-1.19.1" }
 smithay = { path = "vendor/smithay-0.7.0" }

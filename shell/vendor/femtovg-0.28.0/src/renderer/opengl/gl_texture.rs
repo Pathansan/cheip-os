@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use glow::HasContext;
 
@@ -10,9 +10,33 @@ pub struct GlTexture {
     info: ImageInfo,
     owned: bool,
     pub(super) external: bool,
+    /// Whether a mipmapped texture is set to be sampled from its full size
+    /// alone, see [`sample_full_size`](Self::sample_full_size).
+    full_size: Cell<bool>,
 }
 
 impl GlTexture {
+    /// Whether the texture has the levels its flags ask for: one made by the
+    /// app comes as it is.
+    pub(super) fn has_mipmaps(&self) -> bool {
+        self.owned && self.info.flags().contains(ImageFlags::GENERATE_MIPMAPS)
+    }
+
+    /// Sets the bound texture, one with mipmaps, to be sampled from its full
+    /// size alone or from the level that fits.
+    pub(super) fn sample_full_size(&self, context: &glow::Context, full_size: bool) {
+        if self.full_size.replace(full_size) != full_size {
+            let filter = if full_size {
+                glow::LINEAR
+            } else {
+                glow::LINEAR_MIPMAP_LINEAR
+            };
+            unsafe {
+                context.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter as i32);
+            }
+        }
+    }
+
     pub fn new_from_native_texture(
         texture: <glow::Context as glow::HasContext>::Texture,
         info: ImageInfo,
@@ -23,6 +47,7 @@ impl GlTexture {
             info,
             owned: false,
             external,
+            full_size: Cell::new(false),
         }
     }
     pub fn new(context: &Rc<glow::Context>, info: ImageInfo, opengles_2_0: bool) -> Result<Self, ErrorKind> {
@@ -45,6 +70,7 @@ impl GlTexture {
             info,
             owned: true,
             external: false,
+            full_size: Cell::new(false),
         };
 
         // Upload a zeroed buffer instead of NULL so the texture's contents are

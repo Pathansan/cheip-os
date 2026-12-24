@@ -719,6 +719,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
                 let mut w = w.borrow_mut();
                 w.shown = None;
                 w.pending = Some(app.to_string());
+                PENDING_SINCE.with(|t| t.set(Some(std::time::Instant::now())));
             });
             send(ToWl::Show(None));
             if android {
@@ -1123,6 +1124,19 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         // 153 segfaults at start on the phone (tested 01/12); without
         // them it runs and draws into shm buffers
         .env_remove("DISPLAY")
+        // N9: the shell runs in a runtime of its own (glibc, the PowerVR
+        // driver, its own GStreamer); none of it fits the system's apps
+        .env_remove("GLIBC_TUNABLES")
+        .env_remove("EGL_PLATFORM")
+        .env_remove("LIBGL_DRIVERS_PATH")
+        .env_remove("__EGL_VENDOR_LIBRARY_DIRS")
+        .env_remove("GST_PLUGIN_SYSTEM_PATH_1_0")
+        // every Linux app has a home of its own: with the plugin list in it,
+        // each one that plays anything looked through all of GStreamer at its
+        // first start (over half a minute on the N9). One list for all of them
+        .env("GST_REGISTRY_1_0", "/var/cache/gst-apps.bin")
+        .env_remove("GIO_MODULE_DIR")
+        .env_remove("GLPROF_OUT")
         // GTK apps (Linux apps): GL drawing when the shell takes GPU buffers
         // (below), the shell keyboard as input method, no accessibility bus,
         // phone look
@@ -1270,6 +1284,17 @@ impl Drop for AndroidWork {
     fn drop(&mut self) {
         ANDROID_WORK.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+thread_local! {
+    static PENDING_SINCE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// A Linux app or the browser was opened and has no window yet: the screen
+/// stays on for it, a minute at most (one that never shows keeps nothing awake)
+pub fn app_opening() -> bool {
+    WL.with(|w| w.try_borrow().map(|w| w.pending.is_some()).unwrap_or(false))
+        && PENDING_SINCE.with(|t| t.get()).is_some_and(|t| t.elapsed().as_secs() < 60)
 }
 
 pub fn android_pending() -> bool {

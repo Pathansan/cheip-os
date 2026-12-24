@@ -198,6 +198,17 @@ pub fn serve() {
                 continue;
             }
             let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            // a video to play: an empty address only opens the player ("Loading…")
+            if let Some(url) = v.get("play").and_then(|x| x.as_str()) {
+                let url = url.to_string();
+                let title = v.get("title").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                let mut conn = conn;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let ok = crate::ctl_files::play_url(&url, &title);
+                    let _ = conn.write_all(format!("{}\n", serde_json::json!({ "ok": ok })).as_bytes());
+                });
+                continue;
+            }
             let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("Choose a file").to_string();
             let folder = v.get("folder").and_then(|x| x.as_bool()).unwrap_or(false);
             let multiple = v.get("multiple").and_then(|x| x.as_bool()).unwrap_or(false);
