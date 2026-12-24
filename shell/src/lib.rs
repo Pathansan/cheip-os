@@ -10,6 +10,8 @@ pub mod ctl_appopts;
 pub mod calc;
 pub mod camera;
 #[cfg(feature = "native")]
+pub mod camera_n9;
+#[cfg(feature = "native")]
 pub mod vault;
 #[cfg(feature = "native")]
 pub mod ctl_camera;

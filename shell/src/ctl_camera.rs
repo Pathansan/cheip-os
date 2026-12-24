@@ -192,17 +192,29 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
         if flash {
             camera::set_torch(true);
         }
-        let got = Still::grab(&cam, 8);
-        if flash {
-            camera::set_torch(false);
-        }
-        // the camera is free: the preview comes back while the photo is saved
-        CAPTURING.store(false, Ordering::Release);
-        let res = got.and_then(|(w, h, data)| {
+        let res = if cam.id == "n9" {
+            // the helper turns and cuts it. The preview comes back only after
+            // the photo is saved: both at once is too much for its memory
             let path = camera::new_path("Pictures", "IMG", "jpg");
-            let (w, h, data) = if wide { camera::crop_16_9(w, h, data) } else { (w, h, data) };
-            camera::save_jpeg(w, h, data, rot, &path).map(|thumb| (path, thumb))
-        });
+            let r = crate::camera_n9::photo(rot, wide, &path).map(|thumb| (path, thumb));
+            if flash {
+                camera::set_torch(false);
+            }
+            CAPTURING.store(false, Ordering::Release);
+            r
+        } else {
+            let got = Still::grab(&cam, 8);
+            if flash {
+                camera::set_torch(false);
+            }
+            // the camera is free: the preview comes back while the photo is saved
+            CAPTURING.store(false, Ordering::Release);
+            got.and_then(|(w, h, data)| {
+                let path = camera::new_path("Pictures", "IMG", "jpg");
+                let (w, h, data) = if wide { camera::crop_16_9(w, h, data) } else { (w, h, data) };
+                camera::save_jpeg(w, h, data, rot, &path).map(|thumb| (path, thumb))
+            })
+        };
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = ui_handle() else { return };
             let c = ui.global::<Cam>();
@@ -287,6 +299,11 @@ fn tick() {
             if c.get_review() && !sh.get_app_open() {
                 c.set_review(false);
             }
+            return;
+        }
+        // a photo covers the picture: nothing to show, and it costs the most
+        if c.get_review() {
+            stop_preview(&mut s);
             return;
         }
         if c.get_level() {
@@ -480,8 +497,19 @@ pub fn wire(ui: &AppWindow, live: bool) {
         let running = ST.with(|st| st.borrow().preview.is_some());
         camera::set_torch(m == 2 && running && !c.get_front());
     });
+    c.on_focus(|| {
+        ST.with(|st| {
+            if let Some(p) = st.borrow_mut().preview.as_mut() {
+                p.focus();
+            }
+        });
+    });
     c.on_set_mode(|m| {
         let Some(ui) = ui_handle() else { return };
+        if m == 1 && ST.with(|st| st.borrow().cams.iter().all(|c| c.id == "n9")) {
+            crate::controller::toast(&ui, &crate::i18n::tr("Video recording is not available"));
+            return;
+        }
         let c = ui.global::<Cam>();
         if !c.get_recording() && !c.get_busy() {
             c.set_mode(m);
@@ -489,17 +517,27 @@ pub fn wire(ui: &AppWindow, live: bool) {
     });
     c.on_open_last(|| {
         let Some(p) = camera::latest() else { return };
+        if CAPTURING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        // the preview would take the processor from the decoder; it comes
+        // back when the photo is closed
+        ST.with(|st| stop_preview(&mut st.borrow_mut()));
         let title = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
             let is_video = p.extension().is_some_and(|e| e == "mp4");
-            let img = if is_video {
+            let small = crate::camera_n9::show(&p);
+            let img = if small.is_some() {
+                None
+            } else if is_video {
                 let dst = crate::media::thumb_path(&p);
                 crate::media::video_thumb(&p, &dst, 720).and_then(|_| image::open(&dst).ok())
             } else {
                 image::open(&p).ok()
             };
-            let pic = img.map(|i| i.thumbnail(1080, 1920).to_rgba8()).map(|t| (t.width(), t.height(), t.into_raw()));
+            let pic = small.or_else(|| img.map(|i| i.thumbnail(1080, 1920).to_rgba8()).map(|t| (t.width(), t.height(), t.into_raw())));
             let _ = slint::invoke_from_event_loop(move || {
+                CAPTURING.store(false, Ordering::Release);
                 let Some(ui) = ui_handle() else { return };
                 let c = ui.global::<Cam>();
                 if let Some((w, h, d)) = pic {

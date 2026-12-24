@@ -100,7 +100,8 @@ pub enum ToUi {
     /// shown without a copy. Firefox draws the page in a subsurface
     Scene { id: u32, layers: Vec<Layer> },
     /// A new window (an app's main window)
-    Opened { id: u32, app_id: String, title: String },
+    /// `pid`: the process that drew it (0: not known)
+    Opened { id: u32, app_id: String, title: String, pid: i32 },
     Title { id: u32, title: String },
     /// A new picture of the window: RGBA, premultiplied, w x h pixels, in
     /// the buffer type the shell's image takes (no copy on the UI side)
@@ -306,6 +307,8 @@ struct ClientState {
     compositor_state: CompositorClientState,
     /// the browser (Cheip Web), known from the socket's peer when it connects
     browser: bool,
+    /// its process, 0 when not known
+    pid: i32,
 }
 impl ClientData for ClientState {
     fn initialized(&self, _: ClientId) {}
@@ -493,7 +496,8 @@ impl XdgShellHandler for State {
             k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
         }
         self.wins.push(Win { id, top: surface, title: String::new(), dirty: true, under: Vec::new() });
-        (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
+        let pid = surface_pid(&self.wins[self.wins.len() - 1].top);
+        (self.ui)(ToUi::Opened { id, app_id, title: String::new(), pid });
     }
     // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
     // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
@@ -1389,16 +1393,23 @@ fn client_is_browser(c: &Client) -> bool {
     c.get_data::<ClientState>().map(|s| s.browser).unwrap_or(false)
 }
 
-/// The process at the other end of a Wayland connection is Cheip Web
-fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+/// The process that owns a window, from its connection
+fn surface_pid(t: &ToplevelSurface) -> i32 {
+    t.wl_surface().client().and_then(|c| c.get_data::<ClientState>().map(|s| s.pid)).unwrap_or(0)
+}
+
+/// The process at the other end of a Wayland connection (0: not known)
+fn peer_pid(stream: &std::os::unix::net::UnixStream) -> i32 {
     use std::os::fd::AsRawFd;
     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut _ as *mut libc::c_void, &mut len) };
-    if r != 0 || cred.pid <= 0 {
-        return false;
-    }
-    std::fs::read(format!("/proc/{}/cmdline", cred.pid)).map(|c| String::from_utf8_lossy(&c).contains("cheip-web")).unwrap_or(false)
+    if r != 0 { 0 } else { cred.pid.max(0) }
+}
+
+/// It is Cheip Web
+fn pid_is_browser(pid: i32) -> bool {
+    pid > 0 && std::fs::read(format!("/proc/{pid}/cmdline")).map(|c| String::from_utf8_lossy(&c).contains("cheip-web")).unwrap_or(false)
 }
 
 /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
@@ -1520,8 +1531,9 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
             let lh = event_loop.handle();
             let mut dh2 = dh.clone();
             let _ = lh.insert_source(source, move |stream, _, _| {
-                let browser = peer_is_browser(&stream);
-                let _ = dh2.insert_client(stream, Arc::new(ClientState { browser, ..Default::default() }));
+                let pid = peer_pid(&stream);
+                let browser = pid_is_browser(pid);
+                let _ = dh2.insert_client(stream, Arc::new(ClientState { browser, pid, ..Default::default() }));
             });
             let _ = lh.insert_source(Generic::new(display, Interest::READ, smithay::reexports::calloop::Mode::Level), |_, d, state| {
                 unsafe {

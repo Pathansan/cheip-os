@@ -580,6 +580,18 @@ export component CameraApp inherits Rectangle {
             width: parent.width; height: parent.height;
             source: Cam.frame; image-fit: cover;
         }
+        // tap to focus, with a ring where the finger was
+        if Cam.live && !Cam.front: foc := TouchArea {
+            property <length> fx: 0px; property <length> fy: 0px; property <bool> ring: false;
+            clicked => { foc.fx = self.mouse-x; foc.fy = self.mouse-y; foc.ring = true; Cam.focus(); }
+            Timer { interval: 1200ms; running: foc.ring; triggered => { foc.ring = false; } }
+            Rectangle {
+                x: foc.fx - self.width / 2; y: foc.fy - self.height / 2;
+                width: foc.ring ? 64px : 84px; height: self.width; border-radius: self.width / 2;
+                border-width: 2px; border-color: Theme.primary; opacity: foc.ring ? 1 : 0;
+                animate width, opacity { duration: 200ms; }
+            }
+        }
         // rule of thirds
         if Cam.grid: Rectangle {
             Rectangle { x: parent.width / 3; width: 1px; background: #ffffff60; }
