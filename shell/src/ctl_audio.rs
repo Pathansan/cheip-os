@@ -43,7 +43,33 @@ enum Now {
     Episode(usize),
 }
 
+/// An app with a player of its own that borrows the controls on the lock
+/// screen and in the shade
+#[derive(Clone, Copy)]
+pub struct Guest {
+    pub toggle: fn(&AppWindow),
+    /// 1 the next one, -1 the one before
+    pub step: fn(&AppWindow, i32),
+    pub seek: fn(f32),
+    pub stop: fn(&AppWindow),
+}
+
+/// The controls go to an app (Music stops), or come back
+pub fn lend(g: Option<Guest>) {
+    if g.is_some() && !lent() && NOW.with(|n| n.borrow().is_some()) {
+        if let Some(ui) = controller::ui_handle() {
+            ui.global::<Audio>().invoke_stop();
+        }
+    }
+    GUEST.with(|x| x.set(g));
+}
+
+pub fn lent() -> bool {
+    GUEST.with(|g| g.get()).is_some()
+}
+
 thread_local! {
+    static GUEST: std::cell::Cell<Option<Guest>> = const { std::cell::Cell::new(None) };
     static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
     static TRACKS: RefCell<Vec<Track>> = const { RefCell::new(Vec::new()) };
     static STATIONS: RefCell<Vec<Station>> = const { RefCell::new(Vec::new()) };
@@ -122,6 +148,10 @@ fn img(p: &Option<PathBuf>) -> (Image, bool) {
 // ---------------------------------------------------------------- now playing
 
 fn play_uri(ui: &AppWindow, what: Now, uri: &str, local: Option<&Path>) {
+    if let Some(g) = GUEST.with(|g| g.get()) {
+        (g.stop)(ui);
+        lend(None);
+    }
     let ok = PLAYER.with(|p| {
         let mut p = p.borrow_mut();
         if p.is_none() {
@@ -204,7 +234,7 @@ fn push_now(ui: &AppWindow) {
 
 fn tick(ui: &AppWindow) {
     let a = ui.global::<Audio>();
-    if !a.get_active() {
+    if !a.get_active() || lent() {
         return;
     }
     let (pos, dur, ev) = PLAYER.with(|p| {
@@ -539,6 +569,9 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
     let a = ui.global::<Audio>();
     a.on_toggle(|| {
         let Some(ui) = controller::ui_handle() else { return };
+        if let Some(g) = GUEST.with(|g| g.get()) {
+            return (g.toggle)(&ui);
+        }
         let on = PLAYER.with(|p| {
             let mut p = p.borrow_mut();
             let Some(p) = p.as_mut() else { return false };
@@ -550,11 +583,17 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
     });
     a.on_next(|| {
         if let Some(ui) = controller::ui_handle() {
+            if let Some(g) = GUEST.with(|g| g.get()) {
+                return (g.step)(&ui, 1);
+            }
             next(&ui, 1);
         }
     });
     a.on_prev(|| {
         if let Some(ui) = controller::ui_handle() {
+            if let Some(g) = GUEST.with(|g| g.get()) {
+                return (g.step)(&ui, -1);
+            }
             // more than 4 s in: back to the start of the same one
             let pos = PLAYER.with(|p| p.borrow().as_ref().map(|p| p.position()).unwrap_or(0));
             if pos > 4 {
@@ -569,6 +608,9 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
         }
     });
     a.on_seek(|f| {
+        if let Some(g) = GUEST.with(|g| g.get()) {
+            return (g.seek)(f);
+        }
         PLAYER.with(|p| {
             if let Some(p) = p.borrow().as_ref() {
                 p.seek_fraction(f);
@@ -577,6 +619,9 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
     });
     a.on_stop(|| {
         let Some(ui) = controller::ui_handle() else { return };
+        if let Some(g) = GUEST.with(|g| g.get()) {
+            return (g.stop)(&ui);
+        }
         PLAYER.with(|p| {
             if let Some(p) = p.borrow_mut().as_mut() {
                 p.stop();

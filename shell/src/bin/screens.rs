@@ -381,6 +381,24 @@ fn main() {
         }
         return;
     }
+    // CHEIP_ONLY=pipe: the videos, a search, a video with its page
+    if std::env::var("CHEIP_ONLY").map(|v| v == "pipe").unwrap_or(false) {
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        if let Ok(mut on) = cheip_shell::controller::OPTIONAL_ON.lock() {
+            on.push("pipe".into());
+        }
+        cheip_shell::ctl_pipe::preview(&ui, "");
+        open("pipe");
+        ctx.advance(900);
+        for m in ["", "channels", "library", "search", "settings", "video", "comments", "menu", "full"] {
+            cheip_shell::ctl_pipe::preview(&ui, m);
+            ctx.advance(900);
+            ctx.shot(if m.is_empty() { "pipe".to_string() } else { format!("pipe-{m}") }.as_str());
+        }
+        return;
+    }
     // CHEIP_ONLY=remote: the TV remote (phones with an infrared blaster):
     // the keys, the brand list and the guided "Find my TV"
     if std::env::var("CHEIP_ONLY").map(|v| v == "remote").unwrap_or(false) {

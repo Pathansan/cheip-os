@@ -451,7 +451,7 @@ export component LockScreen inherits Rectangle {
         if Audio.active && root.peek < 0: MediaCard {
             x: root.rx + 16px; y: root.land ? 48px : 358px; width: root.rw - 32px;
             // the PIN first when there is one, then the player full screen
-            tapped => { Audio.full = true; root.shortcut(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y); }
+            tapped => { Audio.full = Audio.source != "Pipe"; root.shortcut(Audio.source == "Pipe" ? "pipe" : Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y); }
         }
         // Detox on: the lock screen says so
         if DetoxG.active && !Audio.active: Rectangle {
@@ -2329,7 +2329,7 @@ export component ControlsPanel inherits Rectangle {
                 TouchArea { clicked => { Shell.controls-open = false; Clock.tab = 0; Shell.open-app("clock", 40px, 300px, 56px); } }
             }
             if Audio.active: MediaCard {
-                tapped => { Shell.controls-open = false; Audio.full = true; Shell.open-app(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y, 56px); }
+                tapped => { Shell.controls-open = false; Audio.full = Audio.source != "Pipe"; Shell.open-app(Audio.source == "Pipe" ? "pipe" : Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y, 56px); }
             }
             if Audio.active: Rectangle { height: 8px; }
             for n[i] in Sys.notifications: NotifCard {

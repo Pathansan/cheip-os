@@ -102,6 +102,12 @@ pub struct Player {
     playbin: gst::Element,
     _sink: gst_app::AppSink,
     playing: bool,
+    /// `load_at`: where to begin, until the player got there
+    start: std::cell::Cell<u64>,
+    /// `load_at`: not playing yet
+    opening: std::cell::Cell<bool>,
+    /// the network is behind: waits until there is enough again
+    low: std::cell::Cell<bool>,
 }
 
 /// Media volume of the players, against the hardware level (the system
@@ -193,7 +199,7 @@ impl Player {
         }
         playbin.set_property("volume", gain());
         PLAYBINS.lock().unwrap_or_else(|e| e.into_inner()).push(playbin.downgrade());
-        Ok(Player { playbin, _sink: sink, playing: false })
+        Ok(Player { playbin, _sink: sink, playing: false, start: Default::default(), opening: Default::default(), low: Default::default() })
     }
 
     pub fn load(&mut self, path: &Path) -> Result<(), String> {
@@ -212,6 +218,85 @@ impl Player {
         self.playbin.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
         self.playing = true;
         Ok(())
+    }
+
+    /// A stream from this second on: it gets there before the first sound.
+    /// From here on `net_poll` instead of `poll`, `want_playing` instead of `set_playing`
+    pub fn load_at(&mut self, uri: &str, secs: u64) -> Result<(), String> {
+        let _ = self.playbin.set_state(gst::State::Null);
+        if let Some(bus) = self.playbin.bus() {
+            while bus.pop().is_some() {}
+        }
+        self.playbin.set_property("uri", uri);
+        self.start.set(secs);
+        self.opening.set(true);
+        self.low.set(false);
+        self.playing = true;
+        self.playbin.set_state(gst::State::Paused).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Like `poll`, for a stream on the network: begins where asked, holds
+    /// while the network is behind
+    pub fn net_poll(&self) -> Event {
+        let Some(bus) = self.playbin.bus() else { return Event::None };
+        while let Some(msg) = bus.pop() {
+            match msg.view() {
+                gst::MessageView::Eos(_) => return Event::Eos,
+                gst::MessageView::Error(e) => {
+                    self.opening.set(false);
+                    return Event::Error(e.error().to_string());
+                }
+                gst::MessageView::AsyncDone(_) if self.opening.get() => {
+                    let s = self.start.replace(0);
+                    let went = s > 0 && self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(s)).is_ok();
+                    // the seek ends in an AsyncDone of its own
+                    if !went {
+                        self.opening.set(false);
+                        self.go_on();
+                    }
+                }
+                gst::MessageView::Buffering(b) => {
+                    self.low.set(b.percent() < 100);
+                    if !self.opening.get() {
+                        self.go_on();
+                    }
+                }
+                _ => {}
+            }
+        }
+        Event::None
+    }
+
+    fn go_on(&self) {
+        let _ = self.playbin.set_state(if self.playing && !self.low.get() { gst::State::Playing } else { gst::State::Paused });
+    }
+
+    pub fn want_playing(&mut self, play: bool) {
+        self.playing = play;
+        if !self.opening.get() {
+            self.go_on();
+        }
+    }
+
+    pub fn filling(&self) -> bool {
+        self.opening.get() || self.low.get()
+    }
+
+    /// Where it is, or where it will begin
+    pub fn place(&self) -> u64 {
+        match self.start.get() {
+            0 => self.position(),
+            s => s,
+        }
+    }
+
+    pub fn seek_secs(&self, secs: u64) {
+        if self.start.get() > 0 {
+            self.start.set(secs);
+            return;
+        }
+        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(secs));
     }
 
     pub fn is_playing(&self) -> bool {

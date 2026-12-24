@@ -134,7 +134,7 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 23] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
@@ -156,6 +156,7 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
     ("novagram", "Novagram", false),
     ("maps", "Maps", false),
     ("code", "Code", false),
+    ("pipe", "Pipe", false),
     ("remote", "Remote", false),
 ];
 
@@ -173,7 +174,7 @@ pub fn supported(id: &str) -> bool {
 }
 
 /// Cheip apps that start out of the home: installed from the Store
-pub const OPTIONAL_APPS: [&str; 8] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps", "code"];
+pub const OPTIONAL_APPS: [&str; 9] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps", "code", "pipe"];
 
 /// System apps that stay (no "Uninstall"): calls, texts, the clock and
 /// alarms, plus Settings and the Store (without them nothing could be put back)
@@ -194,6 +195,8 @@ pub fn wipe_app_data(d: &mut crate::store::Data, id: &str) {
         "maps" => crate::ctl_maps::forget(),
         #[cfg(feature = "native")]
         "code" => crate::ctl_code::forget(),
+        #[cfg(feature = "native")]
+        "pipe" => crate::ctl_pipe::forget(),
         _ => {}
     }
     let pre = format!("{id}_");
@@ -260,6 +263,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
+        "pipe" => i.get_app_pipe(),
         "linux.amberol" => i.get_music_f(),
         "linux.foliate" => i.get_doc_f(),
         "linux.tuba" => i.get_message_f(),
@@ -4009,6 +4013,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 }
             });
         }
+        #[cfg(feature = "native")]
+        if id.as_str() == "pipe" {
+            slint::Timer::single_shot(std::time::Duration::from_millis(0), crate::ctl_pipe::closed);
+        }
         // Closing from the recent apps ends the app and frees its memory
         #[cfg(feature = "native")]
         if s.live {
@@ -4027,6 +4035,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     shell.on_close_all(with!(ui, st, |ui, s| {
         let gone: Vec<(String, bool)> = s.recents.iter().map(|r| (r.id.clone(), r.android)).collect();
         crate::ctl_mem::closed(&gone, s.live);
+        #[cfg(feature = "native")]
+        if s.recents.iter().any(|r| r.id == "pipe") {
+            slint::Timer::single_shot(std::time::Duration::from_millis(0), crate::ctl_pipe::closed);
+        }
         if s.recents.iter().any(|r| matches!(r.id.as_str(), "music" | "radio")) {
             let w = ui.as_weak();
             slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
@@ -4242,6 +4254,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_maps::wire(ui);
     #[cfg(feature = "native")]
     crate::ctl_code::wire(ui);
+    #[cfg(feature = "native")]
+    crate::ctl_pipe::wire(ui);
     crate::ctl_audio::wire(ui, &st);
     #[cfg(feature = "native")]
     crate::ctl_browser::wire(ui);
