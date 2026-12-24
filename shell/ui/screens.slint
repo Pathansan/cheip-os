@@ -645,6 +645,11 @@ export component HeroWidget inherits Rectangle {
     property <bool> rotating: root.shown > 0 && root.shown < root.n;
     property <int> rot: 0;
     Timer { interval: 5s; running: root.rotating; triggered => { root.rot = mod(root.rot + 1, root.n); } }
+    // the reading under a finger ("" = the clock itself)
+    public pure function kind-at(x: length, y: length) -> string {
+        if (root.shown == 0 || x < root.clock-w || y < col.y + rows.y || y >= col.y + rows.y + root.shown * root.pitch) { return ""; }
+        return Sys.hero-items[mod(floor((y - col.y - rows.y) / root.pitch) + root.rot, root.n)];
+    }
     property <length> clock-w: root.width * (root.size == 0 ? 0.4 : root.size == 2 ? 0.52 : 0.46);
     // the digits fit their column in both directions, centred, never cut
     // two stacked lines of digits (a line is about 1.2 times the font size,
@@ -662,15 +667,16 @@ export component HeroWidget inherits Rectangle {
             font-family: Theme.display; font-weight: 800; font-size: root.digit; letter-spacing: -1px;
         }
     }
-    VerticalLayout {
+    col := VerticalLayout {
         x: root.clock-w + 10px; y: 14px; width: root.width - root.clock-w - 24px; height: root.height - 28px;
         spacing: 6px; alignment: center;
         Text { text: Sys.date; color: root.ink; font-family: Theme.body; font-size: root.width < 320px ? 11px : 13px; font-weight: 600; wrap: word-wrap; }
         // only the readings that fit whole; if more were chosen, they take
         // turns every 5 s (shared axis: the top one slides up and fades, the
         // next comes in from below). Only y and opacity of the rows move
-        if root.shown > 0: Rectangle {
-            height: root.shown * root.pitch - 6px;
+        rows := Rectangle {
+            visible: root.shown > 0;
+            height: max(0px, root.shown * root.pitch - 6px);
             clip: true;
             for k[i] in Sys.hero-items: HeroItem {
                 property <int> slot: mod(i - root.rot + 3 * root.n, root.n);
@@ -1039,7 +1045,7 @@ export component HomeScreen inherits Rectangle {
         opacity: Shell.searching ? 0 : 1;
         lhero := Rectangle {
             width: parent.width; height: min(parent.height, parent.width * 0.95); y: (parent.height - self.height) / 2;
-            HeroWidget { width: parent.width; height: parent.height; }
+            lhw := HeroWidget { width: parent.width; height: parent.height; }
         }
         // the same as in portrait: hold to edit the home, tap to open Clock,
         // in edit mode the pencil customizes and the x removes it
@@ -1049,6 +1055,7 @@ export component HomeScreen inherits Rectangle {
             clicked => {
                 if (self.long) { return; }
                 if (Shell.edit-mode) { Sys.hero-sheet = true; }
+                else if (lhw.kind-at(self.mouse-x, self.mouse-y - lhero.y) != "") { Shell.widget-open(lhw.kind-at(self.mouse-x, self.mouse-y - lhero.y)); }
                 else { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
             }
         }
@@ -1285,7 +1292,7 @@ export component HomeScreen inherits Rectangle {
             transform-scale: root.wblock ? 1.04 : ht.pressed && !Shell.edit-mode ? 0.97 : 1;
             animate transform-scale { duration: 140ms; easing: Theme.ease; }
             // drawn once, then only moved with the pages
-            HeroWidget { width: parent.width; height: parent.height; cache-rendering-hint: true; }
+            hw := HeroWidget { width: parent.width; height: parent.height; cache-rendering-hint: true; }
             ht := TouchArea {
                 property <bool> long: false;
                 // a sideways swipe over the widget turns the page, like on the icons
@@ -1304,6 +1311,7 @@ export component HomeScreen inherits Rectangle {
                 clicked => {
                     if (self.long || self.slid) { return; }
                     if (Shell.edit-mode) { Sys.hero-sheet = true; }
+                    else if (hw.kind-at(self.mouse-x, self.mouse-y) != "") { Shell.widget-open(hw.kind-at(self.mouse-x, self.mouse-y)); }
                     else { Shell.open-app("clock", hero-box.absolute-position.x, hero-box.absolute-position.y, 56px); }
                 }
             }

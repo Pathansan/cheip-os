@@ -3747,6 +3747,18 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             "alarm" => ("clock", ""),
             _ => ("notes", ""),
         };
+        // the big clock shows the weather from the start, its app is an extra:
+        // a tap on it adds the app, which then asks for a place
+        if app == "weather" && removed(app) && supported(app) {
+            let list = {
+                let mut o = OPTIONAL_ON.lock().unwrap_or_else(|e| e.into_inner());
+                o.push(app.to_string());
+                o.join(",")
+            };
+            s.store.data.prefs.insert("optional_on".into(), list);
+            s.store.save();
+            push_apps(&ui, &s);
+        }
         if !catalog().iter().any(|(id, _, _, _)| id == app) {
             toast(&ui, "Add the app from the Store first");
             return;

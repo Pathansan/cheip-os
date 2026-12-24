@@ -1160,6 +1160,17 @@ class Engine(Gtk.ApplicationWindow):
         self.changed()
         return True
 
+    def drop_busy(self, v):
+        """A page still loading keeps its process busy for up to half a minute
+        on a slow CPU, and the next address waits for it: end that process,
+        the view starts a new one (the back list is not in it)."""
+        if v.is_loading():
+            try:
+                v.terminate_web_process()
+            except (AttributeError, GLib.Error) as e:
+                print("cheip-web: drop", e, file=sys.stderr)
+                v.stop_loading()
+
     def command(self, m):
         if self.asleep:
             self.asleep = False
@@ -1170,6 +1181,7 @@ class Engine(Gtk.ApplicationWindow):
             return
         v = self.view()
         if "go" in m:
+            self.drop_busy(v)
             v.load_uri(to_url(m["go"], self.lite))
             v.grab_focus()
         elif "back" in m:
@@ -1190,6 +1202,8 @@ class Engine(Gtk.ApplicationWindow):
             v.reload()
         elif "stop" in m:
             v.stop_loading()
+            # a page too busy to hear it
+            GLib.timeout_add(1500, lambda: v.is_loading() and self.drop_busy(v) and False)
         elif "new_tab" in m:
             self.new_tab(m["new_tab"] or HOME)
         elif "select" in m:

@@ -720,7 +720,26 @@ delegate_viewporter!(State);
 
 /// Window geometry offset (client side shadows): where the window starts in its surface
 fn geometry_offset(top: &ToplevelSurface) -> Point<i32, Logical> {
-    with_states(top.wl_surface(), |s| {
+    surface_offset(top.wl_surface())
+}
+
+/// Where a popup sits in the window: each one counts from the window proper of
+/// its parent, which can be a popup itself (submenus)
+fn popup_origin(popups: &[(PopupSurface, u32)], p: &PopupSurface) -> Point<i32, Logical> {
+    let mut at = p.with_pending_state(|s| s.geometry).loc;
+    let mut parent = p.get_parent_surface();
+    for _ in 0..8 {
+        let Some(pp) = parent.and_then(|s| popups.iter().find(|(pp, _)| pp.wl_surface() == &s)).map(|(pp, _)| pp) else { break };
+        at += pp.with_pending_state(|s| s.geometry).loc;
+        parent = pp.get_parent_surface();
+    }
+    at
+}
+
+/// Where the window proper starts in its surface: the shadow lies around it.
+/// Menus have one too; left out, they sat too far right and down by it
+fn surface_offset(surface: &WlSurface) -> Point<i32, Logical> {
+    with_states(surface, |s| {
         s.cached_state
             .get::<smithay::wayland::shell::xdg::SurfaceCachedState>()
             .current()
@@ -930,8 +949,9 @@ impl State {
             if *pid != id {
                 continue;
             }
-            let g = p.with_pending_state(|s| s.geometry);
-            paint_tree(p.wl_surface(), Point::from((g.loc.x - off.x, g.loc.y - off.y)), out, ow, oh);
+            let g = popup_origin(&self.popups, p);
+            let po = surface_offset(p.wl_surface());
+            paint_tree(p.wl_surface(), g - po, out, ow, oh);
         }
         self.taken.store(false, Ordering::Release);
         (self.ui)(ToUi::Frame { id, buf });
@@ -946,8 +966,8 @@ impl State {
         let mut roots: Vec<(WlSurface, Point<i32, Logical>)> = vec![(w.top.wl_surface().clone(), Point::from((-off.x, -off.y)))];
         for (p, pid) in &self.popups {
             if *pid == id {
-                let g = p.with_pending_state(|s| s.geometry);
-                roots.push((p.wl_surface().clone(), Point::from((g.loc.x - off.x, g.loc.y - off.y))));
+                let po = surface_offset(p.wl_surface());
+                roots.push((p.wl_surface().clone(), popup_origin(&self.popups, p) - po));
             }
         }
         // surfaces in drawing order with their place
@@ -1066,14 +1086,14 @@ impl State {
         let (top, ploc) = if let Some(w) = self.wins.iter().find(|w| w.top.wl_surface() == &parent) {
             (Some(w), Point::from((0, 0)))
         } else if let Some((pp, pid)) = self.popups.iter().find(|(pp, _)| pp.wl_surface() == &parent) {
-            let pg = pp.with_pending_state(|s| s.geometry);
-            (self.wins.iter().find(|w| w.id == *pid), pg.loc)
+            (self.wins.iter().find(|w| w.id == *pid), popup_origin(&self.popups, pp))
         } else {
             (None, Point::from((0, 0)))
         };
-        let Some(w) = top else { return positioner.get_geometry() };
-        let off = geometry_offset(&w.top);
-        let target = Rectangle::new((off.x - ploc.x, off.y - ploc.y).into(), (self.size.0, self.size.1).into());
+        if top.is_none() {
+            return positioner.get_geometry();
+        }
+        let target = Rectangle::new((-ploc.x, -ploc.y).into(), (self.size.0, self.size.1).into());
         positioner.get_unconstrained_geometry(target)
     }
 
@@ -1086,9 +1106,11 @@ impl State {
                 continue;
             }
             let g = p.with_pending_state(|s| s.geometry);
-            let (px, py) = ((g.loc.x - off.x) as f64, (g.loc.y - off.y) as f64);
+            let at = popup_origin(&self.popups, p);
+            let (px, py) = (at.x as f64, at.y as f64);
             if x >= px && y >= py && x < px + g.size.w as f64 && y < py + g.size.h as f64 {
-                return Some((p.wl_surface().clone(), Point::from((px, py))));
+                let po = surface_offset(p.wl_surface());
+                return Some((p.wl_surface().clone(), Point::from((px - po.x as f64, py - po.y as f64))));
             }
         }
         Some((w.top.wl_surface().clone(), Point::from((-off.x as f64, -off.y as f64))))
@@ -1102,6 +1124,10 @@ impl State {
                 let loc: Point<f64, Logical> = (x, y).into();
                 match kind {
                     0 => {
+                        // the first finger of a new touch: nothing may be left of the last one
+                        if self.touch_focus.is_empty() && touch.is_grabbed() {
+                            touch.unset_grab(self);
+                        }
                         let focus = self.surface_at(id, x, y);
                         if let Some(f) = &focus {
                             self.touch_focus.insert(slot, f.clone());
@@ -1182,6 +1208,9 @@ impl State {
                 }
             }
             ToWl::Show(id) => {
+                if self.shown != id {
+                    self.lift_fingers();
+                }
                 self.shown = id;
                 // the shell dropped its textures when it hid the window: the
                 // next scene goes out even if the app changed nothing
@@ -1190,6 +1219,20 @@ impl State {
                     w.dirty = true;
                 }
             }
+        }
+    }
+
+    /// The window on screen changes with a finger still down (every home swipe):
+    /// its lift never comes here. The first surface touched keeps a grab until
+    /// all fingers are up, so every later touch, in any app, went to it
+    fn lift_fingers(&mut self) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        if !self.touch_focus.is_empty() || touch.is_grabbed() {
+            touch.cancel(self);
+            if touch.is_grabbed() {
+                touch.unset_grab(self);
+            }
+            self.touch_focus.clear();
         }
     }
 

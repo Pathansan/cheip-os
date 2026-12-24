@@ -1232,10 +1232,12 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
             let app_s = app.to_string();
             std::thread::spawn(move || {
                 let t = std::time::Instant::now();
+                let pid = child.id();
                 let quick = match child.wait() {
                     Ok(_) => t.elapsed() < std::time::Duration::from_secs(30),
                     Err(_) => false,
                 };
+                sweep_later(app_s.clone(), pid);
                 if quick {
                     eprintln!("wayland: {app_s} closed at start");
                     let _ = slint::invoke_from_event_loop(move || {
@@ -1268,6 +1270,26 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
             eprintln!("wayland: {prog}: {e}");
         }
     }
+}
+
+/// The app's own process ended. What it started can live on (a chess engine at
+/// full load, seen on the N9) and the app counted as open: its icon then
+/// showed nothing. With no window after a while, the rest of its group goes
+fn sweep_later(app: String, pid: u32) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let _ = slint::invoke_from_event_loop(move || {
+            let open = WL.with(|w| w.borrow().windows.contains_key(&app));
+            let newer = PIDS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(a, p)| *a == app && *p != pid);
+            if open && !newer {
+                return;
+            }
+            PIDS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, p)| *p != pid);
+            // nobody left in the group: kill says no, which is fine
+            let _ = std::process::Command::new("kill").args(["-CONT", &format!("-{pid}")]).stderr(std::process::Stdio::null()).status();
+            let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(std::process::Stdio::null()).status();
+        });
+    });
 }
 
 /// Close an outside app for real (from the recent apps): its processes are
@@ -2032,6 +2054,15 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
             }
         }
         _ => {}
+    }
+}
+
+/// An address was entered in the browser: the keyboard goes and only comes back
+/// for a field tapped from now on
+pub fn keyboard_away() {
+    LAST_TAP.with(|t| t.set(None));
+    if let Some(ui) = crate::controller::ui_handle() {
+        ui.global::<Shell>().set_wl_kb(false);
     }
 }
 

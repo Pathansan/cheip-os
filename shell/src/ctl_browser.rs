@@ -307,7 +307,11 @@ pub fn wire(ui: &AppWindow) {
         }
     }
     let g = ui.global::<WebG>();
-    g.on_go(|t| send(json!({ "go": t.as_str() })));
+    g.on_go(|t| {
+        // the search box of the page being left asks for the keyboard again
+        crate::ctl_wl::keyboard_away();
+        send(json!({ "go": t.as_str() }))
+    });
     g.on_back(|| send(json!({ "back": 1 })));
     g.on_forward(|| send(json!({ "forward": 1 })));
     g.on_reload(|| send(json!({ "reload": 1 })));
