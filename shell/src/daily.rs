@@ -801,6 +801,21 @@ mod tests {
         assert_eq!(ago(100, 100 + 7200), "2 h");
     }
 
+    /// The real feeds, fetched beforehand into CHEIP_FEEDS as 0.xml, 1.xml...
+    #[test]
+    #[ignore]
+    fn live_feeds() {
+        let dir = std::env::var("CHEIP_FEEDS").unwrap();
+        for (i, (name, _)) in FEEDS.iter().enumerate() {
+            let b = std::fs::read(format!("{dir}/{i}.xml")).unwrap();
+            let t0 = std::time::Instant::now();
+            let (own, v) = feed(&String::from_utf8_lossy(&b), name);
+            println!("{name} ({own}): {} stories, {} with a time, {} with text, {:?}: {}", v.len(), v.iter().filter(|s| s.at > 0).count(), v.iter().filter(|s| !s.text.is_empty()).count(), t0.elapsed(), v.first().map(|s| s.title.as_str()).unwrap_or(""));
+            assert!(v.len() >= 5 && v.iter().all(|s| s.at > 0), "{name}");
+            assert!(!v.iter().any(|s| s.title.contains("CDATA") || s.text.contains("</p>")), "{name}");
+        }
+    }
+
     #[test]
     fn habits() {
         let mut v = Vec::new();

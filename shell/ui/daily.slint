@@ -219,7 +219,7 @@ export component TasksApp inherits Rectangle {
         HorizontalLayout {
             x: 0; y: TasksG.rows.length * 66px + 6px; width: root.w; height: 40px; alignment: center; spacing: 8px;
             if TasksG.done-count > 0: PillButton { label: @tr("Clear done"); clicked => { TasksG.clear-done(); } }
-            if TasksG.rows.length == 0 && TasksG.lists.length > 1: PillButton { label: @tr("Delete this list"); clicked => { TasksG.remove-list(); } }
+            if TasksG.rows.length == 0 && TasksG.list > 0: PillButton { label: @tr("Delete this list"); clicked => { TasksG.remove-list(); } }
         }
     }
     if TasksG.rows.length == 0: EmptyState {
@@ -305,8 +305,8 @@ export component MoneyApp inherits Rectangle {
     }
     Segmented { x: 16px; y: 248px; width: root.w; items: [@tr("Entries"), @tr("By kind")]; selected <=> MoneyG.view; }
     Flickable {
-        x: root.lx; y: root.ly; width: root.w; height: parent.height - root.ly;
-        content-height: (MoneyG.view == 0 ? MoneyG.rows.length * 64px : MoneyG.shares.length * 62px) + 90px;
+        x: root.lx; y: root.ly; width: root.w; height: parent.height - root.ly - (root.land ? 0px : 84px);
+        content-height: (MoneyG.view == 0 ? MoneyG.rows.length * 64px : MoneyG.shares.length * 62px) + (root.land ? 90px : 8px);
         if MoneyG.view == 0: Rectangle {
             x: 0; y: 0; width: root.w; height: MoneyG.rows.length * 64px;
             for e[i] in MoneyG.rows: Rectangle {
@@ -343,7 +343,7 @@ export component MoneyApp inherits Rectangle {
         icon: Icons.bag-f; title: @tr("Nothing this month"); hint: @tr("Tap Add for what you spend or earn");
     }
     HorizontalLayout {
-        x: 16px; y: parent.height - 72px; width: root.w; height: 48px; alignment: start; spacing: 8px;
+        x: 16px; y: root.land ? max(300px, parent.height - 72px) : parent.height - 68px; width: root.w; height: 44px; alignment: start; spacing: 8px;
         Rectangle { width: bb.width; height: 44px; border-radius: 22px; background: Theme.surface; bb := PillButton { x: 0; label: @tr("Budget"); clicked => { bf.text = MoneyG.budget; MoneyG.budgeting = true; } } }
         if MoneyG.rows.length > 0: Rectangle { width: xb.width; height: 44px; border-radius: 22px; background: Theme.surface; xb := PillButton { x: 0; label: @tr("Export"); clicked => { MoneyG.export(); } } }
     }
@@ -487,7 +487,7 @@ export component CodesApp inherits Rectangle {
 component Story inherits Rectangle {
     background: Theme.surface;
     Flickable {
-        width: root.width; height: root.height - 76px;
+        x: 0; y: 0; width: root.width; height: root.height - 76px;
         content-height: st.preferred-height + 24px;
         st := VerticalLayout {
             x: 20px; y: 0; width: root.width - 40px; height: self.preferred-height; spacing: 12px; padding-top: 4px; alignment: start;
@@ -509,7 +509,7 @@ export component NewsApp inherits Rectangle {
         RoundButton { x: parent.width - 106px; y: 38px; icon: Icons.refresh; visible: NewsG.any && !NewsG.busy; clicked => { NewsG.refresh(); } }
         if NewsG.busy: CheipLoader { x: parent.width - 98px; y: 46px; size: 28px; }
     }
-    ChipLine { y: 88px; width: root.w; items: NewsG.tabs; selected: NewsG.tab; picked(i) => { NewsG.pick(i); } }
+    ChipLine { x: 0; y: 88px; width: root.w; items: NewsG.tabs; selected: NewsG.tab; picked(i) => { NewsG.pick(i); } }
     if NewsG.note != "": Text { x: 20px; y: 132px; width: root.w - 40px; text: NewsG.note; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
     nf := Flickable {
         x: 16px; y: NewsG.note != "" ? 154px : 138px; width: root.w - 32px; height: parent.height - self.y;

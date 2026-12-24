@@ -42,6 +42,15 @@ jobs:
         if: matrix.job == 'tests'
         working-directory: shell
         run: cargo test --no-default-features --features screens --lib
+      - name: The real news feeds
+        if: matrix.job == 'tests'
+        working-directory: shell
+        run: |
+          export CHEIP_FEEDS=$RUNNER_TEMP/feeds; mkdir -p $CHEIP_FEEDS; i=0
+          for u in $(sed -n '/pub const FEEDS/,/^];/p' src/daily.rs | grep -oE 'https://[^"]+'); do
+            curl -sSLf --retry 2 -m 30 -A CheipOS -o $CHEIP_FEEDS/$i.xml "$u"; i=$((i+1))
+          done
+          cargo test --no-default-features --features screens --lib live_feeds -- --ignored --nocapture
       - name: Build the screenshot program
         if: matrix.job == 'screenshots'
         working-directory: shell
