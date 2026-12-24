@@ -213,7 +213,8 @@ mod tests {
     #[test]
     #[ignore]
     fn plays_online() {
-        std::env::set_var("CHEIP_AUDIO_SINK", "fakesink");
+        // keeps to the clock, as a sound card does: fakesink takes all the sound at once
+        std::env::set_var("CHEIP_AUDIO_SINK", "fakeaudiosink");
         let s = yt::streams("jNQXAC9IVRw").or_else(|_| yt::streams("dQw4w9WgXcQ")).unwrap();
         let long = yt::streams("dQw4w9WgXcQ").unwrap();
         let f = std::env::temp_dir().join("pipe-test.m3u8");

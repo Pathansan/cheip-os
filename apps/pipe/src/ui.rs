@@ -1324,7 +1324,7 @@ fn push_queue(ui: &Win) {
 /// A name every file system takes
 fn file_name(t: &str) -> String {
     let n: String = t.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-    let n = n.trim_start_matches('.').trim();
+    let n = n.trim_start_matches(|c: char| c == '.' || c.is_whitespace()).trim_end();
     // 255 bytes with the ending, whatever the alphabet
     let mut end = n.len().min(120);
     while !n.is_char_boundary(end) {
