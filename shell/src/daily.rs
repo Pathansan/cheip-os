@@ -550,12 +550,14 @@ fn plain(s: &str) -> String {
             rest = &after[1..];
             continue;
         }
-        let t = after.to_ascii_lowercase();
+        // the tag's name only: lowering all that follows, for every tag, took
+        // time with the square of the length
+        let t: String = after.chars().take(8).collect::<String>().to_ascii_lowercase();
         if ["</p", "<br", "</li", "</h", "</div"].iter().any(|p| t.starts_with(p)) {
             out.push('\n');
         }
         // what a script or style says is not for reading
-        let skip = ["script", "style"].iter().find(|n| t.starts_with(&format!("<{n}"))).and_then(|n| t.find(&format!("</{n}")));
+        let skip = ["script", "style"].iter().find(|n| t.starts_with(&format!("<{n}"))).and_then(|n| after.find(&format!("</{n}")).or_else(|| after.find(&format!("</{}", n.to_ascii_uppercase()))));
         let from = skip.unwrap_or(0);
         rest = match after[from..].find('>') {
             Some(e) => &after[from + e + 1..],
@@ -794,6 +796,15 @@ mod tests {
         let (n, v) = feed(atom, "S");
         assert_eq!((n.as_str(), v.len()), ("Verge", 1));
         assert_eq!((v[0].link.as_str(), v[0].text.as_str()), ("https://a/1", "Longer text"));
+        // ESPN's way: its zone by letters, line breaks inside the tags
+        let espn = "<rss><channel><title>ESPN</title><item>\n<title><![CDATA[Final score]]></title>\n<description><![CDATA[Late win.]]></description>\n<link><![CDATA[https://www.espn.com/story?id=1]]></link>\n<pubDate>Thu, 24 Dec 2026 12:00:00 EST</pubDate>\n</item></channel></rss>";
+        let v = feed(espn, "ESPN").1;
+        assert_eq!((v[0].title.as_str(), v[0].link.as_str(), v[0].at), ("Final score", "https://www.espn.com/story?id=1", 1798131600));
+        // a long story with many tags is read in one pass
+        let long = format!("<rss><item><title>t</title><link>https://a/b</link><description><![CDATA[{}]]></description></item></rss>", "<P>word</P>".repeat(60_000));
+        let t0 = std::time::Instant::now();
+        assert!(feed(&long, "S").1[0].text.starts_with("word\n\nword"));
+        assert!(t0.elapsed().as_secs() < 5);
         assert!(feed("<html>not a feed</html>", "S").1.is_empty());
         assert!(feed("<rss><item><title>é<", "S").1.is_empty());
         assert_eq!(entities("a & b &unknown; &#x41;"), "a & b &unknown; A");
@@ -808,6 +819,11 @@ mod tests {
         let dir = std::env::var("CHEIP_FEEDS").unwrap();
         for (i, (name, _)) in FEEDS.iter().enumerate() {
             let b = std::fs::read(format!("{dir}/{i}.xml")).unwrap();
+            // some sites send nothing to the build machines
+            if b.is_empty() {
+                println!("{name}: SKIPPED, an empty answer here");
+                continue;
+            }
             let t0 = std::time::Instant::now();
             let (own, v) = feed(&String::from_utf8_lossy(&b), name);
             println!("{name} ({own}): {} stories, {} with a time, {} with text, {:?}: {}", v.len(), v.iter().filter(|s| s.at > 0).count(), v.iter().filter(|s| !s.text.is_empty()).count(), t0.elapsed(), v.first().map(|s| s.title.as_str()).unwrap_or(""));
