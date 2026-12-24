@@ -419,16 +419,19 @@ fn send_shown(f: impl FnOnce(u32) -> ToWl) {
 fn on_event(ui: &AppWindow, ev: ToUi) {
     let g = ui.global::<Shell>();
     match ev {
-        ToUi::Opened { id, app_id, .. } => {
+        ToUi::Opened { id, app_id, pid, .. } => {
             let mut show = false;
+            let mut behind: Option<String> = None;
+            // the app this process was started for: certain. GTK names its
+            // windows only later, and a slow app's window then went to
+            // whatever was tapped last (KeePassXC's icon opened Calendar)
+            let started = app_of(pid);
             WL.with(|w| {
                 let mut w = w.borrow_mut();
                 // which shell app this window belongs to
                 let lower = app_id.to_lowercase();
-                let app = APPS
-                    .iter()
-                    .find(|(_, _, a)| lower.contains(a))
-                    .map(|(s, _, _)| s.to_string())
+                let app = started
+                    .or_else(|| APPS.iter().find(|(_, _, a)| lower.contains(a)).map(|(s, _, _)| s.to_string()))
                     .or_else(|| lower.strip_prefix("waydroid.").map(|p| p.to_string()))
                     .or_else(|| crate::linux_apps::matches_app_id(&lower))
                     // a window with no app_id while the browser was started
@@ -447,11 +450,23 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     if g.get_app_open() && g.get_app_id().as_str() == app {
                         w.shown = Some(id);
                         show = true;
+                    } else if app.starts_with("linux.") {
+                        behind = Some(app);
                     }
                 }
             });
             if show {
                 send(ToWl::Show(Some(id)));
+            } else if let Some(app) = behind {
+                // left before its window came up: it rests like any other app
+                // in the background, once it has drawn itself
+                slint::Timer::single_shot(std::time::Duration::from_secs(4), move || {
+                    let Some(ui) = crate::controller::ui_handle() else { return };
+                    let g = ui.global::<Shell>();
+                    if !(g.get_app_open() && g.get_app_id().as_str() == app) {
+                        rest_app(&app);
+                    }
+                });
             } else if WL.with(|w| w.borrow().windows.get("browser") == Some(&id)) {
                 // the browser in standby: paused once its window is up
                 std::thread::spawn(|| {
@@ -1081,6 +1096,11 @@ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
     if cam {
         for e in std::fs::read_dir("/dev").into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_string();
+            // /dev/media is a folder of links on some systems: /dev/null does
+            // not go over a folder, and no app started any more
+            if e.file_type().map(|t| t.is_dir()).unwrap_or(true) {
+                continue;
+            }
             if n.starts_with("video") || n.starts_with("media") || n.starts_with("v4l-subdev") {
                 deny(e.path());
             }
@@ -1260,7 +1280,27 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
                             return;
                         }
                         if no_window && g.get_app_open() && g.get_app_id().as_str() == app_s {
-                            g.invoke_close_app();
+                            // An earlier start of it, left before its window
+                            // came up, is still there: this one only told it
+                            // to show itself and ended. Going home now would
+                            // pause it again, and the app never opened
+                            let earlier: Vec<u32> = PIDS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(a, p)| *a == app_s && *p != pid).map(|(_, p)| *p).collect();
+                            if earlier.is_empty() {
+                                g.invoke_close_app();
+                                return;
+                            }
+                            let app_t = app_s.clone();
+                            slint::Timer::single_shot(std::time::Duration::from_secs(20), move || {
+                                let Some(ui) = crate::controller::ui_handle() else { return };
+                                let g = ui.global::<Shell>();
+                                let shown = WL.with(|w| w.borrow().windows.contains_key(&app_t));
+                                if !shown && g.get_app_open() && g.get_app_id().as_str() == app_t {
+                                    // it hangs: ended, so the next tap starts afresh
+                                    eprintln!("wayland: {app_t} never showed a window, ended");
+                                    kill_app(&app_t);
+                                    g.invoke_close_app();
+                                }
+                            });
                         }
                     });
                 }
@@ -1290,6 +1330,16 @@ fn sweep_later(app: String, pid: u32) {
             let _ = std::process::Command::new("kill").args(["-KILL", &format!("-{pid}")]).stderr(std::process::Stdio::null()).status();
         });
     });
+}
+
+/// The app a process was started for: every app has a process group of its
+/// own, led by the process the shell started
+fn app_of(pid: i32) -> Option<String> {
+    if pid <= 0 {
+        return None;
+    }
+    let group = unsafe { libc::getpgid(pid) };
+    PIDS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, p)| *p as i32 == group).map(|(a, _)| a.clone())
 }
 
 /// Close an outside app for real (from the recent apps): its processes are

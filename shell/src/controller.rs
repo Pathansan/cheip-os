@@ -1159,7 +1159,8 @@ pub fn push_clock(ui: &AppWindow, now: NaiveDateTime) {
     }
     let s = ui.global::<Sys>();
     let hour = if H24.with(|h| h.get()) { now.hour() } else { (now.hour() + 11) % 12 + 1 };
-    s.set_time(format!("{:02}:{:02}", hour, now.minute()).into());
+    // 17:44, but 5:44
+    s.set_time(if H24.with(|h| h.get()) { format!("{:02}:{:02}", hour, now.minute()) } else { format!("{}:{:02}", hour, now.minute()) }.into());
     s.set_hours(format!("{:02}", hour).into());
     s.set_minutes(format!("{:02}", now.minute()).into());
     s.set_date(cal::long_label(now.date()).into());

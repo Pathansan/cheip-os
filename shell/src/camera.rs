@@ -44,6 +44,10 @@ impl CamInfo {
 /// lens before the others.
 pub fn list() -> Vec<CamInfo> {
     let mut out = Vec::new();
+    #[cfg(feature = "native")]
+    if crate::ctl_rotate::n9() {
+        return crate::camera_n9::list();
+    }
     let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else { return out };
     for e in dir.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
@@ -285,7 +289,8 @@ mod real {
 
     /// The running camera: preview only, or preview and recording
     pub struct Preview {
-        pipe: gst::Pipeline,
+        pipe: Option<gst::Pipeline>,
+        n9: Option<crate::camera_n9::Run>,
         pub recording: bool,
         started: Instant,
     }
@@ -304,6 +309,13 @@ mod real {
         where
             F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
         {
+            if cam.id == "n9" {
+                if rec.is_some() {
+                    return Err("no video on this phone".into());
+                }
+                let run = crate::camera_n9::Run::start(rot, on_frame)?;
+                return Ok(Preview { pipe: None, n9: Some(run), recording: false, started: Instant::now() });
+            }
             if !media::gst_ready() {
                 return Err("GStreamer not available".into());
             }
@@ -357,7 +369,7 @@ mod real {
                 gst::Element::link_many([&src, &caps, &flip, sink.upcast_ref()]).map_err(|e| e.to_string())?;
             }
             pipe.set_state(gst::State::Playing).map_err(|e| format!("camera did not start: {e}"))?;
-            Ok(Preview { pipe, recording, started: Instant::now() })
+            Ok(Preview { pipe: Some(pipe), n9: None, recording, started: Instant::now() })
         }
 
         pub fn elapsed(&self) -> Duration {
@@ -366,7 +378,10 @@ mod real {
 
         /// The first error on the bus, if any
         pub fn error(&self) -> Option<String> {
-            let bus = self.pipe.bus()?;
+            if let Some(n) = &self.n9 {
+                return n.error();
+            }
+            let bus = self.pipe.as_ref()?.bus()?;
             while let Some(msg) = bus.pop() {
                 if let gst::MessageView::Error(e) = msg.view() {
                     return Some(format!("{} ({})", e.error(), e.debug().map(|d| d.to_string()).unwrap_or_default()));
@@ -377,19 +392,29 @@ mod real {
 
         /// End the file cleanly (the muxer writes its index on EOS), then stop
         pub fn finish(self) {
+            let Some(pipe) = &self.pipe else { return };
             if self.recording {
-                self.pipe.send_event(gst::event::Eos::new());
-                if let Some(bus) = self.pipe.bus() {
+                pipe.send_event(gst::event::Eos::new());
+                if let Some(bus) = pipe.bus() {
                     let _ = bus.timed_pop_filtered(gst::ClockTime::from_seconds(5), &[gst::MessageType::Eos, gst::MessageType::Error]);
                 }
             }
-            let _ = self.pipe.set_state(gst::State::Null);
+            let _ = pipe.set_state(gst::State::Null);
+        }
+
+        /// Focus again (a tap on the picture)
+        pub fn focus(&mut self) {
+            if let Some(n) = self.n9.as_mut() {
+                n.focus();
+            }
         }
     }
 
     impl Drop for Preview {
         fn drop(&mut self) {
-            let _ = self.pipe.set_state(gst::State::Null);
+            if let Some(p) = &self.pipe {
+                let _ = p.set_state(gst::State::Null);
+            }
         }
     }
 

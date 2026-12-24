@@ -490,6 +490,8 @@ export global Cam {
     in property <float> roll: 0;
     in property <bool> roll-ok: false;
     callback shutter();
+    // a tap on the picture: focus again
+    callback focus();
     callback flip();
     callback next-lens();
     callback flash-mode();

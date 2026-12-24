@@ -291,10 +291,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/n9-kernel
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading kernel artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel
+          # the newest one there is: a later run need not have built a kernel
+          for rid in $(gh api "repos/${{ github.repository }}/actions/artifacts?name=nokia-n9-linux-6.6-kernel&per_page=20" \
+            --jq '.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "port/nokia-n9") | .workflow_run.id'); do
+            if gh run download "$rid" -R "${{ github.repository }}" -n nokia-n9-linux-6.6-kernel -D /tmp/n9-kernel; then
+              echo "Kernel artifact from run $rid"
+              exit 0
+            fi
+          done
+          echo "::error::no kernel artifact found; start the kernel job by hand"
+          exit 1
 
       - name: Download cheip-shell from current run
         if: needs.build-shell.result == 'success'
@@ -309,10 +315,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/n9-shell
-          RUN_ID=$(gh run list -R "${{ github.repository }}" --branch port/nokia-n9 --status success --limit 10 \
-            --json databaseId --jq '.[0].databaseId')
-          echo "Downloading cheip-shell artifact from run $RUN_ID"
-          gh run download "$RUN_ID" -R "${{ github.repository }}" -n nokia-n9-cheip-shell-armv7 -D /tmp/n9-shell
+          for rid in $(gh api "repos/${{ github.repository }}/actions/artifacts?name=nokia-n9-cheip-shell-armv7&per_page=20" \
+            --jq '.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "port/nokia-n9") | .workflow_run.id'); do
+            if gh run download "$rid" -R "${{ github.repository }}" -n nokia-n9-cheip-shell-armv7 -D /tmp/n9-shell; then
+              echo "cheip-shell artifact from run $rid"
+              exit 0
+            fi
+          done
+          echo "::error::no cheip-shell artifact found; start the shell job by hand"
+          exit 1
 
       - name: Build Alpine edge armv7 rootfs (postmarketOS/Nura base + cheip-shell)
         run: |
