@@ -715,6 +715,10 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
             // it has to run again to make one. It stayed stopped on screen,
             // grey page, "the browser does not work"
             pause_app(app, false);
+            // paused apps make room for a new one when it needs it
+            for wait in [6, 20] {
+                slint::Timer::single_shot(std::time::Duration::from_secs(wait), trim_background_apps);
+            }
             WL.with(|w| {
                 let mut w = w.borrow_mut();
                 w.shown = None;
@@ -816,7 +820,7 @@ pub fn standby_enter(keep: &[String], keep_android: bool) {
         if keep.contains(&a) || paused.contains(&a) {
             continue;
         }
-        pause_app(&a, true);
+        rest_app(&a);
         paused.push(a);
     }
     if !keep_android && !android_pending() && !ANDROID_FROZEN.load(Ordering::Relaxed) {
@@ -962,13 +966,19 @@ fn trim_background_apps() {
         let w = w.borrow();
         w.shown.and_then(|id| w.windows.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone()))
     });
+    let opening = WL.with(|w| w.borrow().pending.clone());
+    // before PIDS is taken: a rest holds them in the other order
+    let playing: Vec<String> = RESTS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(a, _)| a.clone()).collect();
     let mut pids = PIDS.lock().unwrap_or_else(|e| e.into_inner());
-    let (keep, close): (Vec<_>, Vec<_>) = pids.drain(..).partition(|(app, _)| Some(app) == shown.as_ref());
+    let (keep, close): (Vec<_>, Vec<_>) = pids.drain(..).partition(|(app, _)| Some(app) == shown.as_ref() || Some(app) == opening.as_ref() || playing.contains(app));
     *pids = keep;
     for (app, pid) in close {
         eprintln!("wayland: low memory, closing {app} ({pid})");
-        // the whole process group: Firefox has a process per tab
-        let _ = std::process::Command::new("kill").args(["-TERM", &format!("-{pid}"), &pid.to_string()]).status();
+        // the whole process group: Firefox has a process per tab. A paused
+        // process gets the signal only once it goes on
+        for sig in ["-TERM", "-CONT"] {
+            let _ = std::process::Command::new("kill").args([sig, &format!("-{pid}")]).status();
+        }
     }
 }
 
@@ -1085,7 +1095,31 @@ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
     out
 }
 
+/// Linux apps look like the phone: dark or light as the shell, and only a
+/// close button in their bar (minimize and maximize do nothing here; close
+/// stays, dialogs need it). A file the user wrote is left alone
+fn gtk_look(dark: bool) {
+    const MARK: &str = "# written by Cheip OS";
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
+    let text = format!("{MARK}\n[Settings]\ngtk-application-prefer-dark-theme={}\ngtk-decoration-layout=:close\ngtk-font-name=Adwaita Sans 11\n", dark as u8);
+    for d in ["gtk-3.0", "gtk-4.0"] {
+        let dir = home.join(".config").join(d);
+        let f = dir.join("settings.ini");
+        match std::fs::read_to_string(&f) {
+            Ok(old) if old == text || !old.starts_with(MARK) => continue,
+            _ => {}
+        }
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&f, &text);
+    }
+}
+
 fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
+    let dark = crate::ctl_style::DARK_NOW.load(Ordering::Relaxed);
+    if app.starts_with("linux.") {
+        // before the sandbox: it shows the app these files
+        gtk_look(dark);
+    }
     let boxed = if app.starts_with("linux.") {
         // camera and microphone only for the apps allowed in their Store page
         sandbox_args("").map(|mut a| {
@@ -1144,6 +1178,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         .env("GTK_A11Y", "none")
         .env("NO_AT_BRIDGE", "1")
         .env("ADW_DISABLE_PORTAL", "1")
+        .env("ADW_DEBUG_COLOR_SCHEME", if dark { "prefer-dark" } else { "prefer-light" })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
     // Cheip Web picks its renderer itself (CPU by default, the GPU when its
@@ -1236,12 +1271,107 @@ static BG_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 /// An outside app in the background is paused (no CPU at all, no battery);
 /// it goes on exactly where it was when shown again
 fn pause_app(app: &str, stop: bool) {
+    // held until the signals are out: a rest that is just being decided
+    // cannot stop an app that is being shown
+    let mut rests = RESTS.lock().unwrap_or_else(|e| e.into_inner());
+    rests.retain(|(a, _)| a != app);
+    signal_app(app, stop);
+}
+
+fn signal_app(app: &str, stop: bool) {
     let pids: Vec<u32> = PIDS.lock().map(|p| p.iter().filter(|(a, _)| a == app).map(|(_, pid)| *pid).collect()).unwrap_or_default();
     for pid in pids {
         let sig = if stop { "-STOP" } else { "-CONT" };
         // the whole group: the browser's web and network processes too
         let _ = std::process::Command::new("kill").args([sig, &format!("-{pid}")]).status();
     }
+}
+
+/// Apps on their way to be paused, still playing (app, which rest)
+static RESTS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
+
+/// Pause an app that left the screen, unless it is playing: music and
+/// podcasts go on, and the app is paused once it has been quiet for a while
+fn rest_app(app: &str) {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    if !sound_out() {
+        pause_app(app, true);
+        return;
+    }
+    let me = {
+        let mut r = RESTS.lock().unwrap_or_else(|e| e.into_inner());
+        if r.iter().any(|(a, _)| a == app) {
+            return;
+        }
+        let me = NEXT.fetch_add(1, Ordering::Relaxed);
+        r.push((app.to_string(), me));
+        me
+    };
+    let app = app.to_string();
+    std::thread::spawn(move || {
+        let mut quiet = 2;
+        loop {
+            if is_playing_now(&app) {
+                quiet = 0;
+            } else {
+                quiet += 1;
+            }
+            {
+                let mut r = RESTS.lock().unwrap_or_else(|e| e.into_inner());
+                if !r.iter().any(|(_, n)| *n == me) {
+                    return;
+                }
+                // the pause between two songs is no silence
+                if quiet >= 3 {
+                    r.retain(|(_, n)| *n != me);
+                    signal_app(&app, true);
+                    return;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(8));
+        }
+    });
+}
+
+/// In the background and not paused, because it plays
+pub fn playing_behind(app: &str) -> bool {
+    RESTS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(a, _)| a == app)
+}
+
+/// Something may be playing: a sound card output is open, or a Bluetooth
+/// device is connected (cheap, for every trip to the home)
+fn sound_out() -> bool {
+    let card = std::fs::read_dir("/proc/asound/card0").into_iter().flatten().flatten().any(|e| {
+        let n = e.file_name().to_string_lossy().to_string();
+        n.starts_with("pcm") && n.ends_with('p') && std::fs::read_to_string(e.path().join("sub0/status")).is_ok_and(|t| !t.starts_with("closed"))
+    });
+    card || std::fs::read_dir("/sys/class/bluetooth").into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().contains(':'))
+}
+
+/// PipeWire's list of running streams has one from this app's processes
+fn is_playing_now(app: &str) -> bool {
+    let groups = app_pids();
+    let Ok(out) = std::process::Command::new("pw-dump").stderr(std::process::Stdio::null()).output() else { return false };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else { return false };
+    let group_of = |pid: u64| -> Option<u32> {
+        let t = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        t.rsplit(')').next()?.split_whitespace().nth(2)?.parse().ok()
+    };
+    let own = group_of(std::process::id() as u64);
+    v.as_array().into_iter().flatten().any(|o| {
+        let i = &o["info"];
+        let p = &i["props"];
+        if p["media.class"] != "Stream/Output/Audio" || i["state"] != "running" {
+            return false;
+        }
+        let pid = p["application.process.id"].as_u64().or_else(|| p["application.process.id"].as_str()?.parse().ok());
+        match pid.and_then(group_of) {
+            Some(g) if groups.iter().any(|(_, x)| *x == g) => groups.iter().any(|(a, x)| a == app && *x == g),
+            Some(g) if Some(g) == own => false,
+            // a browser page in a sandbox tells a number of its own: could be this one
+            _ => true,
+        }
+    })
 }
 
 /// The apps with a process of their own and their process group
@@ -1380,18 +1510,24 @@ pub fn hide(ui: &AppWindow) {
     // playing in the background
     let gone = gone.filter(|a| !crate::controller::standby_kept().contains(a));
     if let Some(app) = gone {
-        pause_app(&app, true);
-        // three minutes in the background: closed, its memory back
+        rest_app(&app);
+        // three minutes in the background: closed, its memory back. The N9
+        // has 1 GB: a paused app stays open for hours (opening it again
+        // takes seconds), short memory closes it (trim_background_apps)
+        let wait = std::time::Duration::from_secs(if crate::ctl_rotate::n9() { 4 * 3600 } else { 180 });
         let gen = BG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(180));
+            std::thread::sleep(wait);
+            while playing_behind(&app) {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 let shown_now = WL.with(|w| {
                     let w = w.borrow();
                     w.shown.is_some() && w.windows.get(&app).copied() == w.shown
                 });
                 if !shown_now && BG_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen {
-                    eprintln!("wayland: {app} closed after 3 minutes in the background");
+                    eprintln!("wayland: {app} closed after {} minutes in the background", wait.as_secs() / 60);
                     pause_app(&app, false);
                     kill_app(&app);
                     crate::ctl_mem::mark_killed(&app);
@@ -1401,7 +1537,8 @@ pub fn hide(ui: &AppWindow) {
     }
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(2));
-        trim_background_apps();
+        // on the UI thread: only there it knows which app is on screen
+        let _ = slint::invoke_from_event_loop(trim_background_apps);
     });
     WL.with(|w| w.borrow_mut().shown = None);
     send(ToWl::Show(None));

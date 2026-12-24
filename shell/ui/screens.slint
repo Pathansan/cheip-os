@@ -2013,7 +2013,7 @@ component QsTile inherits Rectangle {
         x: (root.width - root.ic) / 2 + (8px - (root.width - root.ic) / 2) * root.wide;
         y: (root.height - root.ic) / 2;
         width: root.ic; height: root.ic; border-radius: root.ic / 2;
-        background: (root.on ? Theme.on-primary.with-alpha(0.12) : Theme.container-highest).with-alpha(root.wide);
+        background: root.on ? Theme.on-primary.with-alpha(0.12 * root.wide) : Theme.container-highest.with-alpha(root.wide);
         Icon { d: root.glyph; tint: root.on ? Theme.on-primary : Theme.on-surface-variant; size: 24px; }
     }
     if root.wide > 0.05: VerticalLayout {
@@ -2200,8 +2200,8 @@ export component ControlsPanel inherits Rectangle {
     property <length> vol-ch: root.short ? 36px : 44px;
     property <length> vol-y: root.sl-y + root.sl-h + (root.short ? 8px : 10px);
     // where the notifications start: under one row + volume slider, or under everything
-    property <length> small-bottom: root.vol-cy + root.vol-ch + 24px;
-    property <length> big-bottom: root.vol-y + root.sl-h + 18px;
+    property <length> small-bottom: root.vol-cy + root.vol-ch + 12px + 24px; // a slider is 12px taller than its track; then the handle
+    property <length> big-bottom: root.vol-y + root.sl-h + 12px + 24px;
     property <length> list-y: root.small-bottom + (root.big-bottom - root.small-bottom) * root.ee;
 
     qs := SwipeGestureHandler {
@@ -2264,11 +2264,11 @@ export component ControlsPanel inherits Rectangle {
         }
         // the handle under the tiles: pull it (or the tiles) to open them all
         if !root.land: Rectangle {
-            x: (root.cw - 48px) / 2; y: root.list-y - 16px; width: 48px; height: 4px; border-radius: 2px;
+            x: (root.cw - 48px) / 2; y: root.list-y - 14px; width: 48px; height: 4px; border-radius: 2px;
             background: Theme.on-surface-variant.with-alpha(0.45);
         }
         if !root.land: TouchArea {
-            x: (root.cw - 120px) / 2; y: root.list-y - 32px; width: 120px; height: 32px;
+            x: (root.cw - 120px) / 2; y: root.list-y - 24px; width: 120px; height: 24px;
             clicked => { root.e = root.e0 > 0.5 ? 0 : 1; root.e0 = root.e; }
         }
     }

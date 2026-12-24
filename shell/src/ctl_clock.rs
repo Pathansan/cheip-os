@@ -405,15 +405,29 @@ fn tick() {
 
 /// Suoneria a ripetizione e schermata a tutto schermo
 fn ring(ui: &AppWindow, kind: &str, label: &str, title: &str) {
+    // with the screen off the clock is a little behind
+    crate::controller::push_clock_force(ui);
     let g = ui.global::<Clock>();
     g.set_ring_kind(kind.into());
     g.set_ring_label(label.into());
     g.set_ring_time(if kind == "timer" { title.into() } else { ui.global::<Sys>().get_time() });
     g.set_ringing(true);
+    // the page with Stop is worth nothing on a dark screen
+    crate::controller::wake_screen();
+    let since = std::time::Instant::now();
     C.with(|c| {
         let t = slint::Timer::default();
-        let play = || {
+        let play = move || {
             if let Some(ui) = ui_handle() {
+                // nobody there: quiet after ten minutes, the battery is not for this
+                if since.elapsed() > Duration::from_secs(600) {
+                    slint::Timer::single_shot(Duration::from_millis(0), || {
+                        if let Some(ui) = ui_handle() {
+                            stop_ring(&ui);
+                        }
+                    });
+                    return;
+                }
                 // alarms and timers have their own sound, not the ringtone
                 let sys = ui.global::<Sys>();
                 crate::controller::play_system(crate::feedback::Sound::Alarm(sys.get_alarm_tone()), sys.get_alarm_volume().max(0.05));

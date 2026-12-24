@@ -960,10 +960,14 @@ fn standby_keep(st: &State) -> Vec<String> {
 fn standby_clean() {
     let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
     let Ok(mut s) = st.try_borrow_mut() else { return };
-    if !s.screen_off || s.call.is_some() || s.store.data.prefs.get("p_standby_clean").map(|v| v == "0").unwrap_or(false) {
+    if !s.screen_off || s.call.is_some() || s.store.data.prefs.get("p_standby_clean").map(|v| v == "0").unwrap_or(crate::ctl_rotate::n9()) {
         return;
     }
-    let keep = standby_keep(&s);
+    #[allow(unused_mut)]
+    let mut keep = standby_keep(&s);
+    // what plays with the screen off goes on
+    #[cfg(feature = "native")]
+    keep.extend(s.recents.iter().filter(|r| crate::ctl_wl::playing_behind(&r.id)).map(|r| r.id.clone()));
     // an Android app still opening (Android starting): nothing is closed
     #[cfg(feature = "native")]
     if crate::ctl_wl::android_pending() {
@@ -2908,8 +2912,24 @@ pub fn planned_restart() -> ! {
 const TIMEOUTS: [u64; 6] = [15, 30, 60, 120, 300, 0];
 
 /// Every second: turn the screen off after the chosen time without touches
+/// Light the screen for something that needs an answer (an alarm, a timer)
+pub fn wake_screen() {
+    slint::Timer::single_shot(std::time::Duration::from_millis(0), || {
+        let Some(st) = shared() else { return };
+        let off = st.try_borrow().map(|s| s.live && s.screen_off).unwrap_or(false);
+        if off {
+            on_key(crate::keys::Key::Power);
+        }
+    });
+}
+
 fn screen_timeout_tick(ui: &AppWindow) {
     let Some(st) = shared() else { return };
+    // an alarm rings: lit until it is answered
+    if ui.global::<crate::Clock>().get_ringing() {
+        crate::keys::touch_activity();
+        return;
+    }
     let idx = ui.global::<Sys>().get_screen_timeout().clamp(0, 5) as usize;
     let limit = TIMEOUTS[idx];
     if limit == 0 {
@@ -4281,6 +4301,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         if let Some(c) = s.store.data.prefs.get("weather_city") {
             ui.global::<Sys>().set_weather_city(c.clone().into());
             if let Ok(mut g) = WEATHER_CITY.lock() { *g = c.clone(); }
+        }
+        if crate::ctl_rotate::n9() {
+            // room for paused apps to stay open; the switch still turns it on
+            ui.global::<Sys>().set_standby_clean(false);
         }
         for (k, v) in s.store.data.prefs.iter() {
             if let (Some(name), Ok(v)) = (k.strip_prefix("p_"), v.parse::<i32>()) {

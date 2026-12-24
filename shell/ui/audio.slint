@@ -113,6 +113,7 @@ export component NowFull inherits Rectangle {
 }
 
 export component MusicApp inherits Rectangle {
+    init => { Music.opened(); }
     background: Theme.surface;
     StatusBar { y: 0; width: parent.width; }
     // landscape and tablets: title and shuffle on the left, the songs on the right

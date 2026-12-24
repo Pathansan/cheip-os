@@ -766,8 +766,12 @@ export component CheipLoader inherits Rectangle {
     width: root.size; height: root.size;
     // The Cheip star (the scalloped core of the logo) turning, with a soft
     // breath: one loader for the whole system
-    property <float> t: root.running ? mod(animation-tick() / 1ms, 1600) / 1600 : 0;
-    property <float> b: root.running ? (1 - cos(mod(animation-tick() / 1ms, 1100) / 1100 * 360deg)) / 2 : 0;
+    // Twenty steps a second, not one per frame: at 60 fps it took a third of
+    // the N9's only core away from the app it was waiting for
+    property <duration> at: 0ms;
+    Timer { interval: 50ms; running: root.running; triggered => { root.at += 50ms; } }
+    property <float> t: root.running ? mod(root.at / 1ms, 1600) / 1600 : 0;
+    property <float> b: root.running ? (1 - cos(mod(root.at / 1ms, 1100) / 1100 * 360deg)) / 2 : 0;
     Path {
         x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
         width: root.size * 0.86; height: self.width;

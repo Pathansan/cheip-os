@@ -305,21 +305,44 @@ fn push_lists(ui: &AppWindow) {
     });
 }
 
+/// The song files on the phone, in order
+fn song_files() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+    let mut found = Vec::new();
+    for d in ["Music", "Downloads", "Documents", ""] {
+        let root = home.join(d);
+        let depth = if d.is_empty() { 1 } else { 6 };
+        walk(&root, depth, &mut found);
+    }
+    found.sort();
+    found.dedup();
+    found.truncate(2000);
+    found
+}
+
+/// Music opened: songs copied or downloaded since the last look are read,
+/// nothing happens when the files are the same
+fn look_for_new() {
+    let had: Vec<PathBuf> = TRACKS.with(|t| t.borrow().iter().map(|t| t.path.clone()).collect());
+    crate::bg(move || {
+        if song_files() == had {
+            return;
+        }
+        let _ = slint::invoke_from_event_loop(|| {
+            // the song playing is known by its place in the list: later then
+            let playing = NOW.with(|n| matches!(*n.borrow(), Some(Now::Track(_))));
+            if let (false, Some(ui)) = (playing, controller::ui_handle()) {
+                scan_music(&ui);
+            }
+        });
+    });
+}
+
 pub fn scan_music(ui: &AppWindow) {
     ui.global::<Music>().set_scanning(true);
     crate::bg(|| {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
-        let mut found = Vec::new();
-        for d in ["Music", "Downloads", "Documents", ""] {
-            let root = home.join(d);
-            let depth = if d.is_empty() { 1 } else { 6 };
-            walk(&root, depth, &mut found);
-        }
-        found.sort();
-        found.dedup();
-        let tracks: Vec<Track> = found
+        let tracks: Vec<Track> = song_files()
             .into_iter()
-            .take(2000)
             .map(|p| {
                 let m = crate::media::audio_meta(&p);
                 let cover = m.cover.as_ref().and_then(|b| {
@@ -585,6 +608,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
         let path = TRACKS.with(|t| t.borrow()[first].path.clone());
         play_uri(&ui, Now::Track(first), "", Some(&path));
     });
+    m.on_opened(look_for_new);
     m.on_rescan(|| {
         if let Some(ui) = controller::ui_handle() {
             scan_music(&ui);

@@ -509,6 +509,11 @@ fn stop_player(ui: &AppWindow, st: &mut State) {
 
 thread_local! {
     /// What plays a video from the network: set once the app is wired
+    /// The app a network video was opened from: closing the video goes back there
+    static CAME_FROM: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// The video was closed while it was still being looked up: it does not
+    /// open by itself when it is found
+    static GIVEN_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PLAY_URL: std::cell::RefCell<Option<std::rc::Rc<dyn Fn(&str, &str)>>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -521,6 +526,14 @@ pub fn play_url(url: &str, title: &str) -> bool {
 }
 
 fn show_url(ui: &AppWindow, st: &mut State, url: &str, title: &str) {
+    let loading = url.is_empty() && title.ends_with('…');
+    if GIVEN_UP.with(|g| g.replace(false)) && !loading {
+        return;
+    }
+    let sh = ui.global::<Shell>();
+    if sh.get_app_open() && sh.get_app_id() != "files" {
+        CAME_FROM.with(|c| *c.borrow_mut() = Some(sh.get_app_id().to_string()));
+    }
     if !ensure_player(ui, st) {
         return;
     }
@@ -537,7 +550,8 @@ fn show_url(ui: &AppWindow, st: &mut State, url: &str, title: &str) {
     }
     f.set_viewer_image(Image::default());
     f.set_viewer_title(title.into());
-    f.set_viewer_pos(if url.is_empty() { "Loading…" } else { "" }.into());
+    // a title that is no "…" with nothing to play: what went wrong
+    f.set_viewer_pos(if loading { "Loading…" } else { "" }.into());
     f.set_playing(!url.is_empty());
     f.set_viewer("video".into());
     let w = ui.as_weak();
@@ -612,6 +626,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 f.set_viewer_title(e.name.into());
                 f.set_viewer_pos("".into());
                 f.set_playing(true);
+                CAME_FROM.with(|c| c.borrow_mut().take());
                 f.set_viewer("video".into());
             }
             Kind::Audio => {
@@ -685,11 +700,24 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     }));
     f.on_close_viewer(with!(ui, st, |ui, s| {
         let f = ui.global::<Files>();
+        let from = CAME_FROM.with(|c| c.borrow_mut().take());
         if f.get_viewer() == "video" {
             if let Some(p) = s.fx.player.as_mut() {
                 p.stop();
             }
             f.set_playing(false);
+            if f.get_viewer_pos() == "Loading…" {
+                GIVEN_UP.with(|g| g.set(true));
+            }
+            if let Some(app) = from {
+                let w = ui.as_weak();
+                slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+                    if let Some(ui) = w.upgrade() {
+                        let sz = ui.window().size().to_logical(ui.window().scale_factor());
+                        ui.global::<Shell>().invoke_open_app(app.into(), sz.width / 2.0 - 28.0, sz.height / 2.0, 56.0);
+                    }
+                });
+            }
         }
         f.set_viewer("".into());
         f.set_viewer_image(Image::default());
@@ -865,7 +893,7 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
                 return;
             }
             // a video being watched counts as using the phone: the screen stays on
-            if f.get_viewer() == "video" && p.is_playing() && ui.global::<Shell>().get_app_open() && !ui.global::<Shell>().get_screen_off() {
+            if f.get_viewer() == "video" && (p.is_playing() || f.get_viewer_pos() == "Loading…") && ui.global::<Shell>().get_app_open() && !ui.global::<Shell>().get_screen_off() {
                 crate::keys::LAST_ACTIVITY.store(crate::keys::mono_secs(), std::sync::atomic::Ordering::Relaxed);
             }
             let (pos, dur) = (p.position(), p.duration());

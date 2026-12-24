@@ -181,7 +181,14 @@ pub fn command(id: &str) -> Option<Vec<String>> {
     let c = by_id(id)?;
     let text = std::fs::read_to_string(desktop_path(c)).ok()?;
     let exec = desktop_field(&text, "Exec")?;
-    let argv: Vec<String> = exec.split_whitespace().filter(|a| !a.starts_with('%')).map(|a| a.trim_matches('"').to_string()).collect();
+    let mut argv: Vec<String> = exec.split_whitespace().filter(|a| !a.starts_with('%')).map(|a| a.trim_matches('"').to_string()).collect();
+    // a starter of the phone's own for this program wins over the package's
+    if let Some(name) = argv.first().and_then(|a| a.strip_prefix("/usr/bin/")) {
+        let own = format!("/usr/local/bin/{name}");
+        if Path::new(&own).exists() {
+            argv[0] = own;
+        }
+    }
     (!argv.is_empty()).then_some(argv)
 }
 

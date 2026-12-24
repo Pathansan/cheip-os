@@ -795,7 +795,7 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
         g.set_perm_mic(crate::perms::allowed(id, "mic"));
         let about = if c.about.is_empty() { c.summary } else { c.about };
         g.set_detail_desc(if c.hidden { format!("Not tested on this phone. It may be slow or made for a bigger screen.\n\n{about}").into() } else { about.into() });
-        g.set_detail_meta(format!("Linux app  ·  {}  ·  from the Debian repositories, signed", c.pkg).into());
+        g.set_detail_meta(format!("Linux app  ·  {}  ·  from the Alpine repositories, signed", c.pkg).into());
         g.set_detail_shots(ModelRc::default());
         g.set_detail_open(true);
         return;

@@ -325,7 +325,9 @@ export component AppWindow inherits Window {
             if Shell.wl-app: WlView {
                 width: parent.width; height: parent.height;
                 full: root.web-full;
-                bottom: Shell.app-id == "browser" && !root.web-desk && !root.web-full ? 64px : 0px;
+                bottom: Shell.app-id == "browser" && !root.web-desk && !root.web-full ? 64px
+                    // Linux apps put their tabs at the very bottom: keep them clear of the gesture bar
+                    : (Shell.app-id != "browser" && !Sys.nav-buttons && root.bottom-h == 0px ? 16px : 0px);
                 top-extra: Shell.app-id == "browser" && root.web-desk ? 92px : 0px;
             }
             // The Calculator as its own program draws the same page: the
@@ -503,7 +505,8 @@ export component AppWindow inherits Window {
 
     // Gesture navigation (chosen in Settings): short swipe up = home, long = recents.
     // Lite: the app does not follow the finger, the gesture is judged on release
-    if root.unlocked && !root.kb-open && !Sys.nav-buttons: gbar := Rectangle {
+    // Over an app it works with the keyboard open too (its strip is below the keys)
+    if root.unlocked && (!root.kb-open || Shell.app-open) && !Sys.nav-buttons: gbar := Rectangle {
         // a turned phone is only 360 px tall: a slightly taller strip than
         // upright and a shorter swipe for the recent apps (170 px was half
         // the screen). Not more: at 84 px it took every scroll that began in
@@ -939,7 +942,7 @@ export component AppWindow inherits Window {
     changed app-open-now => { kb-sink.focus(); }
     changed app-now => { kb-sink.focus(); }
     changed screen-now => { kb-sink.focus(); }
-    changed off-now => { kb-sink.focus(); }
+    changed off-now => { kb-sink.focus(); Shell.wl-kb = false; }
     kb := Keyboard {
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
@@ -949,6 +952,11 @@ export component AppWindow inherits Window {
         y: root.kb-open ? root.height - self.height : root.height;
         animate y { duration: Theme.fast; easing: Theme.ease; }
         visible: self.y < root.height - 0.5px;
+    }
+    // the gesture bar again, on top of the keyboard
+    if root.kb-open && root.unlocked && Shell.app-open && !Sys.nav-buttons: Rectangle {
+        y: root.height - 10px; width: 108px; height: 5px; border-radius: 2.5px;
+        background: Theme.on-surface.with-alpha(0.6);
     }
 
     if Sys.show-fps: Rectangle {

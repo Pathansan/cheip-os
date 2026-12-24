@@ -652,7 +652,8 @@ export component FilesApp inherits Rectangle {
             Rectangle {
                 x: (parent.width - 72px) / 2; y: (parent.height - 72px) / 2; width: 72px; height: 72px; border-radius: 36px;
                 background: #000000a0;
-                Icon { d: Files.playing ? Icons.pause : Icons.play; size: 26px; weight: 2.4px; }
+                if Files.viewer-pos != "Loading…": Icon { d: Files.playing ? Icons.pause : Icons.play; size: 26px; weight: 2.4px; }
+                if Files.viewer-pos == "Loading…": CheipLoader { size: 56px; }
                 // hidden, the first tap only shows them
                 TouchArea { enabled: root.chrome; clicked => { Files.play-pause(); } }
             }

@@ -274,6 +274,9 @@ struct State {
     seat: Seat<State>,
     wins: Vec<Win>,
     popups: Vec<(PopupSurface, u32)>,
+    /// The popups that took the touch: menus and dropdowns. A cursor handle or
+    /// the Copy/Paste bubble is a popup too, without taking it
+    menus: Vec<PopupSurface>,
     next_id: u32,
     shown: Option<u32>,
     size: (i32, i32),
@@ -555,6 +558,7 @@ impl XdgShellHandler for State {
         }
     }
     fn popup_destroyed(&mut self, surface: PopupSurface) {
+        self.menus.retain(|p| *p != surface);
         if let Some(i) = self.popups.iter().position(|(p, _)| *p == surface) {
             let (_, id) = self.popups.remove(i);
             if let Some(w) = self.wins.iter_mut().find(|w| w.id == id) {
@@ -562,7 +566,9 @@ impl XdgShellHandler for State {
             }
         }
     }
-    fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
+    fn grab(&mut self, surface: PopupSurface, _: wl_seat::WlSeat, _: Serial) {
+        self.menus.push(surface);
+    }
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
         let g = self.popup_geometry(&surface, &positioner);
         surface.with_pending_state(|s| s.geometry = g);
@@ -1217,7 +1223,10 @@ impl State {
         }
         // a menu or a dropdown open: no keyboard over it (GTK keeps the text
         // field active behind its popovers, and the keyboard covered the list)
-        let want = self.text_active() && self.popups.is_empty();
+        // The cursor handle GTK shows after a tap in a field is no menu: with
+        // it counted the keyboard went away and nothing could be typed
+        self.menus.retain(|p| p.alive());
+        let want = self.text_active() && self.menus.is_empty();
         if want != self.kb_wanted && std::env::var_os("CHEIP_WL_DEBUG").is_some() {
             eprintln!("text input: active {want}, focused instances {n}");
         }
@@ -1436,6 +1445,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 seat,
                 wins: Vec::new(),
                 popups: Vec::new(),
+                menus: Vec::new(),
                 next_id: 0,
                 shown: None,
                 size: (360, 612),

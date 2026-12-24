@@ -14,9 +14,13 @@ pub fn is_dark(mode: i32) -> bool {
     }
 }
 
+/// The look on screen now, for the Linux apps started from here
+pub static DARK_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// Applica allo schermo l'aspetto salvato
 pub fn apply_from(ui: &AppWindow, st: &State) {
     let c = &st.store.data.style;
+    DARK_NOW.store(is_dark(c.theme_mode) || c.scheme == crate::style::AMOLED, std::sync::atomic::Ordering::Relaxed);
     let g = ui.global::<Style>();
     // source() reads the scheme (AMOLED takes the Lumia colours)
     g.set_scheme(c.scheme);
