@@ -13,6 +13,8 @@ import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar }
 import { TwentyApp, TowerApp } from "games.slint";
 import { WeatherApp } from "weather.slint";
 import { MailApp } from "mail.slint";
+import { TasksApp, TasksG, TaskRow, MoneyApp, MoneyG, MoneyRow, MoneyCat, ConvertApp, ConvG, ConvRow, CodesApp, CodesG, CodeRow, NewsApp, NewsG, NewsRow, NewsFeed, HabitsApp, HabitsG, HabitRow, HabitDay } from "daily.slint";
+export { TasksG, TaskRow, MoneyG, MoneyRow, MoneyCat, ConvG, ConvRow, CodesG, CodeRow, NewsG, NewsRow, NewsFeed, HabitsG, HabitRow, HabitDay }
 import { RemoteApp } from "remote.slint";
 import { NovaApp, NovaCall, NovaCallBar, Nova, NovaChat, NovaMsg, NovaReact, NovaLink, Ink } from "../../apps/novagram/ui/app.slint";
 export { Nova, NovaChat, NovaMsg, NovaReact, NovaLink }
@@ -133,7 +135,8 @@ export component AppWindow inherits Window {
     // clock and battery updates cost almost nothing (0.6.0 kept redrawing
     // the whole interface behind it: battery drain while locked)
     property <bool> awake: !Shell.screen-off;
-    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "phone" || Shell.app-id == "messages" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "detox" || Shell.app-id == "2048" || Shell.app-id == "tower" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "novagram" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "remote";
+    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "phone" || Shell.app-id == "messages" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "detox" || Shell.app-id == "2048" || Shell.app-id == "tower" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "novagram" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "remote" || root.daily;
+    property <bool> daily: Shell.app-id == "tasks" || Shell.app-id == "money" || Shell.app-id == "convert" || Shell.app-id == "codes" || Shell.app-id == "news" || Shell.app-id == "habits";
 
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
@@ -368,6 +371,12 @@ export component AppWindow inherits Window {
                 CodeApp { }
                 StatusBar { y: 0; width: parent.width; }
             }
+            if Shell.app-id == "tasks": TasksApp { }
+            if Shell.app-id == "money": MoneyApp { }
+            if Shell.app-id == "convert": ConvertApp { }
+            if Shell.app-id == "codes": CodesApp { }
+            if Shell.app-id == "news": NewsApp { }
+            if Shell.app-id == "habits": HabitsApp { }
             if Shell.app-id == "music": MusicApp { }
             if Shell.app-id == "radio": RadioApp { }
             if Shell.app-id == "calendar": CalendarApp { }
@@ -457,6 +466,12 @@ export component AppWindow inherits Window {
             if ((Shell.app-id == "music" || Shell.app-id == "radio") && Audio.full) { Audio.full = false; return; }
             if (Shell.app-id == "radio" && Radio.pod-open) { Radio.pod-open = false; return; }
             if (Shell.app-id == "weather" && Weather.adding) { Weather.adding = false; return; }
+            if (Shell.app-id == "tasks" && (TasksG.sheet || TasksG.naming)) { TasksG.sheet = false; TasksG.naming = false; return; }
+            if (Shell.app-id == "money" && (MoneyG.sheet || MoneyG.budgeting)) { MoneyG.sheet = false; MoneyG.budgeting = false; return; }
+            if (Shell.app-id == "codes" && (CodesG.sheet || CodesG.asking >= 0)) { CodesG.sheet = false; CodesG.asking = -1; return; }
+            if (Shell.app-id == "news" && NewsG.picking) { NewsG.picking = false; return; }
+            if (Shell.app-id == "news" && NewsG.reading) { NewsG.reading = false; return; }
+            if (Shell.app-id == "habits" && (HabitsG.sheet || HabitsG.asking >= 0)) { HabitsG.sheet = false; HabitsG.asking = -1; return; }
             if (Shell.app-id == "code" && CodeG.naming > 0) { CodeG.naming = 0; return; }
             if (Shell.app-id == "code" && CodeG.ask-close >= 0) { CodeG.ask-close = -1; return; }
             if (Shell.app-id == "code" && CodeG.panel > 0) { CodeG.panel = 0; return; }

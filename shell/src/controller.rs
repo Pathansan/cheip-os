@@ -134,7 +134,7 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 28] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
@@ -157,6 +157,12 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
     ("maps", "Maps", false),
     ("code", "Code", false),
     ("remote", "Remote", false),
+    ("tasks", "Tasks", false),
+    ("money", "Money", false),
+    ("convert", "Convert", false),
+    ("codes", "Codes", false),
+    ("news", "News", false),
+    ("habits", "Habits", false),
 ];
 
 /// Apps for hardware not every device has: they exist only where the device
@@ -173,7 +179,7 @@ pub fn supported(id: &str) -> bool {
 }
 
 /// Cheip apps that start out of the home: installed from the Store
-pub const OPTIONAL_APPS: [&str; 8] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps", "code"];
+pub const OPTIONAL_APPS: [&str; 14] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps", "code", "tasks", "money", "convert", "codes", "news", "habits"];
 
 /// System apps that stay (no "Uninstall"): calls, texts, the clock and
 /// alarms, plus Settings and the Store (without them nothing could be put back)
@@ -194,6 +200,8 @@ pub fn wipe_app_data(d: &mut crate::store::Data, id: &str) {
         "maps" => crate::ctl_maps::forget(),
         #[cfg(feature = "native")]
         "code" => crate::ctl_code::forget(),
+        #[cfg(feature = "native")]
+        "tasks" | "money" | "convert" | "codes" | "news" | "habits" => crate::ctl_daily::forget(id),
         _ => {}
     }
     let pre = format!("{id}_");
@@ -260,6 +268,12 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
+        "tasks" => i.get_app_tasks(),
+        "money" => i.get_app_money(),
+        "convert" => i.get_app_convert(),
+        "codes" => i.get_app_codes(),
+        "news" => i.get_app_news(),
+        "habits" => i.get_app_habits(),
         "linux.amberol" => i.get_music_f(),
         "linux.foliate" => i.get_doc_f(),
         "linux.tuba" => i.get_message_f(),
@@ -3494,6 +3508,11 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 }
             });
         }
+        #[cfg(feature = "native")]
+        if matches!(id.as_str(), "tasks" | "money") {
+            let id = id.to_string();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || crate::ctl_daily::opened(&id));
+        }
         let was_recent = s.recents.iter().any(|r| r.id == id.as_str());
         s.recents.retain(|r| r.id != id.as_str());
         crate::ctl_mem::revived(id.as_str());
@@ -4242,6 +4261,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_maps::wire(ui);
     #[cfg(feature = "native")]
     crate::ctl_code::wire(ui);
+    #[cfg(feature = "native")]
+    crate::ctl_daily::wire(ui);
     crate::ctl_audio::wire(ui, &st);
     #[cfg(feature = "native")]
     crate::ctl_browser::wire(ui);

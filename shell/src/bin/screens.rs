@@ -381,6 +381,55 @@ fn main() {
         }
         return;
     }
+    // CHEIP_ONLY=daily: the everyday apps with sample data, and their sheets
+    if std::env::var("CHEIP_ONLY").map(|v| v == "daily").unwrap_or(false) {
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        let ids = ["tasks", "money", "convert", "codes", "news", "habits"];
+        if let Ok(mut on) = cheip_shell::controller::OPTIONAL_ON.lock() {
+            on.extend(ids.map(String::from));
+        }
+        // empty first, as after installing them
+        if std::env::var("CHEIP_EMPTY").is_err() {
+            cheip_shell::ctl_daily::preview(&ui);
+        }
+        for id in ids {
+            open(id);
+            ctx.advance(900);
+            ctx.shot(id);
+            match id {
+                "tasks" => {
+                    let g = ui.global::<TasksG>();
+                    if let Some(t) = g.get_rows().row_data(0) {
+                        g.set_cur(t);
+                    }
+                    g.set_sheet(true);
+                }
+                "money" => {
+                    ui.global::<MoneyG>().set_view(1);
+                    ctx.advance(600);
+                    ctx.shot("money-kinds");
+                    ui.global::<MoneyG>().set_sheet(true);
+                }
+                "convert" => ui.global::<ConvG>().invoke_pick(if std::env::var("CHEIP_EMPTY").is_err() { 0 } else { 3 }),
+                "codes" => ui.global::<CodesG>().set_sheet(true),
+                "news" => {
+                    ui.global::<NewsG>().invoke_read(0);
+                    ctx.advance(600);
+                    ctx.shot("news-story");
+                    ui.global::<NewsG>().set_reading(false);
+                    ui.global::<NewsG>().set_picking(true);
+                }
+                _ => ui.global::<HabitsG>().set_sheet(true),
+            }
+            ctx.advance(900);
+            ctx.shot(&format!("{id}-2"));
+            shell.invoke_close_app();
+            ctx.advance(600);
+        }
+        return;
+    }
     // CHEIP_ONLY=remote: the TV remote (phones with an infrared blaster):
     // the keys, the brand list and the guided "Find my TV"
     if std::env::var("CHEIP_ONLY").map(|v| v == "remote").unwrap_or(false) {
