@@ -69,6 +69,43 @@ jobs:
           name: cheip-shell-n9
           path: out/
 
+  pictures:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    steps:
+      - name: Tools and libraries
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git gcc g++ make cmake pkg-config clang python3 ffmpeg mupdf-tools \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav libfontconfig-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev \
+            libseat-dev libegl-dev fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          prefix-key: n9-pipe-pictures-v1
+          cache-on-failure: true
+      - name: Pictures
+        shell: bash
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0", CHEIP_ONLY: pipe }
+        run: |
+          set -euo pipefail
+          cargo build --no-default-features --features screens --bin cheip-screens
+          B=target/debug/cheip-screens
+          $B ../shots/upright
+          CHEIP_W=854 CHEIP_H=480 $B ../shots/side
+          CHEIP_W=1280 CHEIP_H=720 $B ../shots/wide
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: shots/
+
   test:
     runs-on: ubuntu-24.04
     container: debian:trixie
@@ -90,23 +127,7 @@ jobs:
           workspaces: shell
           prefix-key: n9-pipe-test-v1
           cache-on-failure: true
-      - name: Pictures
-        shell: bash
-        working-directory: shell
-        env: { CARGO_PROFILE_DEV_DEBUG: "0", CHEIP_ONLY: pipe }
-        run: |
-          set -euo pipefail
-          cargo build --no-default-features --features screens --bin cheip-screens
-          B=target/debug/cheip-screens
-          $B ../shots/upright
-          CHEIP_W=854 CHEIP_H=480 $B ../shots/side
-          CHEIP_W=1280 CHEIP_H=720 $B ../shots/wide
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pictures
-          path: shots/
       - name: Tests
-        if: always()
         working-directory: shell
         env: { CARGO_PROFILE_DEV_DEBUG: "0" }
         run: cargo test --no-default-features --features screens --lib
