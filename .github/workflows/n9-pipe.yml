@@ -1,0 +1,120 @@
+name: N9 shell with Pipe (ARM build, tests, pictures)
+
+# The shell for the owner's Nokia N9, built as on the desk (Debian trixie,
+# Cortex-A8, Thumb-2, direct KMS). Artifacts only: nothing is released.
+on:
+  push:
+    branches: [port/n9-pipe]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n9-pipe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.100.1"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    steps:
+      - name: Tools and ARM libraries
+        run: |
+          dpkg --add-architecture armhf && apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git file python3 pkg-config cmake clang build-essential crossbuild-essential-armhf \
+            libgstreamer1.0-dev:armhf libgstreamer-plugins-base1.0-dev:armhf libfontconfig-dev:armhf libfreetype-dev:armhf \
+            libxkbcommon-dev:armhf libxkbcommon-x11-dev:armhf libwayland-dev:armhf libx11-dev:armhf libxcursor-dev:armhf libxi-dev:armhf \
+            libxrandr-dev:armhf libegl-dev:armhf libgles-dev:armhf libudev-dev:armhf libinput-dev:armhf
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+          targets: armv7-unknown-linux-gnueabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          prefix-key: n9-pipe-arm-v1
+          cache-on-failure: true
+      - name: Build
+        shell: bash
+        working-directory: shell
+        env:
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_LIBDIR: /usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+          AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
+          RUSTFLAGS: "-C target-cpu=cortex-a8 -C target-feature=+neon,+vfp3,-vfp4,+thumb-mode -C relocation-model=static"
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "32"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+          BINDGEN_EXTRA_CLANG_ARGS: "--target=arm-linux-gnueabihf -I/usr/include/arm-linux-gnueabihf"
+        run: |
+          set -euo pipefail
+          cargo build --release --target armv7-unknown-linux-gnueabihf --no-default-features --features device --bin cheip-shell
+          mkdir -p ../out
+          cp target/armv7-unknown-linux-gnueabihf/release/cheip-shell ../out/cheip-shell-glibc
+          arm-linux-gnueabihf-strip ../out/cheip-shell-glibc
+          file ../out/cheip-shell-glibc; ls -l ../out; cd ../out && sha256sum cheip-shell-glibc | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheip-shell-n9
+          path: out/
+
+  test:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    steps:
+      - name: Tools and libraries
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git gcc g++ make cmake pkg-config clang python3 ffmpeg mupdf-tools \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav libfontconfig-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev \
+            libseat-dev libegl-dev fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          prefix-key: n9-pipe-test-v1
+          cache-on-failure: true
+      - name: Pictures
+        shell: bash
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0", CHEIP_ONLY: pipe }
+        run: |
+          set -euo pipefail
+          cargo build --no-default-features --features screens --bin cheip-screens
+          B=target/debug/cheip-screens
+          $B ../shots/upright
+          CHEIP_W=854 CHEIP_H=480 $B ../shots/side
+          CHEIP_W=1280 CHEIP_H=720 $B ../shots/wide
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: shots/
+      - name: Tests
+        if: always()
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0" }
+        run: cargo test --no-default-features --features screens --lib
+      # YouTube often turns away the addresses of data centres: a failure
+      # here says little, so it does not make the run red
+      - name: Playing from YouTube
+        if: always()
+        continue-on-error: true
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0" }
+        run: timeout 300 cargo test --no-default-features --features screens --lib -- --ignored --nocapture plays_online
