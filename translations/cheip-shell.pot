@@ -174,7 +174,7 @@ msgstr ""
 msgid " ticked items"
 msgstr ""
 
-#: shell/ui/apps.slint:592
+#: shell/ui/apps.slint:604
 msgid "Starting camera…"
 msgstr ""
 
@@ -194,7 +194,7 @@ msgstr ""
 msgid "Looking for your songs…"
 msgstr ""
 
-#: shell/ui/audio.slint:132 apps/pipe/ui/app.slint:480
+#: shell/ui/audio.slint:132 apps/pipe/ui/app.slint:487
 msgid "Shuffle"
 msgstr ""
 
@@ -314,11 +314,11 @@ msgstr ""
 msgid "Snooze"
 msgstr ""
 
-#: shell/ui/data.slint:896 shell/ui/files.slint:144 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:898 shell/ui/files.slint:144 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr ""
 
-#: shell/ui/data.slint:1027 shell/ui/settings.slint:289 shell/ui/webchrome.slint:277
+#: shell/ui/data.slint:1029 shell/ui/settings.slint:289 shell/ui/webchrome.slint:277
 msgid "Settings"
 msgstr ""
 
@@ -426,7 +426,7 @@ msgstr ""
 msgid "Empty folder. Paste here, or open another one"
 msgstr ""
 
-#: shell/ui/files.slint:307 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:432
+#: shell/ui/files.slint:307 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:439
 msgid "Nothing here"
 msgstr ""
 
@@ -506,7 +506,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: shell/ui/files.slint:741 apps/pipe/ui/app.slint:246 apps/pipe/ui/app.slint:492
+#: shell/ui/files.slint:741 apps/pipe/ui/app.slint:251 apps/pipe/ui/app.slint:499
 msgid "Try again"
 msgstr ""
 
@@ -742,59 +742,59 @@ msgstr ""
 msgid "Cheip OS"
 msgstr ""
 
-#: shell/ui/main.slint:775
+#: shell/ui/main.slint:776
 msgid "Write an answer"
 msgstr ""
 
-#: shell/ui/main.slint:988
+#: shell/ui/main.slint:989
 msgid "Power off"
 msgstr ""
 
-#: shell/ui/main.slint:989 shell/ui/screens.slint:2361
+#: shell/ui/main.slint:990 shell/ui/screens.slint:2361
 msgid "Restart"
 msgstr ""
 
-#: shell/ui/main.slint:990
+#: shell/ui/main.slint:991
 msgid "Lock"
 msgstr ""
 
-#: shell/ui/main.slint:1017
+#: shell/ui/main.slint:1018
 msgid "Restarting"
 msgstr ""
 
-#: shell/ui/main.slint:1017
+#: shell/ui/main.slint:1018
 msgid "Powering off"
 msgstr ""
 
-#: shell/ui/main.slint:1036 shell/ui/screens.slint:2351 shell/ui/settings.slint:341
+#: shell/ui/main.slint:1037 shell/ui/screens.slint:2351 shell/ui/settings.slint:341
 msgid "Cheip OS "
 msgstr ""
 
-#: shell/ui/main.slint:1036
+#: shell/ui/main.slint:1037
 msgid " is ready"
 msgstr ""
 
-#: shell/ui/main.slint:1041
+#: shell/ui/main.slint:1042
 msgid "Restart the "
 msgstr ""
 
-#: shell/ui/main.slint:1041
+#: shell/ui/main.slint:1042
 msgid " to finish the update. Your apps and data stay as they are."
 msgstr ""
 
-#: shell/ui/main.slint:1046
+#: shell/ui/main.slint:1047
 msgid "Later"
 msgstr ""
 
-#: shell/ui/main.slint:1047 shell/ui/settings.slint:828
+#: shell/ui/main.slint:1048 shell/ui/settings.slint:828
 msgid "Restart now"
 msgstr ""
 
-#: shell/ui/main.slint:1069 shell/ui/screens.slint:986
+#: shell/ui/main.slint:1070 shell/ui/screens.slint:986
 msgid "Charging · "
 msgstr ""
 
-#: shell/ui/main.slint:1069 shell/ui/screens.slint:718 shell/ui/screens.slint:986
+#: shell/ui/main.slint:1070 shell/ui/screens.slint:718 shell/ui/screens.slint:986
 msgid "Charging"
 msgstr ""
 
@@ -2542,7 +2542,7 @@ msgstr ""
 msgid "Groups"
 msgstr ""
 
-#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:452 apps/pipe/ui/app.slint:543
+#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:554
 msgid "Channels"
 msgstr ""
 
@@ -2966,187 +2966,187 @@ msgstr ""
 msgid "Discard"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:258 apps/pipe/ui/app.slint:632
+#: apps/pipe/ui/app.slint:263 apps/pipe/ui/app.slint:643
 msgid "Sound"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:300 apps/pipe/ui/app.slint:348
+#: apps/pipe/ui/app.slint:305 apps/pipe/ui/app.slint:353
 msgid "likes"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:315 apps/pipe/ui/app.slint:466
+#: apps/pipe/ui/app.slint:320 apps/pipe/ui/app.slint:473
 msgid "Following"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:315 apps/pipe/ui/app.slint:466
+#: apps/pipe/ui/app.slint:320 apps/pipe/ui/app.slint:473
 msgid "Follow"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:323 apps/pipe/ui/app.slint:479
+#: apps/pipe/ui/app.slint:328 apps/pipe/ui/app.slint:486
 msgid "Sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:324 apps/pipe/ui/app.slint:593 apps/pipe/ui/app.slint:630
+#: apps/pipe/ui/app.slint:329 apps/pipe/ui/app.slint:604 apps/pipe/ui/app.slint:641
 msgid "Download"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:331
+#: apps/pipe/ui/app.slint:336
 msgid "Related"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:331
+#: apps/pipe/ui/app.slint:336
 msgid "Comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:331
+#: apps/pipe/ui/app.slint:336
 msgid "About"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:348
+#: apps/pipe/ui/app.slint:353
 msgid "replies"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:351
+#: apps/pipe/ui/app.slint:356
 msgid "No comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:355
+#: apps/pipe/ui/app.slint:360
 msgid "More comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:408 apps/pipe/ui/app.slint:638
+#: apps/pipe/ui/app.slint:413 apps/pipe/ui/app.slint:649
 msgid "Picture"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:413
+#: apps/pipe/ui/app.slint:418
 msgid "360p is the most this processor plays smoothly. Downloads take the same size."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:414
+#: apps/pipe/ui/app.slint:419
 msgid "Go on with a related video"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:414
+#: apps/pipe/ui/app.slint:419
 msgid "When a video ends"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:415
+#: apps/pipe/ui/app.slint:420
 msgid "Keep playing out of sight"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:415
+#: apps/pipe/ui/app.slint:420
 msgid "The sound goes on, the picture rests"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:416
+#: apps/pipe/ui/app.slint:421
 msgid "Remember what I watch"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:416
+#: apps/pipe/ui/app.slint:421
 msgid "On this phone only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:417
+#: apps/pipe/ui/app.slint:422
 msgid "Delete the history"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:417
+#: apps/pipe/ui/app.slint:422
 msgid "Watched videos and searches"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:418
+#: apps/pipe/ui/app.slint:423
 msgid "Bring in channels"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:418
+#: apps/pipe/ui/app.slint:423
 msgid "From NewPipe or Google Takeout"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:419
+#: apps/pipe/ui/app.slint:424
 msgid "Save my channels to a file"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:419
+#: apps/pipe/ui/app.slint:424
 msgid "NewPipe can read it"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:420
+#: apps/pipe/ui/app.slint:425
 msgid "No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:432
+#: apps/pipe/ui/app.slint:439
 msgid "No downloads yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:432
+#: apps/pipe/ui/app.slint:439
 msgid "No channels yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:433
+#: apps/pipe/ui/app.slint:440
 msgid "Follow one, or bring yours in from Settings"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:445
+#: apps/pipe/ui/app.slint:452
 msgid "New videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:446
+#: apps/pipe/ui/app.slint:453
 msgid "Live now"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:452 apps/pipe/ui/app.slint:471 apps/pipe/ui/app.slint:543
+#: apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:478 apps/pipe/ui/app.slint:554
 msgid "Videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:452 apps/pipe/ui/app.slint:471
+#: apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:478
 msgid "Playlists"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:471
+#: apps/pipe/ui/app.slint:478
 msgid "Live"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:478
+#: apps/pipe/ui/app.slint:485
 msgid "Play all"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:533 apps/pipe/ui/app.slint:565
+#: apps/pipe/ui/app.slint:544 apps/pipe/ui/app.slint:576
 msgid "Search YouTube"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:543
+#: apps/pipe/ui/app.slint:554
 msgid "Library"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:590
+#: apps/pipe/ui/app.slint:601
 msgid "Play the sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:591
+#: apps/pipe/ui/app.slint:602
 msgid "Add to the queue"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:592 apps/pipe/ui/app.slint:603
+#: apps/pipe/ui/app.slint:603 apps/pipe/ui/app.slint:614
 msgid "Save in a playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:594
+#: apps/pipe/ui/app.slint:605
 msgid "Go to the channel"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:596
+#: apps/pipe/ui/app.slint:607
 msgid "Remove from this list"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:606 apps/pipe/ui/app.slint:614 apps/pipe/src/ui.rs:357
+#: apps/pipe/ui/app.slint:617 apps/pipe/ui/app.slint:625 apps/pipe/src/ui.rs:359
 msgid "New playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:621
+#: apps/pipe/ui/app.slint:632
 msgid "Create"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:631 apps/novagram/src/tg.rs:355
+#: apps/pipe/ui/app.slint:642 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr ""
 
@@ -3814,47 +3814,47 @@ msgstr ""
 msgid "Hold the microphone to record, let go to send"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:352 apps/pipe/src/ui.rs:807
+#: apps/pipe/src/ui.rs:354 apps/pipe/src/ui.rs:802
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:353 apps/pipe/src/ui.rs:1488
+#: apps/pipe/src/ui.rs:355 apps/pipe/src/ui.rs:1486
 msgid "Downloads"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:353 shell/src/ctl_store.rs:879
+#: apps/pipe/src/ui.rs:355 shell/src/ctl_store.rs:879
 msgid "Downloading…"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:353
+#: apps/pipe/src/ui.rs:355
 msgid "Kept in Videos and Music"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:481 apps/pipe/src/ui.rs:593 apps/pipe/src/ui.rs:966
+#: apps/pipe/src/ui.rs:483 apps/pipe/src/ui.rs:595 apps/pipe/src/ui.rs:961
 msgid "The network is switched off for this app"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:637
+#: apps/pipe/src/ui.rs:639
 msgid "No connection"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1024
+#: apps/pipe/src/ui.rs:1019
 msgid "YouTube gave nothing to play"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1030
+#: apps/pipe/src/ui.rs:1025
 msgid "No room left on the phone"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1393
+#: apps/pipe/src/ui.rs:1391
 msgid "Starting…"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1454
+#: apps/pipe/src/ui.rs:1452
 msgid "Saved in Music"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1454
+#: apps/pipe/src/ui.rs:1452
 msgid "Saved in Videos"
 msgstr ""
 
@@ -3866,51 +3866,51 @@ msgstr ""
 msgid "Couldn't save the screenshot"
 msgstr ""
 
-#: shell/src/controller.rs:1755
+#: shell/src/controller.rs:1756
 msgid "Charging: Battery Saver off"
 msgstr ""
 
-#: shell/src/controller.rs:2765
+#: shell/src/controller.rs:2766
 msgid "Apps updated. The screen comes back in a moment"
 msgstr ""
 
-#: shell/src/controller.rs:2894
+#: shell/src/controller.rs:2895
 msgid "The screen comes back in a moment with the new size"
 msgstr ""
 
-#: shell/src/controller.rs:3406
+#: shell/src/controller.rs:3407
 msgid "Could not change it"
 msgstr ""
 
-#: shell/src/controller.rs:3414
+#: shell/src/controller.rs:3415
 msgid "Android is not part of this system image"
 msgstr ""
 
-#: shell/src/controller.rs:3419
+#: shell/src/controller.rs:3420
 msgid "Android is busy, wait a moment"
 msgstr ""
 
-#: shell/src/controller.rs:3424
+#: shell/src/controller.rs:3425
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr ""
 
-#: shell/src/controller.rs:3434
+#: shell/src/controller.rs:3435
 msgid "Starting Android"
 msgstr ""
 
-#: shell/src/controller.rs:3703
+#: shell/src/controller.rs:3704
 msgid "Three at most: take one off first"
 msgstr ""
 
-#: shell/src/controller.rs:3767
+#: shell/src/controller.rs:3768
 msgid "Add the app from the Store first"
 msgstr ""
 
-#: shell/src/controller.rs:4093
+#: shell/src/controller.rs:4094
 msgid "Give the event a title"
 msgstr ""
 
-#: shell/src/controller.rs:4113
+#: shell/src/controller.rs:4114
 msgid "Event deleted"
 msgstr ""
 
@@ -4026,15 +4026,15 @@ msgstr ""
 msgid "The camera is turned off for this app in Settings > Apps"
 msgstr ""
 
-#: shell/src/ctl_camera.rs:152
+#: shell/src/ctl_camera.rs:152 shell/src/ctl_camera.rs:510
 msgid "Video recording is not available"
 msgstr ""
 
-#: shell/src/ctl_camera.rs:218
+#: shell/src/ctl_camera.rs:230
 msgid "The photo could not be taken"
 msgstr ""
 
-#: shell/src/ctl_camera.rs:321
+#: shell/src/ctl_camera.rs:338
 msgid "Camera stopped"
 msgstr ""
 
@@ -4106,7 +4106,7 @@ msgstr ""
 msgid "The microphone could not start"
 msgstr ""
 
-#: shell/src/ctl_pipe.rs:146
+#: shell/src/ctl_pipe.rs:145
 msgid "Choose the file with your channels"
 msgstr ""
 
@@ -4686,11 +4686,11 @@ msgstr ""
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr ""
 
-#: shell/src/lib.rs:137
+#: shell/src/lib.rs:139
 msgid "Sesto Calende"
 msgstr ""
 
-#: shell/src/lib.rs:138
+#: shell/src/lib.rs:140
 msgid "Mostly sunny"
 msgstr ""
 
