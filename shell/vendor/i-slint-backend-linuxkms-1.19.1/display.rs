@@ -202,7 +202,7 @@ pub(crate) mod noop_presenter {
 // when the screen is idle. Frames are only skipped or deferred, never sped
 // up: page flips stay aligned to the vsync as before.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 /// Frame rate chosen by the shell: 0 = dynamic, otherwise a cap in fps
 static FPS_SETTING: AtomicU32 = AtomicU32::new(60);
@@ -278,6 +278,14 @@ pub fn hold_full_rate(ms: u64) {
     HOLD_UNTIL_MS.fetch_max(now_ms() + ms, Ordering::Relaxed);
 }
 
+/// False when the display takes a frame at any time, and at once: simpledrm only copies it
+static WAITS_FOR_VSYNC: AtomicBool = AtomicBool::new(true);
+
+#[allow(unused)]
+pub(crate) fn set_waits_for_vsync(waits: bool) {
+    WAITS_FOR_VSYNC.store(waits, Ordering::Relaxed);
+}
+
 /// Per window: when the last frame was drawn and what Dynamic needs to know
 #[derive(Default)]
 pub(crate) struct FramePacer {
@@ -287,6 +295,14 @@ pub(crate) struct FramePacer {
     chain: std::cell::Cell<bool>,
     logged: std::cell::Cell<u64>,
     pub(crate) timer_armed: std::cell::Cell<bool>,
+    /// The refresh the last frame was for, by its start. Only kept without a vsync.
+    refresh: std::cell::Cell<Option<std::time::Instant>>,
+}
+
+const TIMER_STEP: std::time::Duration = std::time::Duration::from_millis(1);
+
+fn refresh_period(hz: u32) -> std::time::Duration {
+    std::time::Duration::from_nanos(1_000_000_000 / hz as u64)
 }
 
 impl FramePacer {
@@ -302,6 +318,9 @@ impl FramePacer {
             } else {
                 eprintln!("fps: fixed {} (panel {panel} Hz)", setting.min(panel));
             }
+        }
+        if let Some(wait) = self.until_next_refresh(panel) {
+            return Some(wait);
         }
         let input = LAST_INPUT_MS.load(Ordering::Relaxed);
         if input != self.seen_input.replace(input) {
@@ -329,6 +348,33 @@ impl FramePacer {
         let min = std::time::Duration::from_micros(interval.saturating_sub(500_000 / panel as u64));
         let elapsed = last.elapsed();
         (elapsed < min).then(|| min - elapsed)
+    }
+
+    /// Without a vsync to wait for, nothing else holds the frames back to what the panel shows:
+    /// one for each refresh, at even distances, so that motion is even too
+    fn until_next_refresh(&self, panel: u32) -> Option<std::time::Duration> {
+        if WAITS_FOR_VSYNC.load(Ordering::Relaxed) {
+            return None;
+        }
+        let period = refresh_period(panel);
+        let elapsed = self.refresh.get()?.elapsed();
+        // The timers count in milliseconds
+        (elapsed + TIMER_STEP < period).then(|| period - elapsed)
+    }
+
+    /// A frame is about to be drawn
+    pub(crate) fn frame_starts(&self) {
+        let now = std::time::Instant::now();
+        let period = refresh_period(panel_refresh_hz().max(1));
+        let refresh = match self.refresh.get() {
+            // A frame that starts late doesn't move the ones after it
+            Some(last) if now - last < period * 4 => {
+                let passed = (now - last + TIMER_STEP).as_nanos() / period.as_nanos();
+                last + period * passed as u32
+            }
+            _ => now,
+        };
+        self.refresh.set(Some(refresh));
     }
 
     /// A frame was drawn; `animating`: animations still run after it

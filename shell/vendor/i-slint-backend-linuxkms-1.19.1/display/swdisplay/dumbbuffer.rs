@@ -3,7 +3,10 @@
 
 // cSpell: ignore Uyvy Vyuy Xbgr Yuyv Yvyu
 use std::cell::RefCell;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::ptr::NonNull;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::drmoutput::DrmOutput;
 use drm::buffer::Buffer;
@@ -24,6 +27,48 @@ pub struct DumbBufferDisplay {
     damage: RefCell<Vec<drm::control::ClipRect>>,
     /// The buffer is on screen and DIRTYFB works: render in place
     single: std::cell::Cell<bool>,
+    /// The buffer on screen as other threads show it, once `single` is set
+    show: RefCell<Option<Arc<dyn Fn(&[super::Rect]) + Send + Sync>>>,
+    /// DIRTYFB failed on another thread: what it should have shown is still missing
+    refused: Arc<AtomicBool>,
+}
+
+/// Shows the changes in a buffer that is on the screen, on any thread
+struct DirtyAreas {
+    /// The same open device as [`DrmOutput::drm_device`], which is bound to its thread
+    device: OwnedFd,
+    fb: drm::control::framebuffer::Handle,
+    size: (u32, u32),
+    refused: Arc<AtomicBool>,
+}
+
+impl AsFd for DirtyAreas {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.device.as_fd()
+    }
+}
+impl drm::Device for DirtyAreas {}
+impl Device for DirtyAreas {}
+
+impl DirtyAreas {
+    fn show(&self, areas: &[super::Rect]) {
+        let clips = clip_rectangles(areas, self.size);
+        if !clips.is_empty() && self.dirty_framebuffer(self.fb, &clips).is_err() {
+            self.refused.store(true, Ordering::Release);
+        }
+    }
+}
+
+/// The parts of `areas` on a screen of `size`, as DIRTYFB takes them
+fn clip_rectangles(areas: &[super::Rect], (w, h): (u32, u32)) -> Vec<drm::control::ClipRect> {
+    let clip = |v: i32, max: u32| v.clamp(0, max as i32) as u16;
+    areas
+        .iter()
+        .filter(|r| r.2 > 0 && r.3 > 0)
+        .map(|&(x, y, rw, rh)| {
+            drm::control::ClipRect::new(clip(x, w), clip(y, h), clip(x + rw, w), clip(y + rh, h))
+        })
+        .collect()
 }
 
 impl DumbBufferDisplay {
@@ -73,6 +118,8 @@ impl DumbBufferDisplay {
             in_flight_buffer,
             damage: RefCell::new(Vec::new()),
             single: std::cell::Cell::new(false),
+            show: RefCell::new(None),
+            refused: Default::default(),
         }))
     }
 }
@@ -97,13 +144,10 @@ impl super::SoftwareBufferDisplay for DumbBufferDisplay {
         let format = back_buffer.format;
         let pitch = back_buffer.buffer_handle.pitch();
         let height = back_buffer.buffer_handle.size().1;
-        self.drm_output
-            .drm_device
-            .map_dumb_buffer(&mut back_buffer.buffer_handle)
-            .map_err(|e| PlatformError::Other(format!("Error mapping dumb buffer: {e}")))
-            .and_then(|mut buffer| {
-                callback(mapped_pixel_buffer(buffer.as_mut(), pitch, height)?, age, format)
-            })
+        // Safety: mapped for good (see `DumbBuffer::allocate`), and the RefCell hands it out once.
+        // Other threads only draw into it between `canvas` and the end of their frame.
+        let buffer = unsafe { back_buffer.pixels.as_mut() };
+        callback(mapped_pixel_buffer(buffer, pitch, height)?, age, format)
     }
 
     fn is_write_combined_memory(&self) -> bool {
@@ -115,14 +159,27 @@ impl super::SoftwareBufferDisplay for DumbBufferDisplay {
         self
     }
 
-    fn set_damage(&self, rects: &[(i32, i32, i32, i32)]) {
-        let (w, h) = self.drm_output.size();
-        let clip = |v: i32, max: u32| v.clamp(0, max as i32) as u16;
-        *self.damage.borrow_mut() = rects
-            .iter()
-            .filter(|r| r.2 > 0 && r.3 > 0)
-            .map(|&(x, y, rw, rh)| drm::control::ClipRect::new(clip(x, w), clip(y, h), clip(x + rw, w), clip(y + rh, h)))
-            .collect();
+    fn set_damage(&self, rects: &[super::Rect]) {
+        *self.damage.borrow_mut() = clip_rectangles(rects, self.drm_output.size());
+    }
+
+    fn canvas(&self) -> Option<super::Canvas> {
+        if self.refused.swap(false, Ordering::Acquire) {
+            // Draw all of it again, the usual way: `present` tries once more, and falls back
+            // to flipping if it has to
+            self.front_buffer.borrow_mut().age = 0;
+        }
+        let front = self.front_buffer.borrow();
+        if !self.single.get() || front.age == 0 {
+            return None;
+        }
+        Some(super::Canvas {
+            pixels: front.pixels.cast(),
+            pitch: front.buffer_handle.pitch() as usize,
+            lines: front.buffer_handle.size().1 as usize,
+            format: front.format,
+            show: self.show.borrow().clone()?,
+        })
     }
 }
 
@@ -151,12 +208,15 @@ impl crate::display::Presenter for DumbBufferDisplay {
             }
             let fb = self.front_buffer.borrow().fb_handle;
             if self.drm_output.drm_device.dirty_framebuffer(fb, &clips).is_ok() {
+                self.front_buffer.borrow_mut().age = 1;
                 return Ok(());
             }
             // DIRTYFB refused: back to flipping two buffers. This frame was drawn
             // into the front buffer: move it to the back so the flip below shows
             // it; the other buffer is stale and starts as a full redraw.
             self.single.set(false);
+            crate::display::set_waits_for_vsync(true);
+            self.show.take();
             self.back_buffer.swap(&self.front_buffer);
             self.front_buffer.borrow_mut().age = 0;
         }
@@ -188,6 +248,13 @@ impl crate::display::Presenter for DumbBufferDisplay {
             let full = [drm::control::ClipRect::new(0, 0, w as u16, h as u16)];
             if self.drm_output.drm_device.dirty_framebuffer(fb, &full).is_ok() {
                 self.single.set(true);
+                // The copy is done when DIRTYFB returns, at any point of the refresh
+                crate::display::set_waits_for_vsync(false);
+                if let Ok(device) = self.drm_output.drm_device.as_fd().try_clone_to_owned() {
+                    let refused = self.refused.clone();
+                    let areas = DirtyAreas { device, fb, size: (w, h), refused };
+                    *self.show.borrow_mut() = Some(Arc::new(move |a| areas.show(a)));
+                }
             }
         }
         Ok(())
@@ -197,6 +264,7 @@ impl crate::display::Presenter for DumbBufferDisplay {
 struct DumbBuffer {
     fb_handle: drm::control::framebuffer::Handle,
     buffer_handle: drm::control::dumbbuffer::DumbBuffer,
+    pixels: NonNull<[u8]>,
     age: u8,
     format: drm::buffer::DrmFourcc,
     depth: u32,
@@ -287,7 +355,7 @@ impl DumbBuffer {
         depth: u32,
         bpp: u32,
     ) -> Result<Self, PlatformError> {
-        let buffer_handle =
+        let mut buffer_handle =
             device.create_dumb_buffer((width, height), format, bpp).map_err(|e| {
                 format!(
                     "Error creating dumb buffer ({}/{}): {} for format {format}",
@@ -298,7 +366,16 @@ impl DumbBuffer {
             format!("Error creating framebuffer for dumb buffer for format {format}: {e}")
         })?;
 
-        Ok(Self { fb_handle, buffer_handle, age: 0, format, depth, bpp })
+        // Cheip OS: mapped once. A new mapping for every frame makes the kernel hand out each of
+        // its 4 KB pages again, on a phone that took longer than drawing them. The buffers live
+        // until the process ends, and so do their mappings.
+        let mut mapping = device
+            .map_dumb_buffer(&mut buffer_handle)
+            .map_err(|e| PlatformError::Other(format!("Error mapping dumb buffer: {e}")))?;
+        let pixels = NonNull::from(mapping.as_mut());
+        std::mem::forget(mapping);
+
+        Ok(Self { fb_handle, buffer_handle, pixels, age: 0, format, depth, bpp })
     }
 }
 

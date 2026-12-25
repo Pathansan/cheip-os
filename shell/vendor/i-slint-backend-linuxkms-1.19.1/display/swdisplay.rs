@@ -6,6 +6,21 @@ use std::sync::Arc;
 
 use i_slint_core::platform::PlatformError;
 
+/// x, y, width, height
+pub type Rect = (i32, i32, i32, i32);
+
+/// Cheip OS: a buffer that stays on the screen, to draw into it from any thread
+pub struct Canvas {
+    /// The first line. All of them stay mapped as long as the display exists.
+    pub pixels: std::ptr::NonNull<u8>,
+    /// Bytes from one line to the next
+    pub pitch: usize,
+    pub lines: usize,
+    pub format: drm::buffer::DrmFourcc,
+    /// Sends the areas that changed to the screen
+    pub show: Arc<dyn Fn(&[Rect]) + Send + Sync>,
+}
+
 pub trait SoftwareBufferDisplay {
     fn size(&self) -> (u32, u32);
     /// Calls the callback with exactly `pitch * height` bytes, including row padding
@@ -27,7 +42,12 @@ pub trait SoftwareBufferDisplay {
     fn as_presenter(self: Arc<Self>) -> Arc<dyn super::Presenter>;
     /// Cheip OS: the areas the renderer changed in the last frame (x, y, w, h),
     /// so the display only copies those
-    fn set_damage(&self, _rects: &[(i32, i32, i32, i32)]) {}
+    fn set_damage(&self, _rects: &[Rect]) {}
+    /// Cheip OS: the buffer on the screen, when frames are drawn in place and shown by sending
+    /// what changed. None: go through [`Self::map_back_buffer`] and the presenter.
+    fn canvas(&self) -> Option<Canvas> {
+        None
+    }
 }
 
 mod dumbbuffer;
