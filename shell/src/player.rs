@@ -231,12 +231,8 @@ impl Player {
         // sound, picture and the volume: no subtitles, no deinterlacing, no
         // colour controls in between
         self.playbin.set_property_from_str("flags", "video+audio+soft-volume");
-        // tells the decoder when it is late: it leaves out pictures nobody would
-        // see before decoding them. /run/cheip-player with "late" in it turns
-        // that off, to compare
-        let late = std::fs::read_to_string("/run/cheip-player").is_ok_and(|t| t.contains("late"));
-        self._sink.set_property("qos", !late);
-        self._sink.set_property("max-lateness", if late { -1i64 } else { 30_000_000 });
+        // No `qos` on the sink: measured on the N9 at 360p, leaving out late
+        // pictures gave 19.4 a second with stalls, without it 21.1 and none
         self.start.set(secs);
         self.opening.set(true);
         self.low.set(false);
