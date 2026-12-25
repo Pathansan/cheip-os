@@ -19,7 +19,7 @@ pub fn list() -> Vec<CamInfo> {
     let mut v = vec![CamInfo { id: "n9".into(), front: false, rotation: turned("/etc/n9/camera-rotation", 90), model: "imx125".into(), max: (3264, 2448) }];
     // the one over the screen needs drivers of its own (nokia-n9-linux, patches/camera)
     if Path::new("/etc/n9/front-camera").exists() {
-        v.push(CamInfo { id: "n9-front".into(), front: true, rotation: turned("/etc/n9/front-camera", 270), model: "tcm8500md".into(), max: (640, 480) });
+        v.push(CamInfo { id: "n9-front".into(), front: true, rotation: turned("/etc/n9/front-camera", 90), model: "tcm8500md".into(), max: (640, 480) });
     }
     v
 }

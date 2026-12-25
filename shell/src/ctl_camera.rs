@@ -59,6 +59,11 @@ fn on_frame(w: u32, h: u32, data: Vec<u8>) {
 /// Clockwise degrees for photos and videos: the sensor's turn, less the
 /// screen's when the phone is held on its side
 fn total_rot(cam: &CamInfo, ui_rot: u32) -> u32 {
+    // the N9's front camera looks the other way: a turned phone turns its
+    // picture the other way too
+    if cam.id == "n9-front" {
+        return (cam.rotation + ui_rot) % 360;
+    }
     (cam.rotation + 360 - ui_rot % 360) % 360
 }
 
