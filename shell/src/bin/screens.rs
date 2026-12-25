@@ -4,7 +4,7 @@
 use cheip_shell::controller;
 use cheip_shell::*;
 use chrono::NaiveDate;
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer};
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
 use slint::ComponentHandle;
 use slint::Model;
@@ -51,6 +51,7 @@ impl Ctx {
         let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
         self.window.draw_if_needed(|r| {
             r.render(&mut buf, w_px() as usize);
+            same_in_strips(r, &buf, name);
         });
         let mut img = image::RgbImage::new(w_px(), h_px());
         for (i, p) in buf.iter().enumerate() {
@@ -60,6 +61,30 @@ impl Ctx {
         img.save(&path).expect("salvataggio PNG");
         println!("{path}");
         self.frames.push(img);
+    }
+}
+
+/// Phones without a GPU draw a frame in strips, on every core of the processor
+/// (vendor/i-slint-renderer-software-1.19.1/recorded.rs): it has to be the
+/// picture that `render` draws, to the last pixel
+fn same_in_strips(r: &SoftwareRenderer, drawn: &[PremultipliedRgbaColor], name: &str) {
+    const LINES: usize = 16;
+    let w = w_px() as usize;
+    let frame = r.record(w, h_px() as usize).expect("a frame to draw");
+    let mut buf = vec![PremultipliedRgbaColor::default(); drawn.len()];
+    let strips = std::sync::Mutex::new(buf.chunks_mut(LINES * w).enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| loop {
+                let Some((i, strip)) = strips.lock().unwrap().next() else { return };
+                frame.draw_lines(i * LINES, strip, w);
+            });
+        }
+    });
+    let bytes = |p: &PremultipliedRgbaColor| [p.red, p.green, p.blue, p.alpha];
+    let other: Vec<usize> = (0..drawn.len()).filter(|&i| bytes(&buf[i]) != bytes(&drawn[i])).collect();
+    if let Some(&i) = other.first() {
+        panic!("{name}: {} pixels are different in strips, the first at {}, {}: {:?}, not {:?}", other.len(), i % w, i / w, bytes(&buf[i]), bytes(&drawn[i]));
     }
 }
 

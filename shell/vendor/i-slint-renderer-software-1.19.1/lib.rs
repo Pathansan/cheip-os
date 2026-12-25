@@ -23,11 +23,15 @@ mod fonts;
 mod minimal_software_window;
 #[cfg(feature = "path")]
 mod path;
+#[cfg(feature = "std")]
+mod recorded;
 mod scene;
 
 pub use self::api::*;
 use self::box_shadow::{BoxShadowCommand, process_drop_shadow};
 use self::fonts::GlyphRenderer;
+#[cfg(feature = "std")]
+pub use self::recorded::RecordedFrame;
 use self::scene::*;
 use alloc::rc::Rc;
 use alloc::vec::Vec;

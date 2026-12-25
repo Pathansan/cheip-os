@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
 
 // cSpell: ignore pixelfont vectorfont
+#[cfg(any(not(feature = "std"), feature = "owned-pre-rendered-resources"))]
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::cell::RefCell;
@@ -73,6 +74,13 @@ impl RegisteredFont {
     }
 }
 
+/// The coverage of a glyph rendered at run time.
+/// Cheip OS: shared between threads, which draw the glyphs of a [`crate::RecordedFrame`].
+#[cfg(feature = "std")]
+pub type GlyphPixels = alloc::sync::Arc<[u8]>;
+#[cfg(not(feature = "std"))]
+pub type GlyphPixels = Rc<[u8]>;
+
 #[derive(derive_more::From, Clone)]
 pub enum GlyphAlphaMap {
     /// A glyph of a font that generated code keeps in a static
@@ -82,7 +90,7 @@ pub enum GlyphAlphaMap {
     #[from(skip)]
     Shared { font: Rc<BitmapFont<OwnedStorage>>, glyph_set: u16, glyph: u16 },
     /// A glyph rendered at run time, from a vector font
-    Rendered(Rc<[u8]>),
+    Rendered(GlyphPixels),
 }
 
 impl GlyphAlphaMap {
@@ -120,7 +128,7 @@ impl RenderableGlyph {
 #[derive(Clone)]
 pub enum VectorGlyphPixels {
     /// One coverage value per pixel, drawn in the text's color.
-    AlphaMap(Rc<[u8]>),
+    AlphaMap(GlyphPixels),
     /// Premultiplied RGBA pixels of a color glyph, such as an emoji, drawn as they are.
     Color(SharedPixelBuffer<Rgba8Pixel>),
 }
