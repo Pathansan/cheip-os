@@ -1121,18 +1121,28 @@ export component HomeScreen inherits Rectangle {
                 pressed: root.press-index == i && root.drag-index < 0 && !root.moved-far;
             }
             // the same name one pixel lower, dark: the white one stays readable
-            // over the pale parts of a wallpaper
-            if Style.labels: Text {
-                x: (root.icon - self.width) / 2; y: root.icon + 4px + parent.rise; width: root.col-w - 1px;
-                text: a.name; color: (Style.names-dark ? #ffffff : #000000).with-alpha(0.6 * (1 - parent.rise / 16px));
-                font-family: Theme.body; font-size: root.name-size;
-                horizontal-alignment: center; overflow: elide;
-            }
-            if Style.labels: Text {
-                x: (root.icon - self.width) / 2; y: root.icon + 3px + parent.rise; width: root.col-w - 1px;
-                text: a.name; color: root.name-ink.with-alpha(1 - parent.rise / 16px);
-                font-family: Theme.body; font-size: root.name-size;
-                horizontal-alignment: center; overflow: elide;
+            // over the pale parts of a wallpaper. Both in one cached picture:
+            // laid out and drawn on every frame, 32 texts took a page swipe on
+            // the N9 from 45 to 34 frames per second. The fade is the opacity
+            // of that picture, not a colour: a colour would draw it again.
+            // An even width keeps the centre of the name on a whole pixel
+            if Style.labels: Rectangle {
+                x: (root.icon - self.width) / 2; y: root.icon + 3px + parent.rise;
+                width: floor(root.col-w / 2px) * 2px; height: ceil(nm.preferred-height / 1px) * 1px + 1px;
+                opacity: 1 - parent.rise / 16px;
+                cache-rendering-hint: true;
+                Text {
+                    x: 0; y: 1px; width: parent.width;
+                    text: a.name; color: (Style.names-dark ? #ffffff : #000000).with-alpha(0.6);
+                    font-family: Theme.body; font-size: root.name-size;
+                    horizontal-alignment: center; overflow: elide;
+                }
+                nm := Text {
+                    x: 0; y: 0; width: parent.width;
+                    text: a.name; color: root.name-ink;
+                    font-family: Theme.body; font-size: root.name-size;
+                    horizontal-alignment: center; overflow: elide;
+                }
             }
             Dot { x: root.icon - 16px; y: -2px; count: a.badge; }
             // open: a short line under the icon, or under its name where the row has room

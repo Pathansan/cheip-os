@@ -121,6 +121,57 @@ jobs:
           name: pictures
           path: shots/
 
+  # The home drawn by the N9's own renderer (FemtoVG): the pictures above come
+  # from the CPU renderer, which ignores cached parts. The names under the icons
+  # must look as in 78f109a, the version the owner approved, drawn on every frame
+  gpu:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    steps:
+      - name: Tools and libraries
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git gcc g++ make cmake pkg-config clang python3 python3-numpy python3-pil ffmpeg mupdf-tools \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav libfontconfig-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev \
+            libseat-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          prefix-key: n9-pipe-gpu-v1
+          cache-on-failure: true
+      - name: Old and new names, compared
+        shell: bash
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0", CHEIP_ONLY: home, CHEIP_GPU: "1", EGL_PLATFORM: surfaceless, LIBGL_ALWAYS_SOFTWARE: "1" }
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          shots() {
+            CHEIP_W=480 CHEIP_H=854 target/debug/cheip-screens ../gpu/$1-upright
+            CHEIP_W=854 CHEIP_H=480 target/debug/cheip-screens ../gpu/$1-side
+          }
+          cargo build --no-default-features --features gpu-screens --bin cheip-screens
+          shots new
+          git fetch -q --depth 1 origin 78f109a35af5e49cccd1402adc4479e75fe386e6
+          git show 78f109a35af5e49cccd1402adc4479e75fe386e6:shell/ui/screens.slint > ui/screens.slint
+          cargo build --no-default-features --features gpu-screens --bin cheip-screens
+          shots old
+          git checkout -q ui/screens.slint
+          r=0
+          for d in upright side; do python3 ../tools/pixeldiff.py ../gpu/old-$d ../gpu/new-$d || r=1; done
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-pictures
+          path: gpu/
+
   test:
     runs-on: ubuntu-24.04
     container: debian:trixie

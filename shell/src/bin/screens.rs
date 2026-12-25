@@ -12,12 +12,17 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+// CHEIP_GPU=1 (feature gpu-screens): drawn by the phones' renderer at scale 1
+#[cfg(feature = "gpu-screens")]
+#[path = "screens_gpu/mod.rs"]
+mod screens_gpu;
+
 // CHEIP_W / CHEIP_H: another screen size (pixels at scale 2)
 fn w_px() -> u32 { std::env::var("CHEIP_W").ok().and_then(|v| v.parse().ok()).unwrap_or(720) }
 fn h_px() -> u32 { std::env::var("CHEIP_H").ok().and_then(|v| v.parse().ok()).unwrap_or(1280) }
 
 struct Headless {
-    window: Rc<MinimalSoftwareWindow>,
+    window: Rc<dyn WindowAdapter>,
     clock: Rc<Cell<Duration>>,
 }
 
@@ -32,6 +37,8 @@ impl Platform for Headless {
 
 struct Ctx {
     window: Rc<MinimalSoftwareWindow>,
+    #[cfg(feature = "gpu-screens")]
+    gpu: Option<Rc<screens_gpu::GpuWindow>>,
     clock: Rc<Cell<Duration>>,
     out: String,
     frames: Vec<image::RgbImage>,
@@ -47,6 +54,15 @@ impl Ctx {
     }
 
     fn shot(&mut self, name: &str) {
+        #[cfg(feature = "gpu-screens")]
+        if let Some(gpu) = &self.gpu {
+            let img = gpu.picture();
+            let path = format!("{}/{:02}-{name}.png", self.out, self.frames.len() + 1);
+            img.save(&path).expect("salvataggio PNG");
+            println!("{path}");
+            self.frames.push(img);
+            return;
+        }
         self.window.request_redraw();
         let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
         self.window.draw_if_needed(|r| {
@@ -234,8 +250,24 @@ fn main() {
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(Cell::new(Duration::ZERO));
-    slint::platform::set_platform(Box::new(Headless { window: window.clone(), clock: clock.clone() })).unwrap();
-    let mut ctx = Ctx { window: window.clone(), clock, out: out.clone(), frames: vec![] };
+    #[cfg(feature = "gpu-screens")]
+    let gpu = std::env::var("CHEIP_GPU").is_ok().then(|| screens_gpu::GpuWindow::new(w_px(), h_px()));
+    #[cfg(feature = "gpu-screens")]
+    let shown: Rc<dyn WindowAdapter> = match &gpu {
+        Some(g) => g.clone(),
+        None => window.clone(),
+    };
+    #[cfg(not(feature = "gpu-screens"))]
+    let shown: Rc<dyn WindowAdapter> = window.clone();
+    slint::platform::set_platform(Box::new(Headless { window: shown, clock: clock.clone() })).unwrap();
+    let mut ctx = Ctx {
+        window: window.clone(),
+        #[cfg(feature = "gpu-screens")]
+        gpu,
+        clock,
+        out: out.clone(),
+        frames: vec![],
+    };
 
     let ui = AppWindow::new().unwrap();
     // CHEIP_LANG=it: the screens in another language
@@ -247,6 +279,13 @@ fn main() {
     ui.show().unwrap();
     window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
     window.set_size(slint::PhysicalSize::new(w_px(), h_px()));
+    #[cfg(feature = "gpu-screens")]
+    if ctx.gpu.is_some() {
+        ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+        ui.window().dispatch_event(WindowEvent::Resized { size: slint::LogicalSize::new(w_px() as f32, h_px() as f32) });
+        // as main.rs does on a GPU
+        ui.global::<cheip_shell::Theme>().set_flat(true);
+    }
 
     let now = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap().and_hms_opt(22, 51, 0).unwrap();
     // CHEIP_FIRST: the phone as it starts the very first time (no saved data)
@@ -514,6 +553,46 @@ fn main() {
                 ctx.advance(1200);
                 ctx.shot(&format!("home-{name}{}", if hero { "" } else { "-full" }));
             }
+        }
+        // on the GPU also in motion: the page under a finger, then the home
+        // coming back, where the names fade in
+        #[cfg(feature = "gpu-screens")]
+        if let Some(gpu) = ctx.gpu.clone() {
+            ui.global::<Style>().invoke_set_wallpaper(1);
+            ctx.advance(1200);
+            ctx.shot("home-still");
+            let (w, y) = (w_px() as f32, h_px() as f32 * 0.6);
+            let at = |x: f32| slint::LogicalPosition::new(x, y);
+            let left = slint::platform::PointerEventButton::Left;
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position: at(w * 0.95), button: left });
+            let t0 = std::time::Instant::now();
+            for k in 0..=60 {
+                ctx.advance(16);
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position: at(w * 0.95 - k as f32 * 3.0) });
+                gpu.render();
+            }
+            println!("GPU swipe: {:.2} ms per frame on this PC", t0.elapsed().as_secs_f64() * 1000.0 / 61.0);
+            ctx.shot("home-swipe");
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position: at(w * 0.95 - 180.0), button: left });
+            for _ in 0..40 {
+                ctx.advance(16);
+                gpu.render();
+            }
+            ctx.shot("home-page-2");
+            shell.invoke_open_app("settings".into(), 152.0, 300.0, 56.0);
+            for _ in 0..60 {
+                ctx.advance(16);
+                gpu.render();
+            }
+            shell.invoke_close_app();
+            for k in 0..60 {
+                ctx.advance(16);
+                gpu.render();
+                if k < 32 && k % 4 == 3 {
+                    ctx.shot(&format!("home-back-{:03}", (k + 1) * 16));
+                }
+            }
+            ctx.shot("home-back-end");
         }
         return;
     }

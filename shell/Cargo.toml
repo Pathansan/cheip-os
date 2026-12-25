@@ -52,6 +52,9 @@ web = ["slint/backend-winit", "slint/renderer-femtovg", "dep:wasm-bindgen", "dep
 # Screenshot headless delle schermate
 screens = ["native", "dep:i-slint-core", "slint/renderer-software", "slint/software-renderer-path", "slint/software-renderer-systemfonts"]
 
+# The same, drawn by the phones' renderer (needs EGL; CHEIP_GPU=1)
+gpu-screens = ["screens", "slint/renderer-femtovg"]
+
 [dependencies]
 sha2 = { version = "0.10", optional = true }
 # The vault (saved passwords under the screen lock): the same ring rustls uses

@@ -967,6 +967,13 @@ impl Opacity {
                 return true;
             }
             let item_ref = item.borrow();
+            // Cheip OS: a cached layer is already one picture, drawn with the
+            // current alpha: a second layer around it would only cost
+            if let Some(layer) = ItemRef::downcast_pin::<Layer>(item_ref) {
+                if layer.cache_rendering_hint() && !layer.wraps_backdrop_blur() {
+                    return false;
+                }
+            }
             if ItemRef::downcast_pin::<Clip>(item_ref).is_none()
                 && ItemRef::downcast_pin::<Transform>(item_ref).is_none()
             {
