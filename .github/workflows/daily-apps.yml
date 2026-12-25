@@ -1,0 +1,71 @@
+name: Everyday apps (tests and screenshots)
+
+on:
+  push:
+    branches: [n9-daily-apps]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  shell:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [tests, screenshots]
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 20
+          done
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          key: ${{ matrix.job }}
+      - name: Test
+        if: matrix.job == 'tests'
+        working-directory: shell
+        run: cargo test --no-default-features --features screens --lib
+      - name: The real news feeds
+        if: matrix.job == 'tests'
+        working-directory: shell
+        run: |
+          export CHEIP_FEEDS=$RUNNER_TEMP/feeds; mkdir -p $CHEIP_FEEDS; i=0
+          for u in $(sed -n '/pub const FEEDS/,/^];/p' src/daily.rs | grep -oE 'https://[^"]+'); do
+            curl -sSLf --retry 2 -m 30 -A CheipOS -o $CHEIP_FEEDS/$i.xml "$u"; i=$((i+1))
+          done
+          cargo test --no-default-features --features screens --lib live_feeds -- --ignored --nocapture
+      - name: Build the screenshot program
+        if: matrix.job == 'screenshots'
+        working-directory: shell
+        run: cargo build --no-default-features --features screens --bin cheip-screens
+      - name: Upright, sideways and empty
+        if: matrix.job == 'screenshots'
+        run: |
+          export CHEIP_ONLY=daily
+          B=$PWD/shell/target/debug/cheip-screens
+          # one at a time: they share a folder with sample files
+          $B shots/upright
+          CHEIP_W=1280 CHEIP_H=720 $B shots/wide
+          CHEIP_EMPTY=1 $B shots/empty
+      - uses: actions/upload-artifact@v4
+        if: matrix.job == 'screenshots' && !cancelled()
+        with:
+          name: daily-shots
+          path: shots

@@ -499,6 +499,12 @@ pub fn app_tone(id: &str) -> (Color, Color) {
         "maps" => (0x1f8a5b, 0xffffff),
         "code" => (0x1e2a44, 0x8fd3ff),
         "pipe" => (0xc62828, 0xffffff),
+        "tasks" => (0x1565c0, 0xffffff),
+        "money" => (0x2e7d32, 0xffffff),
+        "convert" => (0x6a1b9a, 0xffffff),
+        "codes" => (0x37474f, 0xffd54f),
+        "news" => (0xad1457, 0xffffff),
+        "habits" => (0xef6c00, 0xffffff),
         _ => {
             let h = id.bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
             let palette = [0x7b1fa2, 0x00897b, 0xef6c00, 0x3949ab, 0xc2185b, 0x2e7d32];

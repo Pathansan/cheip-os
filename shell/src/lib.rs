@@ -58,6 +58,10 @@ pub mod ctl_code;
 #[cfg(feature = "native")]
 pub mod ctl_pipe;
 #[cfg(feature = "native")]
+pub mod daily;
+#[cfg(feature = "native")]
+pub mod ctl_daily;
+#[cfg(feature = "native")]
 pub mod ctl_store;
 #[cfg(feature = "native")]
 pub mod evdev_lite;

@@ -31,6 +31,7 @@ for a change to an app and for a new app.
 | Weather | `shell/ui/weather.slint` | `shell/src/ctl_weather.rs` |
 | Store | `shell/ui/store.slint` | `shell/src/ctl_store.rs` |
 | Detox | `shell/ui/detox.slint` | `shell/src/ctl_detox.rs` |
+| Tasks, Money, Convert, Codes, News, Habits | `shell/ui/daily.slint` | `shell/src/daily.rs` (what they count and remember, with its tests), tied to the system in `shell/src/ctl_daily.rs` |
 | Settings | `shell/ui/settings.slint` | `shell/src/ctl_settings.rs` |
 | Games (2048, Tower) | `shell/ui/games.slint` | `shell/src/ctl_games.rs` |
 

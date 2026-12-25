@@ -21,5 +21,11 @@
   "maps": {"version": "1.0", "about": "The map of the world from OpenStreetMap, drawn on the phone. Places and addresses, the way by car, on foot or by bike, and a voice that guides you turn by turn.", "new": "First version: the map, search, directions and guidance with voice."},
   "pipe": {"version": "1.0", "about": "YouTube without an account and without ads, after the example of NewPipe: search, channels you follow on the phone, playlists, comments, the sound alone in the background or with the screen off, and downloads. Takes your subscriptions from NewPipe.", "new": "First version."},
   "code": {"version": "1.0", "about": "A code editor made for the phone: the colours of more than fifteen languages, problems marked on their line as you type, find and replace, the keys a coder needs over the keyboard, an assistant that explains and fixes your code with your own AI key, and a real Linux terminal.", "new": "First version: editor, folders, problems, assistant and terminal."},
+  "tasks": {"version": "1.0", "about": "To-dos and shopping lists: a day for what has one, a star for what matters, everything on the phone.", "new": "First version."},
+  "money": {"version": "1.0", "about": "What you spend and earn, month by month, with a budget and where the money went. Saved as a table for a computer when you want it.", "new": "First version."},
+  "convert": {"version": "1.0", "about": "Currencies, lengths, weights, temperatures, volumes, areas, speeds and data: type once, read every unit. Rates from the European Central Bank, kept for when there is no network.", "new": "First version."},
+  "codes": {"version": "1.0", "about": "The six-digit codes for signing in with a second step. They are made on the phone, without network, and the keys are kept in the encrypted vault.", "new": "First version."},
+  "news": {"version": "1.0", "about": "Headlines and stories straight from the sources you choose, or any RSS address. No account, no tracking.", "new": "First version."},
+  "habits": {"version": "1.0", "about": "What you want to do every day: tap the day, watch the streak grow.", "new": "First version."},
   "remote": {"version": "1.0", "about": "The phone as a TV remote, over infrared: about a hundred TV brands, your own TVs, and a screen to test and mark each code.", "new": "First version."}
 }

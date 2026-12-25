@@ -97,6 +97,8 @@ fn options(ui: &AppWindow, id: &str) -> Vec<OptRow> {
         "notes" => vec![
             choice("notes_sort", "Sort notes by", "Pinned notes always stay first", &["Last changed", "Title"], num("notes_sort", 0)),
         ],
+        #[cfg(feature = "native")]
+        "money" => vec![choice("money_cur", "Currency sign", "Shown before each amount. The amounts stay as they are", &crate::ctl_daily::SIGNS, num("money_cur", 0))],
         "music" => vec![action("rescan", "Look for new songs", "Music, Downloads and Documents")],
         "maps" => {
             #[allow(unused_mut)]
@@ -259,6 +261,11 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 save(key.as_str(), i.to_string());
                 #[cfg(feature = "native")]
                 crate::ctl_maps::reapply(&ui);
+            }
+            "money_cur" => {
+                save("money_cur", i.to_string());
+                #[cfg(feature = "native")]
+                crate::ctl_daily::push_money(&ui);
             }
             "wx_unit" => {
                 save("wx_unit", i.to_string());

@@ -126,6 +126,97 @@ fn demo_home(home: &std::path::Path) {
     std::fs::write(home.join("Downloads/Speed Launcher.apk"), cheip_shell::apk::demo_apk("org.cheipstudio.speedlauncher", "2.4.0", 24, 26)).unwrap();
 }
 
+/// The everyday apps used through the same calls as the buttons, and what
+/// they wrote read back from the files. Stops with an error when one is wrong
+fn daily_check(ui: &AppWindow) {
+    let kept = |n: &str| -> serde_json::Value {
+        let f = cheip_shell::store::Store::data_dir().join(format!("{n}.json"));
+        serde_json::from_str(&std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()))).unwrap()
+    };
+    let t = ui.global::<TasksG>();
+    t.invoke_add("Milk".into());
+    t.invoke_add("Bread".into());
+    t.invoke_add("   ".into());
+    assert_eq!(t.get_rows().row_count(), 2);
+    let id = t.get_rows().row_data(0).unwrap().id;
+    t.invoke_due(id, 2);
+    t.invoke_toggle(id);
+    assert_eq!(t.get_done_count(), 1);
+    assert_eq!(kept("tasks")["lists"][0]["items"][0]["done"], true);
+    t.invoke_clear_done();
+    assert_eq!(t.get_rows().row_count(), 1);
+    t.invoke_add_list("Trip".into());
+    assert_eq!((t.get_list(), t.get_rows().row_count()), (2, 0));
+    t.invoke_remove_list();
+    assert_eq!(t.get_lists().row_count(), 2);
+
+    let m = ui.global::<MoneyG>();
+    assert!(!m.invoke_add("abc".into(), false, 0, "".into()) && !m.invoke_add("0".into(), false, 0, "".into()));
+    assert!(m.invoke_add("12,50".into(), false, 0, "Lunch".into()) && m.invoke_add("100".into(), true, 0, "".into()));
+    assert_eq!((m.get_spent().as_str(), m.get_income().as_str(), m.get_left().as_str()), ("$12.50", "$100.00", "$87.50"));
+    assert!(m.invoke_set_budget("10".into()) && m.get_over());
+    assert_eq!(kept("money")["entries"][0]["cents"], 1250);
+    m.invoke_export();
+    let docs = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("Documents");
+    let csv = std::fs::read_dir(docs).unwrap().flatten().find(|e| e.file_name().to_string_lossy().starts_with("Money ")).expect("the exported table");
+    assert!(std::fs::read_to_string(csv.path()).unwrap().contains("Expense,Food,12.50,\"Lunch\""));
+    m.invoke_move(-1);
+    assert_eq!(m.get_rows().row_count(), 0);
+
+    let c = ui.global::<ConvG>();
+    c.invoke_pick(3);
+    c.set_value("100".into());
+    c.invoke_edited("100".into());
+    assert_eq!(c.get_rows().row_data(1).unwrap().value, "212");
+    c.invoke_use(1);
+    assert_eq!(c.get_rows().row_data(0).unwrap().value, "37.7778");
+
+    let k = ui.global::<CodesG>();
+    assert!(!k.invoke_add("Site".into(), "".into(), "not a key!".into()) && k.get_error() != "");
+    assert!(k.invoke_add("Site".into(), "me".into(), "JBSW Y3DP EHPK 3PXP".into()));
+    assert!(!k.invoke_add("Again".into(), "".into(), "JBSWY3DPEHPK3PXP".into()), "the same key twice");
+    assert_eq!(k.get_rows().row_data(0).unwrap().code.len(), 7);
+    let held = cheip_shell::vault::get("codes").expect("in the vault");
+    assert!(held.contains("JBSWY3DPEHPK3PXP"));
+    // the key is on the storage only encrypted
+    fn walk(d: &std::path::Path) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p);
+            } else if let Ok(b) = std::fs::read(&p) {
+                assert!(!b.windows(16).any(|w| w == b"JBSWY3DPEHPK3PXP"), "the key is readable in {}", p.display());
+            }
+        }
+    }
+    walk(&cheip_shell::store::Store::data_dir());
+    k.invoke_remove(0);
+    assert_eq!(k.get_rows().row_count(), 0);
+
+    let n = ui.global::<NewsG>();
+    n.invoke_switch(0, true);
+    assert!(n.get_any() && kept("news")["on"].as_array().unwrap().len() == 1);
+    assert!(!n.invoke_add("nonsense".into()) && n.invoke_add("example.com/feed.xml".into()));
+    assert_eq!(n.get_feeds().row_count(), cheip_shell::daily::FEEDS.len() + 1);
+    n.invoke_remove(cheip_shell::daily::FEEDS.len() as i32);
+    assert_eq!(n.get_feeds().row_count(), cheip_shell::daily::FEEDS.len());
+
+    let h = ui.global::<HabitsG>();
+    assert!(!h.invoke_add(" ".into()) && h.invoke_add("Walk".into()));
+    let id = h.get_rows().row_data(0).unwrap().id;
+    h.invoke_toggle(id, 0);
+    h.invoke_toggle(id, 1);
+    assert_eq!(h.get_rows().row_data(0).unwrap().streak, 2);
+    assert_eq!(kept("habits")[0]["days"].as_array().unwrap().len(), 2);
+    h.invoke_remove(id);
+    assert_eq!(h.get_rows().row_count(), 0);
+
+    // uninstalled: nothing stays
+    cheip_shell::ctl_daily::forget("money");
+    assert!(!cheip_shell::store::Store::data_dir().join("money.json").exists());
+    println!("DAILY-CHECK ok");
+}
+
 fn main() {
     let out = std::env::args().nth(1).unwrap_or_else(|| "screens".into());
     std::fs::create_dir_all(&out).unwrap();
@@ -396,6 +487,58 @@ fn main() {
             cheip_shell::ctl_pipe::preview(&ui, m);
             ctx.advance(900);
             ctx.shot(if m.is_empty() { "pipe".to_string() } else { format!("pipe-{m}") }.as_str());
+        }
+        return;
+    }
+    // CHEIP_ONLY=daily: the everyday apps with sample data, and their sheets
+    if std::env::var("CHEIP_ONLY").map(|v| v == "daily").unwrap_or(false) {
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        let ids = ["tasks", "money", "convert", "codes", "news", "habits"];
+        if let Ok(mut on) = cheip_shell::controller::OPTIONAL_ON.lock() {
+            on.extend(ids.map(String::from));
+        }
+        // empty first, as after installing them
+        if std::env::var("CHEIP_EMPTY").is_err() {
+            cheip_shell::ctl_daily::preview(&ui);
+        }
+        for id in ids {
+            open(id);
+            ctx.advance(900);
+            ctx.shot(id);
+            match id {
+                "tasks" => {
+                    let g = ui.global::<TasksG>();
+                    if let Some(t) = g.get_rows().row_data(0) {
+                        g.set_cur(t);
+                    }
+                    g.set_sheet(true);
+                }
+                "money" => {
+                    ui.global::<MoneyG>().set_view(1);
+                    ctx.advance(600);
+                    ctx.shot("money-kinds");
+                    ui.global::<MoneyG>().set_sheet(true);
+                }
+                "convert" => ui.global::<ConvG>().invoke_pick(if std::env::var("CHEIP_EMPTY").is_err() { 0 } else { 3 }),
+                "codes" => ui.global::<CodesG>().set_sheet(true),
+                "news" => {
+                    ui.global::<NewsG>().invoke_read(0);
+                    ctx.advance(600);
+                    ctx.shot("news-story");
+                    ui.global::<NewsG>().set_reading(false);
+                    ui.global::<NewsG>().set_picking(true);
+                }
+                _ => ui.global::<HabitsG>().set_sheet(true),
+            }
+            ctx.advance(900);
+            ctx.shot(&format!("{id}-2"));
+            shell.invoke_close_app();
+            ctx.advance(600);
+        }
+        if std::env::var("CHEIP_EMPTY").is_ok() {
+            daily_check(&ui);
         }
         return;
     }

@@ -19,7 +19,7 @@ msgstr "Frissítés"
 msgid "Store page"
 msgstr "Áruház adatlapja"
 
-#: shell/ui/appopts.slint:93 shell/ui/screens.slint:1683
+#: shell/ui/appopts.slint:93 shell/ui/daily.slint:478 shell/ui/screens.slint:1683
 msgid "Remove"
 msgstr "Eltávolítás"
 
@@ -35,7 +35,7 @@ msgstr ""
 msgid "Made with the help of {} on GitHub. Thank you!"
 msgstr ""
 
-#: shell/ui/apps.slint:77 apps/novagram/src/tg.rs:326 shell/src/ctl_weather.rs:153
+#: shell/ui/apps.slint:77 shell/ui/daily.slint:250 shell/src/calendar.rs
 msgid "Today"
 msgstr "Ma"
 
@@ -110,11 +110,11 @@ msgstr "Idő"
 msgid "Reminder"
 msgstr "Emlékeztető"
 
-#: shell/ui/apps.slint:200 shell/ui/clock.slint:165 shell/ui/files.slint:92
+#: shell/ui/apps.slint:200 shell/ui/clock.slint:165 shell/ui/daily.slint:173
 msgid "Cancel"
 msgstr "Mégse"
 
-#: shell/ui/apps.slint:202 shell/ui/phone.slint:410 shell/ui/remote.slint:116
+#: shell/ui/apps.slint:202 shell/ui/daily.slint:257 shell/ui/daily.slint:367
 msgid "Save"
 msgstr "Mentés"
 
@@ -314,6 +314,262 @@ msgstr "Leállítás"
 msgid "Snooze"
 msgstr "Szundi"
 
+#: shell/ui/daily.slint:208 shell/src/controller.rs:161
+msgid "Tasks"
+msgstr ""
+
+#: shell/ui/daily.slint:221
+msgid "Clear done"
+msgstr ""
+
+#: shell/ui/daily.slint:222
+msgid "Delete this list"
+msgstr ""
+
+#: shell/ui/daily.slint:227
+msgid "Nothing to do"
+msgstr ""
+
+#: shell/ui/daily.slint:227
+msgid "Write the first one below"
+msgstr ""
+
+#: shell/ui/daily.slint:233
+msgid "Add a task"
+msgstr ""
+
+#: shell/ui/daily.slint:245
+msgid "Day"
+msgstr ""
+
+#: shell/ui/daily.slint:250
+msgid "None"
+msgstr ""
+
+#: shell/ui/daily.slint:250 shell/src/calendar.rs
+msgid "Tomorrow"
+msgstr ""
+
+#: shell/ui/daily.slint:250
+msgid "In a week"
+msgstr ""
+
+#: shell/ui/daily.slint:256 shell/ui/daily.slint:380 shell/ui/daily.slint:618
+msgid "Delete"
+msgstr "Törlés"
+
+#: shell/ui/daily.slint:262
+msgid "New list"
+msgstr ""
+
+#: shell/ui/daily.slint:263 shell/ui/files.slint:87 shell/ui/phone.slint:426
+msgid "Name"
+msgstr "Név"
+
+#: shell/ui/daily.slint:264 apps/pipe/ui/app.slint:636
+msgid "Create"
+msgstr ""
+
+#: shell/ui/daily.slint:288 shell/src/controller.rs:162
+msgid "Money"
+msgstr ""
+
+#: shell/ui/daily.slint:297 shell/ui/daily.slint:355
+msgid "Spent"
+msgstr ""
+
+#: shell/ui/daily.slint:298 shell/src/ctl_daily.rs:255
+msgid "Income"
+msgstr ""
+
+#: shell/ui/daily.slint:306
+msgid "Entries"
+msgstr ""
+
+#: shell/ui/daily.slint:306
+msgid "By kind"
+msgstr ""
+
+#: shell/ui/daily.slint:343
+msgid "Nothing this month"
+msgstr ""
+
+#: shell/ui/daily.slint:343
+msgid "Tap Add for what you spend or earn"
+msgstr ""
+
+#: shell/ui/daily.slint:347
+msgid "Budget"
+msgstr ""
+
+#: shell/ui/daily.slint:348
+msgid "Export"
+msgstr ""
+
+#: shell/ui/daily.slint:350 shell/ui/daily.slint:463 shell/ui/daily.slint:609
+msgid "Add"
+msgstr "Hozzáadás"
+
+#: shell/ui/daily.slint:355
+msgid "Earned"
+msgstr ""
+
+#: shell/ui/daily.slint:356 shell/ui/daily.slint:375
+msgid "Amount"
+msgstr ""
+
+#: shell/ui/daily.slint:357
+msgid "What for (if you like)"
+msgstr ""
+
+#: shell/ui/daily.slint:374
+msgid "Budget for a month"
+msgstr ""
+
+#: shell/ui/daily.slint:376
+msgid "Leave it empty for no budget"
+msgstr ""
+
+#: shell/ui/daily.slint:380
+msgid "Delete this entry?"
+msgstr ""
+
+#: shell/ui/daily.slint:395 shell/src/controller.rs:163
+msgid "Convert"
+msgstr ""
+
+#: shell/ui/daily.slint:427
+msgid "Getting the rates"
+msgstr ""
+
+#: shell/ui/daily.slint:427
+msgid "No rates yet"
+msgstr ""
+
+#: shell/ui/daily.slint:427
+msgid "They need the network once, then they stay on the phone"
+msgstr ""
+
+#: shell/ui/daily.slint:440 shell/src/controller.rs:164
+msgid "Codes"
+msgstr ""
+
+#: shell/ui/daily.slint:460 shell/src/calendar.rs
+msgid "Locked"
+msgstr ""
+
+#: shell/ui/daily.slint:460
+msgid "No accounts yet"
+msgstr ""
+
+#: shell/ui/daily.slint:461
+msgid "Unlock the phone with your PIN once, then open this again"
+msgstr ""
+
+#: shell/ui/daily.slint:461
+msgid "The second step when you sign in to a site"
+msgstr ""
+
+#: shell/ui/daily.slint:467
+msgid "Add an account"
+msgstr ""
+
+#: shell/ui/daily.slint:468
+msgid "Site or app"
+msgstr ""
+
+#: shell/ui/daily.slint:469
+msgid "Your name there (if you like)"
+msgstr ""
+
+#: shell/ui/daily.slint:470
+msgid "Setup key"
+msgstr ""
+
+#: shell/ui/daily.slint:471
+msgid "Sites show it under the QR code"
+msgstr ""
+
+#: shell/ui/daily.slint:478
+msgid "Remove this account?"
+msgstr ""
+
+#: shell/ui/daily.slint:479
+msgid "Turn off the second step on the site first, or you may not get back in"
+msgstr ""
+
+#: shell/ui/daily.slint:496
+msgid "This source sends only the title. The rest is on its page."
+msgstr ""
+
+#: shell/ui/daily.slint:499
+msgid "Read on the site"
+msgstr ""
+
+#: shell/ui/daily.slint:507 shell/src/controller.rs:165
+msgid "News"
+msgstr ""
+
+#: shell/ui/daily.slint:531
+msgid "Getting the news"
+msgstr ""
+
+#: shell/ui/daily.slint:531
+msgid "Nothing here yet"
+msgstr ""
+
+#: shell/ui/daily.slint:531
+msgid "Choose your sources"
+msgstr ""
+
+#: shell/ui/daily.slint:532
+msgid "The news comes straight from the papers you pick"
+msgstr ""
+
+#: shell/ui/daily.slint:534
+msgid "Choose"
+msgstr ""
+
+#: shell/ui/daily.slint:546
+msgid "Sources"
+msgstr ""
+
+#: shell/ui/daily.slint:561
+msgid "Address of another feed"
+msgstr ""
+
+#: shell/ui/daily.slint:573 shell/src/controller.rs:166
+msgid "Habits"
+msgstr ""
+
+#: shell/ui/daily.slint:588
+msgid "1 day"
+msgstr ""
+
+#: shell/ui/daily.slint:588
+msgid " days"
+msgstr ""
+
+#: shell/ui/daily.slint:607
+msgid "No habits yet"
+msgstr ""
+
+#: shell/ui/daily.slint:607
+msgid "A walk, a glass of water, ten pages: mark it every day"
+msgstr ""
+
+#: shell/ui/daily.slint:613
+msgid "New habit"
+msgstr ""
+
+#: shell/ui/daily.slint:614
+msgid "What you want to do every day"
+msgstr ""
+
+#: shell/ui/daily.slint:618
+msgid "Delete this habit?"
+msgstr ""
+
 #: shell/ui/data.slint:898 shell/ui/files.slint:144 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Fájlok"
@@ -322,7 +578,7 @@ msgstr "Fájlok"
 msgid "Settings"
 msgstr "Beállítások"
 
-#: shell/ui/detox.slint:194 shell/ui/detox.slint:389 shell/src/controller.rs:323
+#: shell/ui/detox.slint:194 shell/ui/detox.slint:389 shell/src/controller.rs:337
 msgid "Detox"
 msgstr "Detox"
 
@@ -390,10 +646,6 @@ msgstr "A kilépéshez tartsd lenyomva"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Az éjszakai órához koppints, kilépéshez tartsd lenyomva"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:426 shell/ui/settings.slint:1183
-msgid "Name"
-msgstr "Név"
-
 #: shell/ui/files.slint:153
 msgid "Internal storage"
 msgstr "Belső tárhely"
@@ -441,10 +693,6 @@ msgstr "Áthelyezés"
 #: shell/ui/files.slint:345 shell/ui/files.slint:435 apps/code/ui/app.slint:557
 msgid "Rename"
 msgstr "Átnevezés"
-
-#: shell/ui/files.slint:346 shell/ui/files.slint:425 shell/ui/messages.slint:176
-msgid "Delete"
-msgstr "Törlés"
 
 #: shell/ui/files.slint:377
 msgid "Move "
@@ -726,75 +974,75 @@ msgstr "      Áthelyezés ide"
 msgid "Sign out of "
 msgstr "Kijelentkezés: "
 
-#: shell/ui/main.slint:47
+#: shell/ui/main.slint:49
 msgid "Log"
 msgstr "Napló"
 
-#: shell/ui/main.slint:48
+#: shell/ui/main.slint:50
 msgid "What the "
 msgstr "Tevékenységnapló: "
 
-#: shell/ui/main.slint:48
+#: shell/ui/main.slint:50
 msgid " is doing, updated every few seconds"
 msgstr " · folyamatban, néhány másodpercenként frissül"
 
-#: shell/ui/main.slint:126 shell/ui/settings.slint:368 shell/ui/splash.slint:74
+#: shell/ui/main.slint:128 shell/ui/settings.slint:368 shell/ui/splash.slint:74
 msgid "Cheip OS"
 msgstr "Cheip OS"
 
-#: shell/ui/main.slint:776
+#: shell/ui/main.slint:791
 msgid "Write an answer"
 msgstr "Válasz írása"
 
-#: shell/ui/main.slint:989
+#: shell/ui/main.slint:1004
 msgid "Power off"
 msgstr "Kikapcsolás"
 
-#: shell/ui/main.slint:990 shell/ui/screens.slint:2361
+#: shell/ui/main.slint:1005 shell/ui/screens.slint:2361
 msgid "Restart"
 msgstr "Újraindítás"
 
-#: shell/ui/main.slint:991
+#: shell/ui/main.slint:1006
 msgid "Lock"
 msgstr "Zárolás"
 
-#: shell/ui/main.slint:1018
+#: shell/ui/main.slint:1033
 msgid "Restarting"
 msgstr "Újraindítás"
 
-#: shell/ui/main.slint:1018
+#: shell/ui/main.slint:1033
 msgid "Powering off"
 msgstr "Kikapcsolás"
 
-#: shell/ui/main.slint:1037 shell/ui/screens.slint:2351 shell/ui/settings.slint:341
+#: shell/ui/main.slint:1052 shell/ui/screens.slint:2351 shell/ui/settings.slint:341
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1037
+#: shell/ui/main.slint:1052
 msgid " is ready"
 msgstr " elkészült"
 
-#: shell/ui/main.slint:1042
+#: shell/ui/main.slint:1057
 msgid "Restart the "
 msgstr "Indítsd újra az eszközt: "
 
-#: shell/ui/main.slint:1042
+#: shell/ui/main.slint:1057
 msgid " to finish the update. Your apps and data stay as they are."
 msgstr " a frissítés befejezéséhez. Az alkalmazások és az adatok megmaradnak."
 
-#: shell/ui/main.slint:1047
+#: shell/ui/main.slint:1062
 msgid "Later"
 msgstr "Később"
 
-#: shell/ui/main.slint:1048 shell/ui/settings.slint:828
+#: shell/ui/main.slint:1063 shell/ui/settings.slint:828
 msgid "Restart now"
 msgstr "Újraindítás most"
 
-#: shell/ui/main.slint:1070 shell/ui/screens.slint:986
+#: shell/ui/main.slint:1085 shell/ui/screens.slint:986
 msgid "Charging · "
 msgstr "Töltés · "
 
-#: shell/ui/main.slint:1070 shell/ui/screens.slint:718 shell/ui/screens.slint:986
+#: shell/ui/main.slint:1085 shell/ui/screens.slint:718 shell/ui/screens.slint:986
 msgid "Charging"
 msgstr "Töltés"
 
@@ -1146,7 +1394,7 @@ msgstr ""
 msgid "Delete this TV"
 msgstr ""
 
-#: shell/ui/remote.slint:266
+#: shell/ui/remote.slint:266 shell/src/calendar.rs
 msgid "Volume"
 msgstr ""
 
@@ -1325,10 +1573,6 @@ msgstr "Óra és három adat"
 #: shell/ui/screens.slint:1583 shell/ui/screens.slint:1595
 msgid "On home"
 msgstr "A kezdőképernyőn"
-
-#: shell/ui/screens.slint:1583 shell/ui/webchrome.slint:317
-msgid "Add"
-msgstr "Hozzáadás"
 
 #: shell/ui/screens.slint:1613
 msgid "Next alarm"
@@ -1566,7 +1810,7 @@ msgstr "Legutóbbi és összes alkalmazás, Android"
 msgid "Recent apps, all apps"
 msgstr ""
 
-#: shell/ui/settings.slint:327 shell/src/controller.rs:315 shell/src/ctl_settings.rs:701
+#: shell/ui/settings.slint:327 shell/src/controller.rs:329 shell/src/ctl_settings.rs:701
 msgid "Do Not Disturb"
 msgstr "Ne zavarjanak"
 
@@ -1634,7 +1878,7 @@ msgstr "Biztonság és lezárási képernyő"
 msgid "PIN, pattern, lock screen shortcuts"
 msgstr "PIN-kód, minta, lezárási képernyő parancsikonjai"
 
-#: shell/ui/settings.slint:337 apps/novagram/src/tg.rs:362 shell/src/controller.rs:327
+#: shell/ui/settings.slint:337 apps/novagram/src/tg.rs:362 shell/src/controller.rs:341
 msgid "Location"
 msgstr "Tartózkodási hely"
 
@@ -1718,7 +1962,7 @@ msgstr "Hangerőpanel megjelenítése"
 msgid "Like pressing a volume key"
 msgstr "Mint a hangerőgomb megnyomásakor"
 
-#: shell/ui/settings.slint:395 shell/src/controller.rs:313 shell/src/ctl_settings.rs:620
+#: shell/ui/settings.slint:395 shell/src/controller.rs:327 shell/src/ctl_settings.rs:620
 msgid "Internet"
 msgstr "Internet"
 
@@ -1842,7 +2086,7 @@ msgstr "Betű megjelenítése az ujjad felett"
 msgid "   Brightness"
 msgstr "   Fényerő"
 
-#: shell/ui/settings.slint:547 shell/src/controller.rs:322 shell/src/ctl_settings.rs:719
+#: shell/ui/settings.slint:547 shell/src/controller.rs:336 shell/src/ctl_settings.rs:719
 msgid "Adaptive brightness"
 msgstr "Alkalmazkodó fényerő"
 
@@ -1890,7 +2134,7 @@ msgstr ""
 msgid "   Night Light"
 msgstr "   Éjszakai fény"
 
-#: shell/ui/settings.slint:562 shell/src/controller.rs:320 shell/src/ctl_settings.rs:721
+#: shell/ui/settings.slint:562 shell/src/controller.rs:334 shell/src/ctl_settings.rs:721
 msgid "Night Light"
 msgstr "Éjszakai fény"
 
@@ -1962,7 +2206,7 @@ msgstr " egy ideig akkumulátorról, hogy itt megjelenjenek az alkalmazások"
 msgid "   Battery Saver"
 msgstr "   Akkumulátorkímélő mód"
 
-#: shell/ui/settings.slint:651 shell/src/controller.rs:319
+#: shell/ui/settings.slint:651 shell/src/controller.rs:333
 msgid "Battery Saver"
 msgstr "Akkumulátorkímélő mód"
 
@@ -2018,7 +2262,7 @@ msgstr "Futtatás a háttérben"
 msgid "   Battery health"
 msgstr "   Akkumulátor állapota"
 
-#: shell/ui/settings.slint:701
+#: shell/ui/settings.slint:701 shell/src/calendar.rs
 msgid "Health"
 msgstr "Állapot"
 
@@ -3142,10 +3386,6 @@ msgstr ""
 msgid "New playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:636
-msgid "Create"
-msgstr ""
-
 #: apps/pipe/ui/app.slint:646 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr "Videó"
@@ -3298,6 +3538,390 @@ msgstr "Hózápor"
 msgid "Thunderstorm"
 msgstr "Zivatar"
 
+#: shell/src/calendar.rs
+msgid "Food"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Home"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Transport"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Shopping"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Fun"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Bills"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Other"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Currency"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Length"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Weight"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Temperature"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Area"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Speed"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Data"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Metres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Kilometres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Centimetres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Millimetres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Miles"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Feet"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Inches"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Yards"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Nautical miles"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Kilograms"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Grams"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Pounds"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Ounces"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Stones"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Tonnes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Celsius"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Fahrenheit"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Kelvin"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Litres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Millilitres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Cups (US)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Tablespoons (US)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Teaspoons (US)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Fluid ounces (US)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Pints (UK)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Gallons (US)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Gallons (UK)"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Square metres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Square feet"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Hectares"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Acres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Square kilometres"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Square miles"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Kilometres an hour"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Miles an hour"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Metres a second"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Knots"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Megabytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Gigabytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Terabytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Kilobytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Mebibytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Gibibytes"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Megabits"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "US dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Euro"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "British pound"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Indian rupee"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Canadian dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Australian dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Japanese yen"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Chinese yuan"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Swiss franc"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Mexican peso"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Brazilian real"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Singapore dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Hong Kong dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "New Zealand dollar"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "South Korean won"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Swedish krona"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Norwegian krone"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Danish krone"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Polish zloty"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Czech koruna"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Hungarian forint"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Romanian leu"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Turkish lira"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "South African rand"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Thai baht"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Indonesian rupiah"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Malaysian ringgit"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Philippine peso"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Israeli shekel"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Icelandic krona"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "Only time-based codes work here"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "This link can't be read"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "This kind of code is not supported"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "The key has letters A to Z and digits 2 to 7"
+msgstr ""
+
+#: shell/src/calendar.rs
+msgid "To do"
+msgstr ""
+
+#: shell/src/calendar.rs apps/novagram/src/tg.rs:328
+msgid "Yesterday"
+msgstr "Tegnap"
+
+#: shell/src/calendar.rs
+msgid "This account is already here"
+msgstr ""
+
+#: shell/src/calendar.rs shell/src/ctl_daily.rs:47 shell/src/ctl_daily.rs:331
+msgid "Not saved: the storage may be full"
+msgstr ""
+
 #: apps/code/src/ui.rs:257
 msgid "This file is too big to edit here"
 msgstr "Ez a fájl túl nagy az itteni szerkesztéshez"
@@ -3394,10 +4018,6 @@ msgstr "Nincs ilyen hely a közelben"
 msgid "Dropped pin"
 msgstr "Megjelölt hely"
 
-#: apps/novagram/src/tg.rs:328
-msgid "Yesterday"
-msgstr "Tegnap"
-
 #: apps/novagram/src/tg.rs:340
 msgid "Photo"
 msgstr "Fotó"
@@ -3486,7 +4106,7 @@ msgstr "Hanghívás"
 msgid "%1 joined Telegram"
 msgstr "%1 csatlakozott a Telegramhoz"
 
-#: apps/novagram/src/tg.rs:385 shell/src/ctl_appopts.rs:292
+#: apps/novagram/src/tg.rs:385 shell/src/ctl_appopts.rs:299
 msgid "History cleared"
 msgstr "Előzmények törölve"
 
@@ -3858,87 +4478,87 @@ msgstr ""
 msgid "Saved in Videos"
 msgstr ""
 
-#: shell/src/controller.rs:720
+#: shell/src/controller.rs:734
 msgid "Couldn't take a screenshot"
 msgstr "Nem sikerült képernyőképet készíteni"
 
-#: shell/src/controller.rs:748
+#: shell/src/controller.rs:762
 msgid "Couldn't save the screenshot"
 msgstr "Nem sikerült menteni a képernyőképet"
 
-#: shell/src/controller.rs:1756
+#: shell/src/controller.rs:1770
 msgid "Charging: Battery Saver off"
 msgstr "Töltés: akkumulátorkímélő mód kikapcsolva"
 
-#: shell/src/controller.rs:2766
+#: shell/src/controller.rs:2780
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Alkalmazások frissítve. A képernyő hamarosan visszatér."
 
-#: shell/src/controller.rs:2895
+#: shell/src/controller.rs:2909
 msgid "The screen comes back in a moment with the new size"
 msgstr "A képernyő hamarosan visszatér az új mérettel"
 
-#: shell/src/controller.rs:3407
+#: shell/src/controller.rs:3421
 msgid "Could not change it"
 msgstr "Nem sikerült módosítani"
 
-#: shell/src/controller.rs:3415
+#: shell/src/controller.rs:3429
 msgid "Android is not part of this system image"
 msgstr "Az Android nem része ennek a rendszerképnek"
 
-#: shell/src/controller.rs:3420
+#: shell/src/controller.rs:3434
 msgid "Android is busy, wait a moment"
 msgstr "Az Android foglalt, várj egy kicsit"
 
-#: shell/src/controller.rs:3425
+#: shell/src/controller.rs:3439
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Android letöltése, kb. 600 MB. Az értesítések között követheted."
 
-#: shell/src/controller.rs:3435
+#: shell/src/controller.rs:3449
 msgid "Starting Android"
 msgstr "Android indítása"
 
-#: shell/src/controller.rs:3704
+#: shell/src/controller.rs:3723
 msgid "Three at most: take one off first"
 msgstr "Legfeljebb három lehet. Előbb távolíts el egyet."
 
-#: shell/src/controller.rs:3768
+#: shell/src/controller.rs:3787
 msgid "Add the app from the Store first"
 msgstr "Először telepítsd az alkalmazást az Áruházból"
 
-#: shell/src/controller.rs:4094
+#: shell/src/controller.rs:4113
 msgid "Give the event a title"
 msgstr "Adj címet az eseménynek"
 
-#: shell/src/controller.rs:4114
+#: shell/src/controller.rs:4133
 msgid "Event deleted"
 msgstr "Esemény törölve"
 
-#: shell/src/controller.rs:314 shell/src/ctl_settings.rs:638
+#: shell/src/controller.rs:328 shell/src/ctl_settings.rs:638
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: shell/src/controller.rs:316
+#: shell/src/controller.rs:330
 msgid "Dark theme"
 msgstr "Sötét téma"
 
-#: shell/src/controller.rs:317
+#: shell/src/controller.rs:331
 msgid "Flashlight"
 msgstr "Zseblámpa"
 
-#: shell/src/controller.rs:318 shell/src/ctl_settings.rs:628 shell/src/ctl_settings.rs:628
+#: shell/src/controller.rs:332 shell/src/ctl_settings.rs:628 shell/src/ctl_settings.rs:628
 msgid "Mobile data"
 msgstr "Mobiladat-kapcsolat"
 
-#: shell/src/controller.rs:321
+#: shell/src/controller.rs:335
 msgid "Auto-rotate"
 msgstr "Automatikus elforgatás"
 
-#: shell/src/controller.rs:324 shell/src/ctl_settings.rs:629
+#: shell/src/controller.rs:338 shell/src/ctl_settings.rs:629
 msgid "Airplane mode"
 msgstr "Repülős üzemmód"
 
-#: shell/src/controller.rs:326
+#: shell/src/controller.rs:340
 msgid "Android"
 msgstr "Android"
 
@@ -3962,39 +4582,39 @@ msgstr ""
 msgid "Remote"
 msgstr ""
 
-#: shell/src/ctl_appopts.rs:109
+#: shell/src/ctl_appopts.rs:111
 msgid "of map kept on the phone for when there is no network"
 msgstr "térképadat tárolva offline használatra"
 
-#: shell/src/ctl_appopts.rs:190 shell/src/ctl_appopts.rs:201
+#: shell/src/ctl_appopts.rs:192 shell/src/ctl_appopts.rs:203
 msgid "Applied the next time the browser opens"
 msgstr "A böngésző következő megnyitásakor lép életbe"
 
-#: shell/src/ctl_appopts.rs:226
+#: shell/src/ctl_appopts.rs:228
 msgid "Applied when the phone starts again"
 msgstr "A telefon következő indításakor lép életbe"
 
-#: shell/src/ctl_appopts.rs:282
+#: shell/src/ctl_appopts.rs:289
 msgid "Saved map deleted"
 msgstr "Mentett térkép törölve"
 
-#: shell/src/ctl_appopts.rs:296
+#: shell/src/ctl_appopts.rs:303
 msgid "Best score reset"
 msgstr "Pontszámrekord visszaállítva"
 
-#: shell/src/ctl_appopts.rs:300
+#: shell/src/ctl_appopts.rs:307
 msgid "Best height reset"
 msgstr "Magassági rekord visszaállítva"
 
-#: shell/src/ctl_appopts.rs:304
+#: shell/src/ctl_appopts.rs:311
 msgid "Looking for songs"
 msgstr "Zenék keresése"
 
-#: shell/src/ctl_appopts.rs:309
+#: shell/src/ctl_appopts.rs:316
 msgid "Checking for updates"
 msgstr "Frissítések keresése"
 
-#: shell/src/ctl_appopts.rs:352
+#: shell/src/ctl_appopts.rs:359
 msgid "Updating with Cheip OS"
 msgstr "Frissítés a Cheip OS-sel együtt"
 
@@ -4061,6 +4681,66 @@ msgstr ""
 #: shell/src/ctl_comm.rs:730
 msgid "SIM unlocked"
 msgstr "SIM-kártya feloldva"
+
+#: shell/src/ctl_daily.rs:246
+msgid "Budget left"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:246
+msgid "Balance"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:289 shell/src/ctl_daily.rs:317
+msgid "Write an amount, like 12.50"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:331
+msgid "Saved in"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:349
+msgid "The network is turned off for this app in Settings"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:375
+msgid "European Central Bank,"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:412
+msgid "The rates could not be loaded"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:542
+msgid "Code copied"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:560
+msgid "Not removed, try again"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:683
+msgid "No answer from"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:765
+msgid "This is not a web address"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:779
+msgid "Added"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:779
+msgid "Already in the list"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:807
+msgid "All done today"
+msgstr ""
+
+#: shell/src/ctl_daily.rs:807
+msgid "done today"
+msgstr ""
 
 #: shell/src/ctl_detox.rs:233
 msgid "Up to 3 apps: remove one first"
@@ -4686,11 +5366,11 @@ msgstr "Nincs kapcsolat az időjárási szolgáltatással. Az utolsó előrejelz
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Még nincs GPS-jel. Menj a szabadba vagy egy ablak közelébe, majd koppints újra."
 
-#: shell/src/lib.rs:139
+#: shell/src/lib.rs:143
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:140
+#: shell/src/lib.rs:144
 msgid "Mostly sunny"
 msgstr "Többnyire napos"
 

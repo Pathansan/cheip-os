@@ -4,7 +4,7 @@ name: N9 shell with Pipe (ARM build, tests, pictures)
 # Cortex-A8, Thumb-2, direct KMS). Artifacts only: nothing is released.
 on:
   push:
-    branches: [port/n9-pipe]
+    branches: [port/n9-pipe, n9-unified]
   workflow_dispatch:
 
 permissions:
@@ -101,6 +101,11 @@ jobs:
           $B ../shots/upright
           CHEIP_W=854 CHEIP_H=480 $B ../shots/side
           CHEIP_W=1280 CHEIP_H=720 $B ../shots/wide
+          # the everyday apps; "empty" also uses them and reads their files back
+          export CHEIP_ONLY=daily
+          $B ../shots/daily-upright
+          CHEIP_W=854 CHEIP_H=480 $B ../shots/daily-side
+          CHEIP_EMPTY=1 $B ../shots/daily-empty
       - uses: actions/upload-artifact@v4
         with:
           name: pictures
@@ -131,6 +136,16 @@ jobs:
         working-directory: shell
         env: { CARGO_PROFILE_DEV_DEBUG: "0" }
         run: cargo test --no-default-features --features screens --lib
+      - name: The real news feeds
+        shell: bash
+        working-directory: shell
+        env: { CARGO_PROFILE_DEV_DEBUG: "0" }
+        run: |
+          export CHEIP_FEEDS=$RUNNER_TEMP/feeds; mkdir -p $CHEIP_FEEDS; i=0
+          for u in $(sed -n '/pub const FEEDS/,/^];/p' src/daily.rs | grep -oE 'https://[^"]+'); do
+            curl -sSLf --retry 2 -m 30 -A CheipOS -o $CHEIP_FEEDS/$i.xml "$u"; i=$((i+1))
+          done
+          cargo test --no-default-features --features screens --lib live_feeds -- --ignored --nocapture
       # YouTube often turns away the addresses of data centres: a failure
       # here says little, so it does not make the run red
       - name: Playing from YouTube

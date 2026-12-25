@@ -1,0 +1,622 @@
+// The everyday apps: Tasks, Money, Convert, Codes, News, Habits. Small lists
+// and big touch areas for a 360px screen; the logic is in src/daily.rs, the
+// tie to it in src/ctl_daily.rs
+import { Theme } from "theme.slint";
+import { Shell } from "data.slint";
+import { Icon, Icons, StatusBar, AppGear, RoundButton, PillButton, Field, Chip, Fab, Segmented, Switch, EmptyState, BottomSheet, CheipLoader } from "components.slint";
+
+export struct TaskRow { id: int, text: string, done: bool, star: bool, due: string, late: bool, due-kind: int }
+export global TasksG {
+    in property <[string]> lists;
+    in property <int> list;
+    in property <[TaskRow]> rows;
+    in property <int> done-count;
+    in-out property <bool> sheet;
+    in-out property <bool> naming;
+    // the task open in the sheet
+    in-out property <TaskRow> cur;
+    callback pick(int);
+    callback add(string);
+    callback toggle(int);
+    callback star(int);
+    // 0 no day, 1 today, 2 tomorrow, 3 in a week
+    callback due(int, int);
+    callback rename(int, string);
+    callback remove(int);
+    callback clear-done();
+    callback add-list(string);
+    callback remove-list();
+}
+
+export struct MoneyRow { id: int, title: string, sub: string, amount: string, income: bool, cat: int, head: string }
+export struct MoneyCat { name: string, amount: string, share: float }
+export global MoneyG {
+    in property <string> month;
+    in property <string> spent;
+    in property <string> income;
+    // what is left of the budget, or of the income
+    in property <string> left;
+    in property <string> left-label;
+    in property <float> used;
+    in property <bool> over;
+    in property <string> budget;
+    in property <[MoneyRow]> rows;
+    in property <[MoneyCat]> shares;
+    in property <[string]> cats;
+    in-out property <bool> sheet;
+    in-out property <bool> budgeting;
+    in-out property <int> view;
+    callback move(int);
+    callback add(string, bool, int, string) -> bool;
+    callback remove(int);
+    callback set-budget(string) -> bool;
+    callback export();
+}
+
+export struct ConvRow { short: string, name: string, value: string }
+export global ConvG {
+    in property <[string]> kinds;
+    in property <int> kind;
+    in property <[ConvRow]> rows;
+    in property <int> from;
+    in property <string> note;
+    in property <bool> busy;
+    in-out property <string> value: "1";
+    callback opened();
+    callback pick(int);
+    callback use(int);
+    callback edited(string);
+}
+
+export struct CodeRow { issuer: string, account: string, code: string, left: float, secs: int }
+export global CodesG {
+    in property <[CodeRow]> rows;
+    in property <bool> locked;
+    in property <string> error;
+    in-out property <bool> sheet;
+    in-out property <int> asking: -1;
+    callback tick();
+    callback add(string, string, string) -> bool;
+    callback copy(int);
+    callback remove(int);
+}
+
+export struct NewsRow { title: string, sub: string, read: bool, text: string }
+export struct NewsFeed { name: string, sub: string, on: bool, own: bool }
+export global NewsG {
+    in property <[NewsRow]> rows;
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <[NewsFeed]> feeds;
+    in property <bool> busy;
+    in property <string> note;
+    in property <bool> any;
+    in-out property <bool> picking;
+    in-out property <bool> reading;
+    in property <NewsRow> cur;
+    callback opened();
+    callback refresh();
+    callback pick(int);
+    callback read(int);
+    callback web();
+    callback switch(int, bool);
+    callback add(string) -> bool;
+    callback remove(int);
+}
+
+export struct HabitDay { label: string, num: string, done: bool, today: bool }
+export struct HabitRow { id: int, name: string, streak: int, days: [HabitDay] }
+export global HabitsG {
+    in property <[HabitRow]> rows;
+    in property <string> summary;
+    in property <float> share;
+    in-out property <bool> sheet;
+    in-out property <int> asking: -1;
+    in-out property <string> ask-name;
+    callback opened();
+    callback add(string) -> bool;
+    // the day counted back from today
+    callback toggle(int, int);
+    callback remove(int);
+}
+
+component Head inherits Rectangle {
+    in property <string> title;
+    in property <string> app;
+    height: 92px;
+    StatusBar { y: 0; width: parent.width; }
+    Text { x: 24px; y: 40px; width: root.width - 90px; text: root.title; overflow: elide; color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
+    AppGear { x: root.width - 60px; y: 38px; app: root.app; }
+    @children
+}
+
+// Chips in one line that scrolls sideways
+component ChipLine inherits Flickable {
+    in property <[string]> items;
+    in property <int> selected;
+    in property <bool> plus;
+    callback picked(int);
+    callback more();
+    height: 40px;
+    content-width: max(self.width, line.preferred-width);
+    line := HorizontalLayout {
+        x: 0; spacing: 8px; padding-left: 16px; padding-right: 16px; padding-top: 4px; padding-bottom: 4px; alignment: start;
+        for t[i] in root.items: Chip { label: t; selected: i == root.selected; clicked => { root.picked(i); } }
+        if root.plus: RoundButton { size: 32px; icon-size: 20px; icon: Icons.plus; outlined: true; clicked => { root.more(); } }
+    }
+}
+
+component SheetTitle inherits Text {
+    x: 24px; y: 28px; overflow: elide;
+    color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+}
+
+component Body inherits Text {
+    color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+}
+
+// "Delete this?" over the app, for what can't be brought back
+component Ask inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <string> yes;
+    callback confirm();
+    callback cancel();
+    background: Theme.scrim.with-alpha(0.5);
+    TouchArea { clicked => { root.cancel(); } }
+    Rectangle {
+        width: min(root.width - 48px, 360px); height: 196px; border-radius: 28px; background: Theme.container-high;
+        TouchArea { }
+        Text { x: 24px; y: 22px; width: parent.width - 48px; text: root.title; overflow: elide; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500; }
+        Body { x: 24px; y: 56px; width: parent.width - 48px; height: 66px; text: root.hint; wrap: word-wrap; overflow: elide; }
+        PillButton { x: parent.width - self.width - 20px; y: 136px; label: root.yes; danger: true; clicked => { root.confirm(); } }
+        PillButton { x: 20px; y: 136px; label: @tr("Cancel"); clicked => { root.cancel(); } }
+    }
+}
+
+// ---------------------------------------------------------------- Tasks
+
+component TaskLine inherits Rectangle {
+    in property <TaskRow> t;
+    callback toggle();
+    callback open();
+    callback star();
+    height: 60px; border-radius: 20px;
+    background: ta.pressed ? Theme.container-highest : Theme.container-low;
+    ta := TouchArea { x: 52px; width: parent.width - 100px; clicked => { root.open(); } }
+    Rectangle {
+        x: 16px; width: 24px; height: 24px; border-radius: 8px;
+        border-width: root.t.done ? 0px : 2px; border-color: Theme.outline;
+        background: root.t.done ? Theme.primary : transparent;
+        if root.t.done: Icon { d: Icons.check; size: 18px; tint: Theme.on-primary; }
+    }
+    TouchArea { width: 52px; clicked => { Shell.haptic(); root.toggle(); } }
+    VerticalLayout {
+        x: 54px; width: parent.width - 104px; alignment: center; spacing: 1px;
+        Text { text: root.t.text; overflow: elide; color: root.t.done ? Theme.on-surface-variant : Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+        if root.t.due != "": Text { text: root.t.due; overflow: elide; color: root.t.late && !root.t.done ? Theme.error : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+    }
+    if root.t.done: Rectangle { x: 54px; width: min(parent.width - 104px, ghost.preferred-width); height: 1px; y: root.t.due != "" ? 21px : 30px; background: Theme.on-surface-variant; }
+    ghost := Text { visible: false; text: root.t.text; font-family: Theme.body; font-size: 16px; }
+    RoundButton { x: parent.width - 48px; y: 8px; icon: root.t.star ? Icons.star-f : Icons.star; icon-size: 20px; tint: root.t.star ? Theme.primary : Theme.outline; clicked => { root.star(); } }
+}
+
+export component TasksApp inherits Rectangle {
+    background: Theme.surface;
+    property <length> w: min(root.width - 32px, 680px);
+    property <length> side: (root.width - root.w) / 2;
+    Head { y: 0; width: parent.width; title: @tr("Tasks"); app: "tasks"; }
+    ChipLine { y: 88px; width: parent.width; items: TasksG.lists; selected: TasksG.list; plus: true; picked(i) => { TasksG.pick(i); } more => { TasksG.naming = true; } }
+    Flickable {
+        x: root.side; y: 138px; width: root.w; height: parent.height - 138px - 84px;
+        content-height: TasksG.rows.length * 66px + 60px;
+        for t[i] in TasksG.rows: TaskLine {
+            x: 0; y: i * 66px; width: root.w; t: t;
+            toggle => { TasksG.toggle(t.id); }
+            star => { TasksG.star(t.id); }
+            open => { TasksG.cur = t; name.text = t.text; TasksG.sheet = true; }
+        }
+        HorizontalLayout {
+            x: 0; y: TasksG.rows.length * 66px + 6px; width: root.w; height: 40px; alignment: center; spacing: 8px;
+            if TasksG.done-count > 0: PillButton { label: @tr("Clear done"); clicked => { TasksG.clear-done(); } }
+            if TasksG.rows.length == 0 && TasksG.list > 0: PillButton { label: @tr("Delete this list"); clicked => { TasksG.remove-list(); } }
+        }
+    }
+    if TasksG.rows.length == 0: EmptyState {
+        y: 190px; height: root.height - 190px - 84px;
+        icon: Icons.check; title: @tr("Nothing to do"); hint: @tr("Write the first one below");
+    }
+    // always at hand, over the keyboard when it is open
+    Rectangle {
+        y: parent.height - 84px; height: 84px; background: Theme.surface;
+        entry := Field {
+            x: root.side; y: 12px; width: root.w - 62px; placeholder: @tr("Add a task");
+            accepted(t) => { TasksG.add(t); self.text = ""; }
+        }
+        RoundButton {
+            x: root.side + root.w - 52px; y: 12px; size: 52px; icon: Icons.plus; fill: Theme.primary; tint: Theme.on-primary;
+            clicked => { TasksG.add(entry.text); entry.text = ""; }
+        }
+    }
+    BottomSheet {
+        open: TasksG.sheet; sheet-height: 300px;
+        closed => { TasksG.rename(TasksG.cur.id, name.text); TasksG.sheet = false; }
+        name := Field { x: 20px; y: 32px; width: root.width - 40px; accepted(t) => { TasksG.rename(TasksG.cur.id, t); TasksG.sheet = false; } }
+        Body { x: 24px; y: 100px; text: @tr("Day"); }
+        Flickable {
+            y: 122px; width: root.width; height: 44px; content-width: max(self.width, dl.preferred-width);
+            dl := HorizontalLayout {
+                x: 0; padding-left: 20px; padding-right: 20px; padding-top: 4px; spacing: 8px; alignment: start;
+                for d[i] in [@tr("None"), @tr("Today"), @tr("Tomorrow"), @tr("In a week")]: Chip {
+                    label: d; selected: TasksG.cur.due-kind == i;
+                    clicked => { TasksG.due(TasksG.cur.id, i); TasksG.cur.due-kind = i; }
+                }
+            }
+        }
+        PillButton { x: 20px; y: 196px; icon: Icons.trash; label: @tr("Delete"); clicked => { TasksG.sheet = false; TasksG.remove(TasksG.cur.id); } }
+        PillButton { x: root.width - self.width - 20px; y: 196px; solid: true; label: @tr("Save"); clicked => { TasksG.rename(TasksG.cur.id, name.text); TasksG.sheet = false; } }
+    }
+    BottomSheet {
+        open: TasksG.naming; sheet-height: 210px;
+        closed => { TasksG.naming = false; }
+        SheetTitle { width: root.width - 48px; text: @tr("New list"); }
+        ln := Field { x: 20px; y: 70px; width: root.width - 40px; placeholder: @tr("Name"); accepted(t) => { TasksG.add-list(t); self.text = ""; TasksG.naming = false; } }
+        PillButton { x: root.width - self.width - 20px; y: 140px; solid: true; label: @tr("Create"); clicked => { TasksG.add-list(ln.text); ln.text = ""; TasksG.naming = false; } }
+    }
+}
+
+// ---------------------------------------------------------------- Money
+
+component Figure inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> ink: Theme.on-primary-container;
+    spacing: 2px; alignment: start;
+    Text { text: root.label; color: root.ink.with-alpha(0.8); font-family: Theme.body; font-size: 13px; overflow: elide; }
+    Text { text: root.value; color: root.ink; font-family: Theme.display; font-size: 18px; font-weight: 600; overflow: elide; }
+}
+
+export component MoneyApp inherits Rectangle {
+    background: Theme.surface;
+    property <bool> land: root.width > root.height * 1.05;
+    property <length> w: root.land ? (root.width - 48px) / 2 : root.width - 32px;
+    property <length> lx: root.land ? root.w + 32px : 16px;
+    property <length> ly: root.land ? 96px : 300px;
+    property <int> cat: 0;
+    property <int> asking: -1;
+    property <string> ask-text;
+    Head { y: 0; width: parent.width; title: @tr("Money"); app: "money"; }
+    // the month
+    Rectangle {
+        x: 16px; y: 92px; width: root.w; height: 148px; border-radius: 28px; background: Theme.primary-container;
+        RoundButton { x: 6px; y: 4px; icon: Icons.back; tint: Theme.on-primary-container; clicked => { MoneyG.move(-1); } }
+        Text { y: 14px; width: parent.width; text: MoneyG.month; horizontal-alignment: center; color: Theme.on-primary-container; font-family: Theme.display; font-size: 18px; font-weight: 600; }
+        RoundButton { x: parent.width - 50px; y: 4px; icon: Icons.chevron; tint: Theme.on-primary-container; clicked => { MoneyG.move(1); } }
+        HorizontalLayout {
+            x: 20px; y: 56px; width: parent.width - 40px; height: 48px; spacing: 10px;
+            Figure { horizontal-stretch: 1; label: @tr("Spent"); value: MoneyG.spent; }
+            Figure { horizontal-stretch: 1; label: @tr("Income"); value: MoneyG.income; }
+            Figure { horizontal-stretch: 1; label: MoneyG.left-label; value: MoneyG.left; ink: MoneyG.over ? Theme.error : Theme.on-primary-container; }
+        }
+        Rectangle {
+            x: 20px; y: 118px; width: parent.width - 40px; height: 10px; border-radius: 5px; background: Theme.on-primary-container.with-alpha(0.18); clip: true;
+            Rectangle { x: 0; width: parent.width * min(1, max(0, MoneyG.used)); border-radius: 5px; background: MoneyG.over ? Theme.error : Theme.primary; }
+        }
+    }
+    Segmented { x: 16px; y: 248px; width: root.w; items: [@tr("Entries"), @tr("By kind")]; selected <=> MoneyG.view; }
+    Flickable {
+        x: root.lx; y: root.ly; width: root.w; height: parent.height - root.ly - (root.land ? 0px : 84px);
+        content-height: (MoneyG.view == 0 ? MoneyG.rows.length * 64px : MoneyG.shares.length * 62px) + (root.land ? 90px : 8px);
+        if MoneyG.view == 0: Rectangle {
+            x: 0; y: 0; width: root.w; height: MoneyG.rows.length * 64px;
+            for e[i] in MoneyG.rows: Rectangle {
+                x: 0; y: i * 64px; width: root.w; height: 58px; border-radius: 20px;
+                background: et.pressed ? Theme.container-highest : Theme.container-low;
+                et := TouchArea { clicked => { root.ask-text = e.title + "  ·  " + e.amount; root.asking = e.id; } }
+                Rectangle {
+                    x: 12px; width: 36px; height: 36px; border-radius: 18px; background: e.income ? Theme.tertiary-container : Theme.secondary-container;
+                    Icon { d: e.income ? Icons.in-arrow : Icons.out-arrow; size: 20px; tint: e.income ? Theme.on-tertiary-container : Theme.on-secondary-container; }
+                }
+                VerticalLayout {
+                    x: 60px; width: parent.width - 60px - am.preferred-width - 28px; alignment: center;
+                    Text { text: e.title; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+                    Text { text: e.sub; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+                }
+                am := Text { x: parent.width - self.preferred-width - 16px; text: e.amount; color: e.income ? Theme.tertiary : Theme.on-surface; font-family: Theme.display; font-size: 16px; font-weight: 600; }
+            }
+        }
+        if MoneyG.view == 1: Rectangle {
+            x: 0; y: 0; width: root.w; height: MoneyG.shares.length * 62px;
+            for c[i] in MoneyG.shares: Rectangle {
+                x: 0; y: i * 62px; width: root.w; height: 54px;
+                Text { x: 4px; y: 4px; text: c.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+                Text { x: parent.width - self.preferred-width - 4px; y: 4px; text: c.amount; color: Theme.on-surface; font-family: Theme.display; font-size: 16px; font-weight: 600; }
+                Rectangle {
+                    x: 4px; y: 32px; width: parent.width - 8px; height: 12px; border-radius: 6px; background: Theme.container-high;
+                    Rectangle { x: 0; width: max(12px, parent.width * c.share); border-radius: 6px; background: Theme.primary; }
+                }
+            }
+        }
+    }
+    if MoneyG.view == 0 ? MoneyG.rows.length == 0 : MoneyG.shares.length == 0: EmptyState {
+        x: root.lx; width: root.w; y: root.ly; height: root.height - root.ly - (root.land ? 0px : 80px);
+        icon: Icons.bag-f; title: @tr("Nothing this month"); hint: @tr("Tap Add for what you spend or earn");
+    }
+    HorizontalLayout {
+        x: 16px; y: root.land ? max(300px, parent.height - 72px) : parent.height - 68px; width: root.w; height: 44px; alignment: start; spacing: 8px;
+        Rectangle { width: bb.width; height: 44px; border-radius: 22px; background: Theme.surface; bb := PillButton { x: 0; label: @tr("Budget"); clicked => { bf.text = MoneyG.budget; MoneyG.budgeting = true; } } }
+        if MoneyG.rows.length > 0: Rectangle { width: xb.width; height: 44px; border-radius: 22px; background: Theme.surface; xb := PillButton { x: 0; label: @tr("Export"); clicked => { MoneyG.export(); } } }
+    }
+    Fab { x: root.width - self.width - 20px; y: root.height - self.height - 20px; label: @tr("Add"); clicked => { MoneyG.sheet = true; } }
+
+    BottomSheet {
+        open: MoneyG.sheet; sheet-height: 400px;
+        closed => { MoneyG.sheet = false; }
+        kind := Segmented { x: 20px; y: 30px; width: root.width - 40px; items: [@tr("Spent"), @tr("Earned")]; }
+        af := Field { x: 20px; y: 88px; width: root.width - 40px; placeholder: @tr("Amount"); kind: InputType.decimal; }
+        nf := Field { x: 20px; y: 148px; width: root.width - 40px; placeholder: @tr("What for (if you like)"); }
+        for c[i] in MoneyG.cats: Rectangle {
+            property <length> cw: (root.width - 40px - 18px) / 4;
+            visible: kind.selected == 0;
+            x: 20px + mod(i, 4) * (self.cw + 6px); y: 212px + floor(i / 4) * 50px; width: self.cw; height: 44px; border-radius: 14px;
+            background: root.cat == i ? Theme.secondary-container : Theme.container-high;
+            Text { width: parent.width - 6px; text: c; overflow: elide; horizontal-alignment: center; color: root.cat == i ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+            TouchArea { enabled: kind.selected == 0; clicked => { Shell.haptic(); root.cat = i; } }
+        }
+        PillButton {
+            x: root.width - self.width - 20px; y: 330px; solid: true; label: @tr("Save");
+            clicked => { if (MoneyG.add(af.text, kind.selected == 1, root.cat, nf.text)) { af.text = ""; nf.text = ""; MoneyG.sheet = false; } }
+        }
+    }
+    BottomSheet {
+        open: MoneyG.budgeting; sheet-height: 250px;
+        closed => { MoneyG.budgeting = false; }
+        SheetTitle { width: root.width - 48px; text: @tr("Budget for a month"); }
+        bf := Field { x: 20px; y: 70px; width: root.width - 40px; placeholder: @tr("Amount"); kind: InputType.decimal; }
+        Body { x: 24px; y: 132px; width: root.width - 48px; text: @tr("Leave it empty for no budget"); }
+        PillButton { x: root.width - self.width - 20px; y: 176px; solid: true; label: @tr("Save"); clicked => { if (MoneyG.set-budget(bf.text)) { MoneyG.budgeting = false; } } }
+    }
+    if root.asking >= 0: Ask {
+        title: @tr("Delete this entry?"); hint: root.ask-text; yes: @tr("Delete");
+        confirm => { MoneyG.remove(root.asking); root.asking = -1; }
+        cancel => { root.asking = -1; }
+    }
+}
+
+// ---------------------------------------------------------------- Convert
+
+export component ConvertApp inherits Rectangle {
+    background: Theme.surface;
+    property <bool> land: root.width > root.height * 1.05;
+    property <length> w: root.land ? (root.width - 48px) / 2 : root.width - 32px;
+    property <length> lx: root.land ? root.w + 32px : 16px;
+    property <length> ly: root.land ? 138px : 266px;
+    init => { ConvG.opened(); }
+    Head { y: 0; width: parent.width; title: @tr("Convert"); app: "convert"; }
+    ChipLine { y: 88px; width: parent.width; items: ConvG.kinds; selected: ConvG.kind; picked(i) => { ConvG.pick(i); } }
+    Rectangle {
+        x: 16px; y: 138px; width: root.w; height: 118px; border-radius: 28px; background: Theme.primary-container;
+        Text { x: 20px; y: 12px; width: parent.width - 40px; text: ConvG.rows[ConvG.from].name; overflow: elide; color: Theme.on-primary-container; font-family: Theme.body; font-size: 14px; }
+        input := TextInput {
+            x: 20px; y: 36px; width: parent.width - 40px - un.preferred-width - 12px; height: 48px;
+            text <=> ConvG.value; single-line: true; input-type: InputType.decimal; vertical-alignment: center;
+            color: Theme.on-primary-container; font-family: Theme.display; font-size: 34px; font-weight: 600;
+            selection-background-color: Theme.primary.with-alpha(0.35);
+            edited => { ConvG.edited(self.text); }
+        }
+        // a tap anywhere on the card starts a new number
+        TouchArea { clicked => { input.focus(); input.select-all(); } }
+        un := Text { x: parent.width - self.preferred-width - 20px; y: 36px; height: 48px; vertical-alignment: center; text: ConvG.rows[ConvG.from].short; color: Theme.on-primary-container; font-family: Theme.display; font-size: 22px; font-weight: 500; }
+        Text { x: 20px; y: 90px; width: parent.width - 40px; text: ConvG.note; overflow: elide; color: Theme.on-primary-container.with-alpha(0.8); font-family: Theme.body; font-size: 12px; }
+    }
+    Flickable {
+        x: root.lx; y: root.ly; width: root.w; height: parent.height - root.ly;
+        content-height: ConvG.rows.length * 60px + 20px;
+        for r[i] in ConvG.rows: Rectangle {
+            x: 0; y: i * 60px; width: root.w; height: 54px; border-radius: 18px;
+            background: i == ConvG.from ? Theme.secondary-container : rt.pressed ? Theme.container-highest : Theme.container-low;
+            property <color> ink: i == ConvG.from ? Theme.on-secondary-container : Theme.on-surface;
+            rt := TouchArea { clicked => { Shell.haptic(); ConvG.use(i); } }
+            Text { x: 16px; y: 8px; text: r.short; color: parent.ink; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+            Text { x: 16px; y: 29px; width: parent.width - 32px - v.preferred-width - 8px; text: r.name; overflow: elide; color: parent.ink.with-alpha(0.75); font-family: Theme.body; font-size: 12px; }
+            v := Text { x: parent.width - self.preferred-width - 16px; text: r.value; color: parent.ink; font-family: Theme.display; font-size: 18px; font-weight: 600; }
+        }
+    }
+    if ConvG.rows.length == 0: EmptyState {
+        x: root.lx; width: root.w; y: root.ly; height: root.height - root.ly;
+        icon: Icons.sync; title: ConvG.busy ? @tr("Getting the rates") : @tr("No rates yet"); hint: ConvG.busy ? "" : @tr("They need the network once, then they stay on the phone");
+    }
+}
+
+// ---------------------------------------------------------------- Codes
+
+export component CodesApp inherits Rectangle {
+    background: Theme.surface;
+    property <length> w: min(root.width - 32px, 680px);
+    property <length> side: (root.width - root.w) / 2;
+    init => { CodesG.tick(); }
+    // only while the app is on the screen
+    Timer { interval: 1s; running: !Shell.screen-off && Shell.app-open; triggered => { CodesG.tick(); } }
+    Head { y: 0; width: parent.width; title: @tr("Codes"); app: "codes"; }
+    Flickable {
+        x: root.side; y: 96px; width: root.w; height: parent.height - 96px;
+        content-height: CodesG.rows.length * 104px + 90px;
+        for r[i] in CodesG.rows: Rectangle {
+            x: 0; y: i * 104px; width: root.w; height: 96px; border-radius: 28px;
+            background: ct.pressed ? Theme.container-highest : Theme.container-high;
+            ct := TouchArea { clicked => { Shell.haptic(); CodesG.copy(i); } }
+            Text { x: 20px; y: 12px; width: parent.width - 84px; text: r.issuer + (r.account != "" && r.account != r.issuer ? "  ·  " + r.account : ""); overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+            Text { x: 20px; y: 32px; text: r.code; color: r.secs <= 5 ? Theme.error : Theme.primary; font-family: Theme.display; font-size: 34px; font-weight: 600; }
+            Text { x: parent.width - 100px; y: 44px; width: 34px; horizontal-alignment: right; text: r.secs; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+            Rectangle {
+                x: 20px; y: 80px; width: parent.width - 40px; height: 4px; border-radius: 2px; background: Theme.outline-variant;
+                Rectangle { x: 0; width: parent.width * r.left; border-radius: 2px; background: r.secs <= 5 ? Theme.error : Theme.primary; }
+            }
+            RoundButton { x: parent.width - 54px; y: 26px; icon: Icons.trash; icon-size: 20px; clicked => { CodesG.asking = i; } }
+        }
+    }
+    if CodesG.rows.length == 0: EmptyState {
+        y: 96px; height: root.height - 96px - 80px;
+        icon: Icons.password; title: CodesG.locked ? @tr("Locked") : @tr("No accounts yet");
+        hint: CodesG.locked ? @tr("Unlock the phone with your PIN once, then open this again") : @tr("The second step when you sign in to a site");
+    }
+    if !CodesG.locked: Fab { x: root.width - self.width - 20px; y: root.height - self.height - 20px; label: @tr("Add"); clicked => { CodesG.sheet = true; } }
+    BottomSheet {
+        open: CodesG.sheet; sheet-height: 340px;
+        closed => { CodesG.sheet = false; }
+        SheetTitle { width: root.width - 48px; text: @tr("Add an account"); }
+        cn := Field { x: 20px; y: 68px; width: root.width - 40px; placeholder: @tr("Site or app"); }
+        ca := Field { x: 20px; y: 128px; width: root.width - 40px; placeholder: @tr("Your name there (if you like)"); }
+        ck := Field { x: 20px; y: 188px; width: root.width - 40px; placeholder: @tr("Setup key"); }
+        Text { x: 24px; y: 250px; width: root.width - 150px; wrap: word-wrap; text: CodesG.error != "" ? CodesG.error : @tr("Sites show it under the QR code"); color: CodesG.error != "" ? Theme.error : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+        PillButton {
+            x: root.width - self.width - 20px; y: 262px; solid: true; label: @tr("Save");
+            clicked => { if (CodesG.add(cn.text, ca.text, ck.text)) { cn.text = ""; ca.text = ""; ck.text = ""; CodesG.sheet = false; } }
+        }
+    }
+    if CodesG.asking >= 0: Ask {
+        title: @tr("Remove this account?"); yes: @tr("Remove");
+        hint: @tr("Turn off the second step on the site first, or you may not get back in");
+        confirm => { CodesG.remove(CodesG.asking); CodesG.asking = -1; }
+        cancel => { CodesG.asking = -1; }
+    }
+}
+
+// ---------------------------------------------------------------- News
+
+component Story inherits Rectangle {
+    background: Theme.surface;
+    Flickable {
+        x: 0; y: 0; width: root.width; height: root.height - 76px;
+        content-height: st.preferred-height + 24px;
+        st := VerticalLayout {
+            x: 20px; y: 0; width: root.width - 40px; height: self.preferred-height; spacing: 12px; padding-top: 4px; alignment: start;
+            Text { text: NewsG.cur.sub; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 600; overflow: elide; }
+            Text { text: NewsG.cur.title; wrap: word-wrap; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; }
+            Text { text: NewsG.cur.text != "" ? NewsG.cur.text : @tr("This source sends only the title. The rest is on its page."); wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; }
+        }
+    }
+    PillButton { x: 20px; y: root.height - 58px; solid: true; icon: Icons.globe; label: @tr("Read on the site"); clicked => { NewsG.web(); } }
+}
+
+export component NewsApp inherits Rectangle {
+    background: Theme.surface;
+    property <bool> land: root.width > root.height * 1.05;
+    property <length> w: root.land ? root.width * 0.44 : root.width;
+    init => { NewsG.opened(); }
+    Head { y: 0; width: parent.width; title: @tr("News"); app: "news";
+        RoundButton { x: parent.width - 152px; y: 38px; icon: Icons.tune; clicked => { NewsG.picking = true; } }
+        RoundButton { x: parent.width - 106px; y: 38px; icon: Icons.refresh; visible: NewsG.any && !NewsG.busy; clicked => { NewsG.refresh(); } }
+        if NewsG.busy: CheipLoader { x: parent.width - 98px; y: 46px; size: 28px; }
+    }
+    ChipLine { x: 0; y: 88px; width: root.w; items: NewsG.tabs; selected: NewsG.tab; picked(i) => { NewsG.pick(i); } }
+    if NewsG.note != "": Text { x: 20px; y: 132px; width: root.w - 40px; text: NewsG.note; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+    nf := Flickable {
+        x: 16px; y: NewsG.note != "" ? 154px : 138px; width: root.w - 32px; height: parent.height - self.y;
+        content-height: NewsG.rows.length * 92px + 16px;
+        for n[i] in NewsG.rows: slot := Rectangle {
+            // only what is near the screen is made
+            property <bool> near: i * 92px + nf.content-y > -200px && i * 92px + nf.content-y < nf.height + 200px;
+            x: 0; y: i * 92px; width: root.w - 32px; height: 86px;
+            if slot.near: Rectangle {
+                border-radius: 20px; background: nt.pressed ? Theme.container-highest : Theme.container-low;
+                nt := TouchArea { clicked => { NewsG.read(i); } }
+                Text { x: 16px; y: 10px; width: parent.width - 32px; height: 44px; text: n.title; wrap: word-wrap; overflow: elide; color: n.read ? Theme.on-surface-variant : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: n.read ? 400 : 600; }
+                Text { x: 16px; y: 60px; width: parent.width - 32px; text: n.sub; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+            }
+        }
+    }
+    if NewsG.rows.length == 0: EmptyState {
+        y: 138px; width: root.w; height: root.height - 138px - 90px; icon: Icons.doc;
+        title: NewsG.any ? (NewsG.busy ? @tr("Getting the news") : @tr("Nothing here yet")) : @tr("Choose your sources");
+        hint: NewsG.any ? "" : @tr("The news comes straight from the papers you pick");
+    }
+    if !NewsG.any: PillButton { x: (root.w - self.width) / 2; y: root.height - 80px; solid: true; label: @tr("Choose"); clicked => { NewsG.picking = true; } }
+    if root.land && NewsG.reading: Story { x: root.w; y: 88px; width: root.width - root.w; height: root.height - 88px; }
+    if !root.land && NewsG.reading: Rectangle {
+        background: Theme.surface;
+        TouchArea { }
+        StatusBar { y: 0; width: parent.width; }
+        RoundButton { x: 8px; y: 32px; icon: Icons.back; tint: Theme.on-surface; clicked => { NewsG.reading = false; } }
+        Story { x: 0; y: 84px; width: root.width; height: root.height - 84px; }
+    }
+    BottomSheet {
+        open: NewsG.picking; sheet-height: root.height - 60px;
+        closed => { NewsG.picking = false; }
+        SheetTitle { width: root.width - 48px; text: @tr("Sources"); }
+        Flickable {
+            x: 20px; y: 68px; width: root.width - 40px; height: max(60px, root.height - 60px - 68px - 80px);
+            content-height: NewsG.feeds.length * 60px;
+            for f[i] in NewsG.feeds: Rectangle {
+                x: 0; y: i * 60px; width: root.width - 40px; height: 60px;
+                VerticalLayout {
+                    x: 4px; width: parent.width - 120px; alignment: center;
+                    Text { text: f.name; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+                    Text { text: f.sub; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+                }
+                if f.own: RoundButton { x: parent.width - 108px; y: 8px; icon: Icons.trash; icon-size: 20px; clicked => { NewsG.remove(i); } }
+                Switch { x: parent.width - self.width - 2px; on: f.on; toggled(v) => { NewsG.switch(i, v); } }
+            }
+        }
+        uf := Field { x: 20px; y: max(136px, root.height - 60px - 68px); width: root.width - 102px; placeholder: @tr("Address of another feed"); accepted(t) => { if (NewsG.add(t)) { self.text = ""; } } }
+        RoundButton { x: root.width - 72px; y: uf.y; size: 52px; icon: Icons.plus; fill: Theme.primary; tint: Theme.on-primary; clicked => { if (NewsG.add(uf.text)) { uf.text = ""; } } }
+    }
+}
+
+// ---------------------------------------------------------------- Habits
+
+export component HabitsApp inherits Rectangle {
+    background: Theme.surface;
+    property <length> w: min(root.width - 32px, 680px);
+    property <length> side: (root.width - root.w) / 2;
+    init => { HabitsG.opened(); }
+    Head { y: 0; width: parent.width; title: @tr("Habits"); app: "habits"; }
+    if HabitsG.rows.length > 0: Rectangle {
+        x: root.side; y: 92px; width: root.w; height: 68px; border-radius: 24px; background: Theme.primary-container;
+        Text { x: 20px; y: 12px; width: parent.width - 40px; text: HabitsG.summary; overflow: elide; color: Theme.on-primary-container; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        Rectangle {
+            x: 20px; y: 42px; width: parent.width - 40px; height: 10px; border-radius: 5px; background: Theme.on-primary-container.with-alpha(0.18);
+            Rectangle { x: 0; width: parent.width * HabitsG.share; border-radius: 5px; background: Theme.primary; animate width { duration: Theme.slow; easing: Theme.ease; } }
+        }
+    }
+    Flickable {
+        x: root.side; y: 170px; width: root.w; height: parent.height - 170px;
+        content-height: HabitsG.rows.length * 124px + 90px;
+        for h[i] in HabitsG.rows: Rectangle {
+            x: 0; y: i * 124px; width: root.w; height: 116px; border-radius: 24px; background: Theme.container-low;
+            Text { x: 18px; y: 14px; width: parent.width - 76px - sk.preferred-width; text: h.name; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; }
+            sk := Text { x: parent.width - 54px - self.preferred-width; y: 16px; text: h.streak > 0 ? (h.streak == 1 ? @tr("1 day") : h.streak + @tr(" days")) : ""; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            RoundButton { x: parent.width - 48px; y: 3px; icon: Icons.trash; icon-size: 18px; tint: Theme.outline; clicked => { HabitsG.ask-name = h.name; HabitsG.asking = h.id; } }
+            for d[k] in h.days: Rectangle {
+                property <length> dw: (root.w - 24px) / 7;
+                x: 12px + k * self.dw; y: 44px; width: self.dw; height: 66px;
+                Text { y: 0; width: parent.width; horizontal-alignment: center; text: d.label; color: d.today ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 11px; font-weight: d.today ? 700 : 500; }
+                Rectangle {
+                    y: 18px; width: 38px; height: 38px; border-radius: 19px;
+                    background: d.done ? Theme.primary : Theme.container-highest;
+                    border-width: d.today && !d.done ? 2px : 0px; border-color: Theme.primary;
+                    if d.done: Icon { d: Icons.check; size: 20px; tint: Theme.on-primary; }
+                    if !d.done: Text { text: d.num; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+                }
+                TouchArea { clicked => { Shell.haptic(); HabitsG.toggle(h.id, 6 - k); } }
+            }
+        }
+    }
+    if HabitsG.rows.length == 0: EmptyState {
+        y: 96px; height: root.height - 96px - 80px;
+        icon: Icons.leaf; title: @tr("No habits yet"); hint: @tr("A walk, a glass of water, ten pages: mark it every day");
+    }
+    Fab { x: root.width - self.width - 20px; y: root.height - self.height - 20px; label: @tr("Add"); clicked => { HabitsG.sheet = true; } }
+    BottomSheet {
+        open: HabitsG.sheet; sheet-height: 210px;
+        closed => { HabitsG.sheet = false; }
+        SheetTitle { width: root.width - 48px; text: @tr("New habit"); }
+        hn := Field { x: 20px; y: 70px; width: root.width - 40px; placeholder: @tr("What you want to do every day"); accepted(t) => { if (HabitsG.add(t)) { self.text = ""; HabitsG.sheet = false; } } }
+        PillButton { x: root.width - self.width - 20px; y: 140px; solid: true; label: @tr("Save"); clicked => { if (HabitsG.add(hn.text)) { hn.text = ""; HabitsG.sheet = false; } } }
+    }
+    if HabitsG.asking >= 0: Ask {
+        title: @tr("Delete this habit?"); hint: HabitsG.ask-name; yes: @tr("Delete");
+        confirm => { HabitsG.remove(HabitsG.asking); HabitsG.asking = -1; }
+        cancel => { HabitsG.asking = -1; }
+    }
+}
