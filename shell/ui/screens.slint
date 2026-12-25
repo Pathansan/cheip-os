@@ -787,6 +787,9 @@ export component HomeScreen inherits Rectangle {
     property <length> col-w: root.gw / root.cols;
     property <length> row-h: root.land ? max(80px, root.base-icon + 28px) : max(96px, root.base-icon + 40px);
     // fewer columns, bigger icons
+    // the names under the icons (Style.labels): the whole column wide, larger
+    // where the columns are (the N9 lays out 480 points across, not 360)
+    property <length> name-size: root.col-w >= 96px ? 14px : 12px;
     property <length> base-icon: (root.land ? (root.pcols == 2 ? 62px : root.pcols == 3 ? 56px : 50px) : root.cols == 2 ? 84px : root.cols == 3 ? 66px : 56px) * (Style.icon-size == 0 ? 0.9 : Style.icon-size == 2 ? 1.1 : 1);
     // the icon shrinks to fit its cell (rows chosen in Settings on a small
     // screen): icon, label and gaps always whole, nothing cut
@@ -1116,15 +1119,24 @@ export component HomeScreen inherits Rectangle {
                 app: a; interactive: false; size: root.icon;
                 pressed: root.press-index == i && root.drag-index < 0 && !root.moved-far;
             }
+            // the same name one pixel lower, dark: the white one stays readable
+            // over the pale parts of a wallpaper
             if Style.labels: Text {
-                x: -12px; y: root.icon + 4px + parent.rise; width: root.icon + 24px;
+                x: (root.icon - self.width) / 2; y: root.icon + 4px + parent.rise; width: root.col-w - 1px;
+                text: a.name; color: (Style.wp-light ? #ffffff : #000000).with-alpha(0.6 * (1 - parent.rise / 16px));
+                font-family: Theme.body; font-size: root.name-size;
+                horizontal-alignment: center; overflow: elide;
+            }
+            if Style.labels: Text {
+                x: (root.icon - self.width) / 2; y: root.icon + 3px + parent.rise; width: root.col-w - 1px;
                 text: a.name; color: Style.wp-ink.with-alpha(1 - parent.rise / 16px);
-                font-family: Theme.body; font-size: 12px;
+                font-family: Theme.body; font-size: root.name-size;
                 horizontal-alignment: center; overflow: elide;
             }
             Dot { x: root.icon - 16px; y: -2px; count: a.badge; }
-            if a.running && !Style.labels: Rectangle {
-                x: (root.icon - 16px) / 2; y: root.icon + 5px; width: 16px; height: 3px; border-radius: 1.5px; background: Style.wp-ink;
+            // open: a short line under the icon, or under its name where the row has room
+            if a.running && (!Style.labels || root.row-step >= root.icon + 52px): Rectangle {
+                x: (root.icon - 16px) / 2; y: root.icon + (Style.labels ? 24px : 5px); width: 16px; height: 3px; border-radius: 1.5px; background: Style.wp-ink;
             }
             // small and inside the icon's own cell, so it never covers a neighbour
             if Shell.edit-mode && a.removable: Rectangle {

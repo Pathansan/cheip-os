@@ -490,6 +490,33 @@ fn main() {
         }
         return;
     }
+    // CHEIP_ONLY=home: the names under the icons, long ones too, over a dark
+    // and a light wallpaper, with and without the clock
+    if std::env::var("CHEIP_ONLY").map(|v| v == "home").unwrap_or(false) {
+        use slint::Model;
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ui.global::<Style>().set_labels(true);
+        ctx.advance(1500);
+        let names = ["Disk Usage Analyzer", "Document Viewer", "File Roller", "KeePassXC", "Radio & Podcasts", "Characters", "Calculator", "Console"];
+        let real: Vec<_> = shell.get_apps().iter().collect();
+        let apps: Vec<_> = (0..24).map(|i| {
+            let mut a = real[i % real.len()].clone();
+            if i < names.len() { a.name = names[i].into(); }
+            a.running = i == 1 || i == 6;
+            a
+        }).collect();
+        for (wp, name) in [(1, "lagoon"), (2, "dune")] {
+            ui.global::<Style>().invoke_set_wallpaper(wp);
+            for hero in [true, false] {
+                ui.global::<cheip_shell::Sys>().set_w_hero(hero);
+                shell.set_apps(slint::ModelRc::new(slint::VecModel::from(apps.clone())));
+                ctx.advance(1200);
+                ctx.shot(&format!("home-{name}{}", if hero { "" } else { "-full" }));
+            }
+        }
+        return;
+    }
     // CHEIP_ONLY=daily: the everyday apps with sample data, and their sheets
     if std::env::var("CHEIP_ONLY").map(|v| v == "daily").unwrap_or(false) {
         ctx.advance(1500);

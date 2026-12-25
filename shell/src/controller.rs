@@ -2179,6 +2179,12 @@ pub fn grid_apps(st: &State) -> Vec<(String, String, bool, Option<PathBuf>)> {
     all
 }
 
+/// Names under the home icons: as chosen in Settings; until then on for the
+/// N9 (its owner asked for them) and off elsewhere
+pub fn labels_on(saved: Option<&str>, n9: bool) -> bool {
+    saved.map_or(n9, |v| v == "1")
+}
+
 pub fn push_apps(ui: &AppWindow, st: &State) {
     let q = st.search.to_lowercase();
     let grid: Vec<AppEntry> = if q.is_empty() {
@@ -2233,6 +2239,13 @@ mod home_rows {
 
     fn app(id: &str, running: bool) -> AppEntry {
         AppEntry { id: id.into(), running, kids: model(vec![MiniIcon { glyph: "g".into(), ..Default::default() }]), ..Default::default() }
+    }
+
+    #[test]
+    fn names_under_icons() {
+        // on by itself only on the N9; a choice made in Settings always wins
+        assert!(super::labels_on(None, true) && !super::labels_on(None, false));
+        assert!(!super::labels_on(Some("0"), true) && super::labels_on(Some("1"), false));
     }
 
     #[test]
@@ -4331,7 +4344,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         if s.store.data.prefs.get("noanim").map(|v| v == "1").unwrap_or(false) {
             set_lite_pref(ui, true);
         }
-        ui.global::<Style>().set_labels(s.store.data.prefs.get("labels").map(|v| v == "1").unwrap_or(false));
+        ui.global::<Style>().set_labels(labels_on(s.store.data.prefs.get("labels").map(String::as_str), crate::ctl_rotate::n9()));
         // Battery Saver as the system left it (it survives a reboot)
         let saver = s.live && sys::saver_on();
         drop(s);

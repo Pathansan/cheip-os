@@ -105,6 +105,11 @@ jobs:
           # drawn at scale 2, so twice the pixels)
           CHEIP_W=960 CHEIP_H=1708 $B ../shots/n9-upright
           CHEIP_W=1708 CHEIP_H=960 $B ../shots/n9-side
+          # the home with the names under the icons
+          export CHEIP_ONLY=home
+          CHEIP_W=960 CHEIP_H=1708 $B ../shots/home-n9-upright
+          CHEIP_W=1708 CHEIP_H=960 $B ../shots/home-n9-side
+          $B ../shots/home-360
           # the everyday apps; "empty" also uses them and reads their files back
           export CHEIP_ONLY=daily
           $B ../shots/daily-upright
