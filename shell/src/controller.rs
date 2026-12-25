@@ -568,9 +568,16 @@ pub fn stop_ring(st: &mut State) {
 }
 
 fn show_hud(ui: &AppWindow, st: &mut State) {
-    ui.global::<Shell>().set_volume_hud(true);
+    let shell = ui.global::<Shell>();
+    if !shell.get_volume_hud() {
+        // it opens small every time
+        shell.set_volume_more(false);
+        shell.set_volume_hud(true);
+    }
+    // with all the bars open there is more to look at
+    let ms = if shell.get_volume_more() { 5000 } else { 2200 };
     let t = slint::Timer::default();
-    t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(2200), || {
+    t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(ms), || {
         if let Some(ui) = ui_handle() {
             ui.global::<Shell>().set_volume_hud(false);
         }

@@ -1395,6 +1395,10 @@ fn main() {
         shell.set_volume_hud(true);
         ctx.advance(600);
         ctx.shot("volume-two");
+        // all of them, alarms too
+        shell.set_volume_more(true);
+        ctx.advance(600);
+        ctx.shot("volume-all");
         shell.set_volume_hud(false);
         cheip_shell::controller::toast(&ui, "File transfer on: the computer sees the phone");
         ctx.advance(600);
