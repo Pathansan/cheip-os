@@ -97,6 +97,12 @@ fn play(ui: &Win, uri: &str, at: u64, _picture: bool) -> Result<(), String> {
         p.load_at(uri, at)
     })?;
     HEARD.with(|h| *h.borrow_mut() = ui::Heard::Nothing);
+    pump();
+    Ok(())
+}
+
+/// Looks at the player often, until it plays
+fn pump() {
     PUMP.with(|t| {
         t.start(slint::TimerMode::Repeated, Duration::from_millis(80), || {
             if !listen() {
@@ -104,7 +110,15 @@ fn play(ui: &Win, uri: &str, at: u64, _picture: bool) -> Result<(), String> {
             }
         })
     });
-    Ok(())
+}
+
+/// The calling thread goes behind the picture and the sound: threads take over
+/// the high rank of the interface that starts them
+fn behind() {
+    #[cfg(feature = "device")]
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS as _, 0, 10);
+    }
 }
 
 fn stop(ui: &Win) {
@@ -171,10 +185,14 @@ pub fn wire(ui: &Win) {
         },
         at: || PLAYER.with(|p| p.borrow().as_ref().map(|p| (p.place(), p.duration(), p.filling())).unwrap_or((0, 0, false))),
         heard: || {
-            listen();
+            // the network fell behind: back as soon as there is enough
+            if listen() && !PUMP.with(|t| t.running()) {
+                pump();
+            }
             HEARD.with(|h| h.replace(ui::Heard::Nothing))
         },
         now,
+        behind,
         progress: |ui, pos, len, filling| {
             let a = ui.global::<Audio>();
             a.set_buffering(filling);

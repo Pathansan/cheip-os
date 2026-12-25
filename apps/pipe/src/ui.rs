@@ -25,6 +25,8 @@ pub enum Heard {
 pub struct Host {
     pub tr: fn(&str) -> String,
     pub ui: fn() -> Option<Win>,
+    /// the calling thread steps back behind the picture and the sound
+    pub behind: fn(),
     pub net_ok: fn() -> bool,
     pub share: fn(&Win, &str, &str),
     pub toast: fn(&Win, &str),
@@ -179,6 +181,7 @@ fn now_secs() -> i64 {
 /// A job off the interface thread, its answer back on it
 fn work<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&Win, T) + Send + 'static) {
     std::thread::spawn(move || {
+        (host().behind)();
         let r = job();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = (host().ui)() {
@@ -197,6 +200,12 @@ fn mmss(s: u64) -> String {
 type Wanted = (Vec<(String, u32, u32)>, bool);
 static WANT: Mutex<Wanted> = Mutex::new((Vec::new(), false));
 static WAKE: Condvar = Condvar::new();
+/// No small pictures before this moment: a video is starting and needs the processor
+static HOLD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn hold_painters(secs: u64) {
+    *HOLD.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now() + std::time::Duration::from_secs(secs));
+}
 
 fn art_file(url: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
@@ -225,29 +234,48 @@ fn decode(b: &[u8], w: u32, h: u32) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
     Some(SharedPixelBuffer::clone_from_slice(i.as_raw(), w, h))
 }
 
-/// Two threads fetch the pictures, the last ones asked for first
+/// Two threads fetch the pictures (one where there is one processor), the last
+/// ones asked for first
 fn start_painters() {
     let mut w = WANT.lock().unwrap_or_else(|e| e.into_inner());
     if std::mem::replace(&mut w.1, true) {
         return;
     }
-    for _ in 0..2 {
-        std::thread::spawn(|| loop {
-            let (url, w, h) = {
-                let mut q = WANT.lock().unwrap_or_else(|e| e.into_inner());
-                loop {
-                    if let Some(j) = q.0.pop() {
-                        break j;
-                    }
-                    q = WAKE.wait(q).unwrap_or_else(|e| e.into_inner());
+    let many = std::thread::available_parallelism().map_or(1, |n| n.get().min(2));
+    for _ in 0..many {
+        std::thread::spawn(|| {
+            (host().behind)();
+            paint_on()
+        });
+    }
+}
+
+/// How long the small pictures still have to wait for a video
+fn held() -> Option<std::time::Duration> {
+    let until = *HOLD.lock().unwrap_or_else(|e| e.into_inner());
+    until?.checked_duration_since(std::time::Instant::now()).filter(|d| !d.is_zero())
+}
+
+fn paint_on() {
+    loop {
+        let (url, w, h) = {
+            let mut q = WANT.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if let Some(d) = held() {
+                    q = WAKE.wait_timeout(q, d.min(std::time::Duration::from_millis(500))).unwrap_or_else(|e| e.into_inner()).0;
+                    continue;
                 }
-            };
-            let Some(px) = fetch(&url).and_then(|b| decode(&b, w, h)) else { continue };
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(ui) = (host().ui)() {
-                    painted(&ui, url, Image::from_rgb8(px));
+                if let Some(j) = q.0.pop() {
+                    break j;
                 }
-            });
+                q = WAKE.wait(q).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        let Some(px) = fetch(&url).and_then(|b| decode(&b, w, h)) else { continue };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = (host().ui)() {
+                painted(&ui, url, Image::from_rgb8(px));
+            }
         });
     }
 }
@@ -1034,6 +1062,9 @@ fn start(ui: &Win, at: u64) {
     if !picture {
         g.set_has_frame(false);
     }
+    if picture {
+        hold_painters(8);
+    }
     let paused = with(|s| s.now.as_ref().is_some_and(|n| n.paused));
     if let Err(e) = (host().play)(ui, &uri, if got_live { 0 } else { at }, picture) {
         return fail(ui, &e);
@@ -1303,6 +1334,7 @@ pub fn frame(ui: &Win, img: Image) {
         let g = ui.global::<PipeG>();
         g.set_frame(img);
         if !g.get_has_frame() {
+            hold_painters(2);
             g.set_has_frame(true);
         }
     }
