@@ -32,6 +32,14 @@ fn on_screen(ui: &Win) -> bool {
     s.get_app_open() && s.get_app_id() == "pipe" && !s.get_screen_off() && s.get_screen() == crate::ScreenId::Home
 }
 
+/// The next picture is drawn as soon as it is there. The limit for a screen
+/// nobody touches (30 a second) counts from the end of the last drawing: with
+/// a video of 30 every picture came one refresh late, 20 a second were left
+fn at_once() {
+    #[cfg(feature = "device")]
+    i_slint_backend_linuxkms::hold_full_rate(150);
+}
+
 fn make_player(ui: &Win) -> Result<Player, String> {
     if crate::yuvgl::available() {
         // the newest frame waiting for the screen: a busy shell drops the ones between
@@ -46,6 +54,7 @@ fn make_player(ui: &Win) -> Result<Player, String> {
                 let Some(sample) = waiting.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
                 if on_screen(&ui) {
                     if let Some(img) = crate::yuvgl::picture(&sample) {
+                        at_once();
                         ui::frame(&ui, img);
                     }
                 }
