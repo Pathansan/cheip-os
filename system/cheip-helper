@@ -6,6 +6,12 @@
 # (security report, 11/12)
 TMPD=$(mktemp -d /tmp/cheip.XXXXXXXX) || exit 1
 trap 'rm -rf "$TMPD"' EXIT
+# The rest of the work is another program's: "exec" never comes back to the
+# trap above, and every call left its directory in /tmp
+hand_over() {
+	rm -rf "$TMPD"
+	exec "$@"
+}
 
 set -eu
 
@@ -681,7 +687,7 @@ case "${1:-}" in
 		# D-Bus, so "Pair new device" found nothing (03/12). Only bluetoothctl
 		# with the arguments the shell passes
 		shift
-		exec bluetoothctl "$@"
+		hand_over bluetoothctl "$@"
 		;;
 	modem)
 		# reprobe: ModemManager looks at the modem again (a SIM put in
@@ -899,7 +905,7 @@ PY
 				case "$p" in ''|*[!0-9]*) ;; *) [ "$p" -gt 1190400 ] && echo 1190400 > /var/lib/cheip/perf ;; esac ;;
 			*) echo "uso: overclock on|ok|off" >&2; exit 2 ;;
 		esac
-		exec "$0" cpu-apply
+		hand_over "$0" cpu-apply
 		;;
 	gpu-overclock)
 		# Graphics overclock: an extra GPU step in the device tree, used from
@@ -921,7 +927,7 @@ PY
 		[ "$2" -ge 300000 ] && [ "$2" -le 3000000 ] || { echo "perf: out of range" >&2; exit 2; }
 		mkdir -p /var/lib/cheip
 		echo "$2" > /var/lib/cheip/perf
-		exec "$0" cpu-apply
+		hand_over "$0" cpu-apply
 		;;
 	cpu-apply)
 		# The clocks the system should have now (boot, saver, performance)
@@ -1078,8 +1084,8 @@ PY
 		esac
 		# screen state changed: cores and graphics follow (cpu-apply calls
 		# back here once the flag is right)
-		if [ "${2}" = on ] && [ "$was_off" = 1 ]; then exec "$0" cpu-apply; fi
-		if [ "${2}" = off ] && [ "$was_off" = 0 ]; then exec "$0" cpu-apply; fi
+		if [ "${2}" = on ] && [ "$was_off" = 1 ]; then hand_over "$0" cpu-apply; fi
+		if [ "${2}" = off ] && [ "$was_off" = 0 ]; then hand_over "$0" cpu-apply; fi
 		# Wi-Fi power save only with the screen off: the wcn36xx firmware
 		# stalls under load with it (why NetworkManager keeps it off), and
 		# with the screen off there is no load. Off it costs a lot all night
@@ -1104,7 +1110,7 @@ PY
 		# Automatic sleep (ctl_sleep.rs): only devices that ship the helper
 		case "${2:-}" in ""|*[!0-9]*) echo "uso: sleep <seconds>" >&2; exit 2 ;; esac
 		[ -x /usr/libexec/cheip/cheip-sleep ] || exit 1
-		exec /usr/libexec/cheip/cheip-sleep "$2"
+		hand_over /usr/libexec/cheip/cheip-sleep "$2"
 		;;
 	boost)
 		mkdir -p /etc/cheip

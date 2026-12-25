@@ -53,6 +53,7 @@ thread_local! {
     static WIN_ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BT: std::cell::RefCell<Vec<sys::BtDev>> = const { std::cell::RefCell::new(Vec::new()) };
     static BT_SCANNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BT_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BT_FORGET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BT_BUSY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static BT_TICK: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
@@ -1046,6 +1047,13 @@ pub fn storage_scan(ui: &AppWindow, st: &State) {
 
 fn show(ui: &AppWindow, st: &State) {
     let top = STACK.with(|s| s.borrow().last().cloned());
+    // The devices are asked for once, when their page opens or Bluetooth goes
+    // on. Asked for while the list was empty, with nothing paired every answer
+    // asked again: 30 processes a second for as long as the page was open
+    let bt_page = top.as_deref() == Some("devices") && st.toggle_on("bt");
+    if !BT_ASKED.with(|a| a.replace(bt_page)) && bt_page && st.live {
+        bt_job(ui, || None);
+    }
     let g = ui.global::<Settings>();
     match top {
         None => g.set_page("".into()),
@@ -1063,9 +1071,6 @@ fn show(ui: &AppWindow, st: &State) {
             }
         }
         Some(p) => {
-            if st.live && p == "devices" && BT.with(|b| b.borrow().is_empty()) && st.toggle_on("bt") {
-                bt_job(ui, || None);
-            }
             let (title, rows) = build(ui, st, &p);
             g.set_title(crate::system::dev_text(&crate::i18n::tr(&title)).into());
             g.set_rows(model(rows));
