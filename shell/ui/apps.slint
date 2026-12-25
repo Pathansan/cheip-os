@@ -243,6 +243,8 @@ component CheckBox inherits Rectangle {
 component CheckLine inherits Rectangle {
     in property <CheckRow> item;
     in property <bool> editing;
+    // false when the app is left: a line being changed is kept as it is
+    in property <bool> front: true;
     callback toggle();
     callback start-edit();
     callback commit(string);
@@ -276,6 +278,8 @@ component CheckLine inherits Rectangle {
         init => { self.focus(); self.select-all(); }
         accepted => { root.commit(self.text); }
         changed has-focus => { if (!self.has-focus) { root.commit(self.text); } }
+        property <bool> front: root.front;
+        changed front => { if (!self.front) { root.commit(self.text); } }
     }
     RoundButton {
         x: root.width - 44px; y: 2px; size: 44px; icon-size: 20px; icon: Icons.close;
@@ -480,7 +484,7 @@ export component NotesApp inherits Rectangle {
             cl := VerticalLayout {
                 alignment: start; spacing: 0px;
                 for r in Notes.cur-todo: CheckLine {
-                    item: r; editing: root.edit-idx == r.idx;
+                    item: r; editing: root.edit-idx == r.idx; front: root.front;
                     toggle => { root.edit-idx = -1; Notes.toggle-item(root.editing, r.idx); }
                     start-edit => { root.edit-idx = r.idx; }
                     commit(text) => { if (root.edit-idx == r.idx) { root.edit-idx = -1; Notes.edit-item(root.editing, r.idx, text); } }
@@ -515,7 +519,7 @@ export component NotesApp inherits Rectangle {
                     }
                 }
                 for r in Notes.cur-done: CheckLine {
-                    item: r; editing: root.edit-idx == r.idx;
+                    item: r; editing: root.edit-idx == r.idx; front: root.front;
                     toggle => { root.edit-idx = -1; Notes.toggle-item(root.editing, r.idx); }
                     start-edit => { root.edit-idx = r.idx; }
                     commit(text) => { if (root.edit-idx == r.idx) { root.edit-idx = -1; Notes.edit-item(root.editing, r.idx, text); } }

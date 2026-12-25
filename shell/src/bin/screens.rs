@@ -1171,19 +1171,34 @@ fn main() {
             ctx.shot("apps-notes-checklist");
             shell.invoke_close_app();
             ctx.advance(600);
-            // a new note left with Home, without the back arrow: it stays
+            // left with Home while typing, without the back arrow: a line of
+            // the checklist, then a new note. Both stay
+            let write = |text: &str| {
+                for c in text.chars() {
+                    window.dispatch_event(WindowEvent::KeyPressed { text: c.into() });
+                    window.dispatch_event(WindowEvent::KeyReleased { text: c.into() });
+                }
+            };
+            let (right, bottom) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
             open("notes");
             ctx.advance(800);
-            let (right, bottom) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
+            press(100.0, 150.0); release(100.0, 150.0);
+            write("Oat milk");
+            ctx.advance(300);
+            shell.invoke_close_app();
+            ctx.advance(1200);
+            let kept = ui.global::<Notes>().get_notes().iter().any(|n| n.preview.iter().any(|l| l.text == "Oat milk"));
+            assert!(kept, "the line typed before Home is gone");
+            open("notes");
+            ctx.advance(800);
+            press(38.0, 54.0); release(38.0, 54.0);
+            ctx.advance(800);
             press(right - 60.0, bottom - 52.0); release(right - 60.0, bottom - 52.0);
             ctx.advance(500);
             press(right - 60.0, bottom - 180.0); release(right - 60.0, bottom - 180.0);
             ctx.advance(800);
             press(100.0, 150.0); release(100.0, 150.0);
-            for c in "Milk and bread".chars() {
-                window.dispatch_event(WindowEvent::KeyPressed { text: c.into() });
-                window.dispatch_event(WindowEvent::KeyReleased { text: c.into() });
-            }
+            write("Milk and bread");
             ctx.advance(300);
             ctx.shot("apps-notes-typing");
             shell.invoke_close_app();
@@ -1191,6 +1206,8 @@ fn main() {
             let kept = ui.global::<Notes>().get_notes().iter().any(|n| n.body == "Milk and bread");
             assert!(kept, "the note typed before Home is gone");
             open("notes");
+            ctx.advance(800);
+            press(38.0, 54.0); release(38.0, 54.0);
             ctx.advance(800);
             ctx.shot("apps-notes-kept");
             shell.invoke_close_app();
