@@ -1,4 +1,4 @@
-//! The Nokia N9's rear camera. No libcamera on its OMAP3 ISP: the helper
+//! The Nokia N9's cameras. No libcamera on its OMAP3 ISP: the helper
 //! `n9-cam` (nokia-n9-linux, tools/n9-cam) sets the ISP up, runs exposure,
 //! colour and focus, and writes finished frames to a pipe, already turned.
 
@@ -14,15 +14,20 @@ pub fn list() -> Vec<CamInfo> {
     if !crate::ctl_rotate::n9() || !Path::new(HELPER).exists() {
         return Vec::new();
     }
-    // the sensor lies on its side in the phone
-    let rotation = std::fs::read_to_string("/etc/n9/camera-rotation").ok().and_then(|t| t.trim().parse().ok()).unwrap_or(90) % 360;
-    vec![CamInfo { id: "n9".into(), front: false, rotation, model: "imx125".into(), max: (3264, 2448) }]
+    // the sensors lie on their sides in the phone
+    let turned = |file: &str, or: u32| std::fs::read_to_string(file).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(or) % 360;
+    let mut v = vec![CamInfo { id: "n9".into(), front: false, rotation: turned("/etc/n9/camera-rotation", 90), model: "imx125".into(), max: (3264, 2448) }];
+    // the one over the screen needs drivers of its own (nokia-n9-linux, patches/camera)
+    if Path::new("/etc/n9/front-camera").exists() {
+        v.push(CamInfo { id: "n9-front".into(), front: true, rotation: turned("/etc/n9/front-camera", 90), model: "tcm8500md".into(), max: (640, 480) });
+    }
+    v
 }
 
-fn spawn(args: &[String]) -> Result<Child, String> {
+fn spawn(front: bool, args: &[String]) -> Result<Child, String> {
     // stderr to a file of its own: why it stopped
     let err = std::fs::File::create("/run/n9-cam.log").map(Stdio::from).unwrap_or_else(|_| Stdio::null());
-    Command::new(HELPER).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err).spawn().map_err(|e| e.to_string())
+    Command::new(HELPER).args(front.then_some("-f")).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err).spawn().map_err(|e| e.to_string())
 }
 
 fn why() -> String {
@@ -67,11 +72,11 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn start<F>(rot: u32, on_frame: F) -> Result<Self, String>
+    pub fn start<F>(front: bool, rot: u32, on_frame: F) -> Result<Self, String>
     where
         F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
     {
-        let mut child = spawn(&["preview".into(), rot.to_string()])?;
+        let mut child = spawn(front, &["preview".into(), rot.to_string()])?;
         let mut out = child.stdout.take().ok_or("no pipe")?;
         let stdin = child.stdin.take();
         let error = Arc::new(Mutex::new(None));
@@ -110,8 +115,8 @@ impl Drop for Run {
 /// One full-size picture, turned, as a JPEG at `dst`; gives back a small copy.
 /// The helper writes the file: its NEON encoder needs a fraction of the time
 /// of the one here, and 24 MB need not come through a pipe
-pub fn photo(rot: u32, wide: bool, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
-    let mut child = spawn(&["still".into(), rot.to_string(), (wide as u8).to_string(), dst.to_string_lossy().into_owned()])?;
+pub fn photo(front: bool, rot: u32, wide: bool, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut child = spawn(front, &["still".into(), rot.to_string(), (wide as u8).to_string(), dst.to_string_lossy().into_owned()])?;
     let mut out = child.stdout.take().ok_or("no pipe")?;
     let got = frame(&mut out);
     drop(out);

@@ -309,11 +309,11 @@ mod real {
         where
             F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
         {
-            if cam.id == "n9" {
+            if cam.id.starts_with("n9") {
                 if rec.is_some() {
                     return Err("no video on this phone".into());
                 }
-                let run = crate::camera_n9::Run::start(rot, on_frame)?;
+                let run = crate::camera_n9::Run::start(cam.front, rot, on_frame)?;
                 return Ok(Preview { pipe: None, n9: Some(run), recording: false, started: Instant::now() });
             }
             if !media::gst_ready() {
