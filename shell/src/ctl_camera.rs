@@ -192,11 +192,11 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
         if flash {
             camera::set_torch(true);
         }
-        let res = if cam.id == "n9" {
+        let res = if cam.id.starts_with("n9") {
             // the helper turns and cuts it. The preview comes back only after
             // the photo is saved: both at once is too much for its memory
             let path = camera::new_path("Pictures", "IMG", "jpg");
-            let r = crate::camera_n9::photo(rot, wide, &path).map(|thumb| (path, thumb));
+            let r = crate::camera_n9::photo(cam.front, rot, wide, &path).map(|thumb| (path, thumb));
             if flash {
                 camera::set_torch(false);
             }
@@ -506,7 +506,7 @@ pub fn wire(ui: &AppWindow, live: bool) {
     });
     c.on_set_mode(|m| {
         let Some(ui) = ui_handle() else { return };
-        if m == 1 && ST.with(|st| st.borrow().cams.iter().all(|c| c.id == "n9")) {
+        if m == 1 && ST.with(|st| st.borrow().cams.iter().all(|c| c.id.starts_with("n9"))) {
             crate::controller::toast(&ui, &crate::i18n::tr("Video recording is not available"));
             return;
         }
