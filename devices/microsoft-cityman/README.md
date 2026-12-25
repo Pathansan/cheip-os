@@ -35,7 +35,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Battery level, voltage, current | works, driver ported from 5.7 | `kernel/0101` |
 | USB network (SSH, report) | works, driver ported from 5.7 | `kernel/0102` |
 | Wi-Fi (QCA6174) | works, about 7 seconds after the start; device tree ported from 5.7 | `kernel/0103` |
-| Bluetooth | the adapter is there, not tried with a device | mainline |
+| Bluetooth | finds devices nearby, pairing not tried; it needs the address `cityman.start` reads from the DPP partition | mainline |
 | Rotation | does not work: the motion sensor (MPU6500) answers 0x00 as its identity | mainline |
 | Light, proximity | their bus still waits for the DMA controller | mainline |
 | Big cores (4x Cortex-A57) | do not start: "Detected conflict for capability 68 (Spectre-v2)" | mainline |
@@ -144,7 +144,8 @@ The card has a FAT partition that a PC can open. The kernel options are the
 Once it is up, with the USB cable: `http://172.16.42.1/log.txt`.
 
 Wi-Fi uses the board data of this phone (`bdwlan30.bin`), which `cityman.start`
-copies from the Windows partition at the first start, read only.
+copies from the Windows partition at the first start, read only. The addresses
+of Wi-Fi and Bluetooth come from the DPP partition the same way.
 
 ## Open work, in this order
 

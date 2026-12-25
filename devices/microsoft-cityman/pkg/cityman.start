@@ -11,18 +11,59 @@ if [ -e /var/lib/cheip/cityman-big ]; then
 	done
 fi
 
-# 2. The Wi-Fi board data of this phone is not free to redistribute, but it is
+# The block device of an eMMC partition of the phone, by its name
+part() {
+	for u in /sys/class/block/mmcblk*p*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2>/dev/null; then
+			echo "/dev/$(basename "$(dirname "$u")")"
+			return
+		fi
+	done
+}
+
+# 2. The addresses the factory gave this phone, in the DPP partition (read
+# only): one length byte block "01 06", then the Bluetooth address; "01 19 04",
+# then four Wi-Fi ones. Without the first, Bluetooth has no adapter at all;
+# without the second, Wi-Fi uses 00:03:7f:.., the same on every phone.
+mac() { # file, bytes to skip
+	od -An -v -tx1 -j "$2" -N 6 "$1" 2>/dev/null | sed 's/^ *//; s/ *$//; s/  */:/g' |
+		grep -Ex '([0-9a-f]{2}:){5}[0-9a-f]{2}' | grep -vE '^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$'
+}
+MACS=/var/lib/cheip/cityman-macs
+if [ ! -s "$MACS" ]; then
+	DEV=$(part DPP); M=$(mktemp -d)
+	if [ -b "$DEV" ] && mount -t vfat -o ro "$DEV" "$M"; then
+		BT=$(mac "$M/QCOM/BT.PROVISION" 2); WL=$(mac "$M/QCOM/WLAN.PROVISION" 3)
+		umount "$M"
+		mkdir -p /var/lib/cheip
+		[ -n "$BT" ] && [ -n "$WL" ] && printf 'BT=%s\nWL=%s\n' "$BT" "$WL" > "$MACS"
+	fi
+	rmdir "$M" 2>/dev/null
+fi
+if [ -s "$MACS" ]; then
+	. "$MACS"
+	C=/etc/NetworkManager/conf.d/50-cityman-mac.conf
+	if [ ! -e "$C" ]; then
+		mkdir -p /etc/NetworkManager/conf.d
+		printf '[connection-cityman]\nmatch-device=interface-name:wlan0\nwifi.cloned-mac-address=%s\n' "$WL" > "$C"
+		nmcli general reload conf 2>/dev/null
+	fi
+	# no terminal here: btmgmt needs an input that stays open
+	n=0
+	while [ $n -lt 20 ]; do
+		sleep 2 | timeout 5 btmgmt config 2>/dev/null | grep -q 'missing options: public-address' &&
+			sleep 2 | timeout 5 btmgmt --index 0 public-addr "$BT" >/dev/null 2>&1
+		bluetoothctl list 2>/dev/null </dev/null | grep -qi "$BT" && break
+		n=$((n + 1)); sleep 1
+	done
+fi
+
+# 3. The Wi-Fi board data of this phone is not free to redistribute, but it is
 # in the Windows partition: copied once, read only.
 FW=/lib/firmware/ath10k/QCA6174/hw3.0
 DONE=/var/lib/cheip/cityman-wifi-board
 [ -e "$DONE" ] && exit 0
-DEV=
-for u in /sys/class/block/mmcblk*p*/uevent; do
-	if grep -qx 'PARTNAME=MainOS' "$u" 2>/dev/null; then
-		DEV=/dev/$(basename "$(dirname "$u")")
-		break
-	fi
-done
+DEV=$(part MainOS)
 [ -b "$DEV" ] || exit 0
 M=$(mktemp -d) || exit 0
 modprobe ntfs3 2>/dev/null
