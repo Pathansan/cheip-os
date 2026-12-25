@@ -46,7 +46,7 @@ device = [
 # Telefono con Skia (Ganesh GLES) sul pipe MDP: meno CPU per frame di FemtoVG
 device-skia = ["device", "slint/renderer-skia-opengl"]
 # Tutto ciò che parla col sistema: GStreamer, rete, tag audio
-native = ["dep:smithay", "dep:sha2", "dep:ring", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lofty", "dep:ureq", "dep:libc", "dep:rustls", "dep:webpki-roots", "dep:mailparse", "dep:grammers-client", "dep:grammers-session", "dep:grammers-mtsender", "dep:tokio", "dep:tiny-skia", "dep:flate2", "dep:num-bigint", "dep:sha1", "dep:getrandom", "dep:vte"]
+native = ["dep:i-slint-core", "dep:smithay", "dep:sha2", "dep:ring", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lofty", "dep:ureq", "dep:libc", "dep:rustls", "dep:webpki-roots", "dep:mailparse", "dep:grammers-client", "dep:grammers-session", "dep:grammers-mtsender", "dep:tokio", "dep:tiny-skia", "dep:flate2", "dep:num-bigint", "dep:sha1", "dep:getrandom", "dep:vte"]
 # Demo interattiva nel browser (WebAssembly), con file e media finti incorporati
 web = ["slint/backend-winit", "slint/renderer-femtovg", "dep:wasm-bindgen", "dep:web-sys", "chrono/wasmbind"]
 # Screenshot headless delle schermate

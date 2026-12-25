@@ -19,6 +19,9 @@ pub(crate) struct TextInput {
     instances: Vec<Instance>,
     focus: Option<WlSurface>,
     active_text_input_id: Option<ObjectId>,
+    // Cheip OS: how often the app sent its field's state, and where the cursor is
+    commits: u32,
+    cursor: Option<Rectangle<i32, Logical>>,
 }
 
 impl TextInput {
@@ -90,6 +93,13 @@ impl TextInputHandle {
         {
             instance.serial += 1
         }
+    }
+
+    /// Cheip OS: how often the app sent the state of its text field, and the
+    /// text cursor in the window (none: never told)
+    pub fn cursor(&self) -> (u32, Option<Rectangle<i32, Logical>>) {
+        let inner = self.inner.lock().unwrap();
+        (inner.commits, inner.cursor)
     }
 
     /// Return the currently focused surface.
@@ -259,6 +269,12 @@ where
             zwp_text_input_v3::Request::Commit => {
                 let mut new_state = mem::take(pending_state);
                 let _ = pending_state;
+                guard.commits = guard.commits.wrapping_add(1);
+                if new_state.enable == Some(false) {
+                    guard.cursor = None;
+                } else if new_state.cursor_rectangle.is_some() {
+                    guard.cursor = new_state.cursor_rectangle;
+                }
                 let active_text_input_id = &mut guard.active_text_input_id;
 
                 if active_text_input_id.is_some() && *active_text_input_id != Some(resource.id()) {

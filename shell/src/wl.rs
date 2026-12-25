@@ -109,6 +109,9 @@ pub enum ToUi {
     Closed { id: u32 },
     /// The app wants text (a field got focus) or not any more
     Keyboard(bool),
+    /// The app's text field: how often it told its state, and the text
+    /// cursor's top and bottom in window points (none: not told)
+    Cursor(u32, Option<(f32, f32)>),
     /// A new GPU frame of the window, shown without a copy: the shell makes
     /// it a texture. Give `token` back (ToWl::Release) once it is replaced
     Dma { id: u32, w: i32, h: i32, fourcc: u32, modifier: u64, fd: std::os::fd::OwnedFd, offset: u32, stride: u32, token: u64 },
@@ -293,6 +296,7 @@ struct State {
     _viewporter: ViewporterState,
     /// text-input: instances told about the focus, keyboard asked for
     ti_seen: usize,
+    ti_cursor: (u32, Option<(f32, f32)>),
     ti_focus: Option<WlSurface>,
     kb_wanted: bool,
     /// the frame last handed to the shell: window, when, and whether the
@@ -1268,6 +1272,12 @@ impl State {
             self.ti_focus = focus;
             self.ti_seen = n;
         }
+        let (n_told, cur) = ti.cursor();
+        let cur = (n_told, cur.map(|r| (r.loc.y as f32, (r.loc.y + r.size.h) as f32)));
+        if cur != self.ti_cursor {
+            self.ti_cursor = cur;
+            (self.ui)(ToUi::Cursor(cur.0, cur.1));
+        }
         // a menu or a dropdown open: no keyboard over it (GTK keeps the text
         // field active behind its popovers, and the keyboard covered the list)
         // The cursor handle GTK shows after a tap in a field is no menu: with
@@ -1514,6 +1524,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 _text_input: TextInputManagerState::new::<State>(&dh),
                 _viewporter: ViewporterState::new::<State>(&dh),
                 ti_seen: 0,
+                ti_cursor: (0, None),
                 ti_focus: None,
                 kb_wanted: false,
                 awaiting: None,

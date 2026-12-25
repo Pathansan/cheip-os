@@ -162,7 +162,15 @@ export component AppWindow inherits Window {
     // Space at the bottom taken by the keyboard or the navigation buttons
     property <length> bottom-now: root.kb-open ? root.kb-h : (root.unlocked ? root.nav-h : 0px);
     property <length> bottom-h: 0px;
-    changed bottom-now => { root.bottom-h = root.bottom-now; }
+    changed bottom-now => { root.bottom-h = root.bottom-now; if (root.kb-open) { root.keyboard-moved(); } }
+
+    // For the shell (ctl_kbd.rs): a tap above the keyboard puts it away
+    out property <bool> keyboard-open: root.kb-open;
+    out property <bool> typing: TextInputInterface.text-input-focused;
+    out property <length> keyboard-top: root.height - root.kb-h;
+    // the keyboard came up or changed its height: the field may be under it
+    callback keyboard-moved();
+    public function keyboard-away() { kb-sink.focus(); Shell.wl-kb = false; }
 
     // Auto-rotate: the whole interface turns into its new orientation
     // (the screen itself is turned by the backend, this is the animation)
@@ -970,6 +978,7 @@ export component AppWindow inherits Window {
         // focused and never says so)
         done => { kb-sink.focus(); Shell.wl-kb = false; }
         compact: root.width > root.height && root.height < 500px;
+        screen-h: root.height;
         width: root.width;
         y: root.kb-open ? root.height - self.height : root.height;
         animate y { duration: Theme.fast; easing: Theme.ease; }

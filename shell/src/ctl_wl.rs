@@ -358,6 +358,10 @@ pub fn start(ui: &AppWindow) {
     #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_touch_hook(touch_hook);
     g.on_wl_touch(|kind, slot, x, y| {
+        if kind == 0 {
+            let open = crate::controller::ui_handle().is_some_and(|ui| ui.global::<Shell>().get_wl_kb());
+            DOWN.with(|d| d.set(Some((y as f32, open, CURSOR.with(|c| c.get().0)))));
+        }
         if kind == 2 {
             LAST_TAP.with(|t| t.set(Some(std::time::Instant::now())));
             // a field that already had the focus before the tap (a terminal
@@ -367,7 +371,7 @@ pub fn start(ui: &AppWindow) {
                 let id = ui.global::<Shell>().get_app_id().to_lowercase();
                 ["console", "kgx", "terminal", "term"].iter().any(|t| id.contains(t))
             }).unwrap_or(false);
-            if KB_WANT.with(|k| k.get()) || term {
+            if (KB_WANT.with(|k| k.get()) && !TAPPED_AWAY.with(|s| s.get())) || term {
                 if let Some(ui) = crate::controller::ui_handle() {
                     let g = ui.global::<Shell>();
                     if g.get_wl_app() && g.get_app_open() && !g.get_wl_kb() {
@@ -614,11 +618,13 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
         // screen as soon as the browser opened (04/12)
         ToUi::Keyboard(on) => {
             KB_WANT.with(|k| k.set(on));
+            TAPPED_AWAY.with(|s| s.set(false));
             let tapped = LAST_TAP.with(|t| t.get().map(|t| t.elapsed() < std::time::Duration::from_millis(3000)).unwrap_or(false));
             if g.get_wl_app() && g.get_app_open() && (!on || tapped) {
                 g.set_wl_kb(on);
             }
         }
+        ToUi::Cursor(n, row) => CURSOR.with(|c| c.set((n, row))),
         ToUi::Frame { id, buf } => {
             let shown = WL.with(|x| x.borrow().shown);
             let visible = shown == Some(id) && g.get_app_open();
@@ -772,6 +778,80 @@ thread_local! {
     static LAST_TAP: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     // what the app's text input asks for right now (keyboard or not)
     static KB_WANT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A finger down in an outside app: where (its top is 0), whether the
+    /// keyboard was open, and CURSOR's count then
+    static DOWN: std::cell::Cell<Option<(f32, bool, u32)>> = const { std::cell::Cell::new(None) };
+    /// The app's text field (ToUi::Cursor)
+    static CURSOR: std::cell::Cell<(u32, Option<(f32, f32)>)> = const { std::cell::Cell::new((0, None)) };
+    /// The keyboard went because of a tap beside the field, which keeps the
+    /// focus in GTK: only a tap on the field brings the keyboard back
+    static TAPPED_AWAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Was a tap at `y` meant for the app's text field? Its cursor is on that
+/// line, or it answered the tap (the cursor moved, another field took over).
+/// An app that never says where its cursor is gets the benefit of the doubt
+fn on_text(y: f32, row: Option<(f32, f32)>, before: u32, now: u32) -> bool {
+    let Some((top, bottom)) = row else { return true };
+    before != now || (y >= top - 28.0 && y <= bottom + 28.0)
+}
+
+/// A tap above the keyboard while an outside app is open
+pub fn tapped(ui: &AppWindow) {
+    let g = ui.global::<Shell>();
+    // the app had this tap itself, just now; if not, DOWN is an older touch
+    let own = LAST_TAP.with(|t| t.get().is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(100)));
+    let down = DOWN.with(|d| d.take()).filter(|_| own);
+    let id = g.get_app_id().to_lowercase();
+    // nothing but text (a terminal, an editor), or a browser: pages drop the
+    // focus themselves
+    if ["browser", "console", "kgx", "terminal", "term", "editor"].iter().any(|t| id.contains(t)) {
+        return;
+    }
+    let Some((y, was_open, before)) = down else {
+        // beside the app, on the shell's own buttons
+        if g.get_wl_kb() {
+            TAPPED_AWAY.with(|s| s.set(true));
+            g.set_wl_kb(false);
+        }
+        return;
+    };
+    if !was_open && !TAPPED_AWAY.with(|s| s.get()) {
+        return;
+    }
+    // the app needs a moment to answer
+    slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
+        let Some(ui) = crate::controller::ui_handle() else { return };
+        let g = ui.global::<Shell>();
+        if !(g.get_wl_app() && g.get_app_open() && KB_WANT.with(|k| k.get())) {
+            return;
+        }
+        let (now, row) = CURSOR.with(|c| c.get());
+        let on = on_text(y, row, before, now);
+        if was_open && !on {
+            TAPPED_AWAY.with(|s| s.set(true));
+            g.set_wl_kb(false);
+        } else if !was_open && on {
+            TAPPED_AWAY.with(|s| s.set(false));
+            g.set_wl_kb(true);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::on_text;
+
+    #[test]
+    fn taps_beside_a_linux_apps_field() {
+        let row = Some((100.0, 120.0));
+        assert!(on_text(110.0, row, 5, 5) && on_text(80.0, row, 5, 5) && on_text(140.0, row, 5, 5));
+        assert!(!on_text(300.0, row, 5, 5) && !on_text(20.0, row, 5, 5));
+        // the app answered: the cursor went there, or another field took over
+        assert!(on_text(300.0, row, 5, 6));
+        // never told where the cursor is
+        assert!(on_text(300.0, None, 5, 5));
+    }
 }
 
 /// Android frozen (lxc freezer): no CPU at all, memory free to go to swap
@@ -1620,6 +1700,7 @@ pub fn hide(ui: &AppWindow) {
     });
     WL.with(|w| w.borrow_mut().shown = None);
     send(ToWl::Show(None));
+    TAPPED_AWAY.with(|s| s.set(false));
     g.set_wl_kb(false);
     g.set_wl_has_frame(false);
     g.set_wl_frame(Image::default());

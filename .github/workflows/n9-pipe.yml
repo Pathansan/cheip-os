@@ -116,7 +116,15 @@ jobs:
           CHEIP_W=960 CHEIP_H=1708 $B ../shots/daily-n9-upright
           CHEIP_W=1708 CHEIP_H=960 $B ../shots/daily-n9-side
           CHEIP_EMPTY=1 $B ../shots/daily-empty
+          # typing with a finger, checked: what opens and closes the keyboard
+          export CHEIP_ONLY=keyboard
+          r=0
+          HOME=$(mktemp -d) $B ../shots/keyboard-360 || r=1
+          HOME=$(mktemp -d) CHEIP_W=960 CHEIP_H=1708 $B ../shots/keyboard-n9-upright || r=1
+          HOME=$(mktemp -d) CHEIP_W=1708 CHEIP_H=960 $B ../shots/keyboard-n9-side || r=1
+          exit $r
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: pictures
           path: shots/
@@ -159,12 +167,16 @@ jobs:
           }
           cargo build --no-default-features --features gpu-screens --bin cheip-screens
           shots new
+          # the keyboard, checked in the same way as by the CPU renderer
+          # (its own home: the note it writes must not reach the comparison)
+          r=0
+          HOME=$(mktemp -d) CHEIP_ONLY=keyboard CHEIP_W=480 CHEIP_H=854 target/debug/cheip-screens ../gpu/keyboard-upright || r=1
+          HOME=$(mktemp -d) CHEIP_ONLY=keyboard CHEIP_W=854 CHEIP_H=480 target/debug/cheip-screens ../gpu/keyboard-side || r=1
           git fetch -q --depth 1 origin 78f109a35af5e49cccd1402adc4479e75fe386e6
           git show 78f109a35af5e49cccd1402adc4479e75fe386e6:shell/ui/screens.slint > ui/screens.slint
           cargo build --no-default-features --features gpu-screens --bin cheip-screens
           shots old
           git checkout -q ui/screens.slint
-          r=0
           for d in upright side; do python3 ../tools/pixeldiff.py ../gpu/old-$d ../gpu/new-$d || r=1; done
           exit $r
       - uses: actions/upload-artifact@v4

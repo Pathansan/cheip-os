@@ -16,6 +16,8 @@ export global Kbd {
     in-out property <bool> sym2: false;
     // width of the keyboard: a held key's variants stay on screen
     in-out property <length> kw: 400px;
+    // how much larger than on a small phone (360 x 640): letters and popups
+    in-out property <float> zoom: 1;
     // Settings > Keyboard
     in-out property <bool> preview: true;
     // the last texts copied, newest first (at most 5)
@@ -35,6 +37,8 @@ component EditKey inherits Rectangle {
     in property <string> label;
     in property <bool> on: false;
     callback tap();
+    // three words side by side: these grow less than the letters
+    property <length> fs: 14px + 6px * (Kbd.zoom - 1);
     width: root.label == "" ? 48px : (root.icon == "" ? 0px : 28px) + lt.preferred-width + 28px;
     border-radius: self.height / 2;
     background: et.pressed || root.on ? Theme.primary-container : Theme.container-high;
@@ -42,7 +46,7 @@ component EditKey inherits Rectangle {
     lt := Text {
         visible: root.label != "";
         x: root.icon == "" ? 14px : 38px; text: root.label;
-        color: root.on ? Theme.on-primary-container : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; vertical-alignment: center;
+        color: root.on ? Theme.on-primary-container : Theme.on-surface; font-family: Theme.body; font-size: root.fs; font-weight: 600; vertical-alignment: center;
     }
     et := TouchArea {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
@@ -61,18 +65,18 @@ component KeyCap inherits Rectangle {
     callback tap();
     property <bool> holding: false;
     property <int> pick: 0;
-    property <length> aw: 40px;
+    property <length> aw: 40px * min(Kbd.zoom, 1.3);
     // the variants popup: centred on the key, never past the keyboard's edges
     property <length> pw: root.alts.length * root.aw + 8px;
     property <length> px: max(-root.absolute-position.x + 4px, min(Kbd.kw - root.absolute-position.x - root.pw - 4px, (root.width - root.pw) / 2));
     border-radius: 12px;
     background: ta.pressed ? Theme.primary : (root.active ? Theme.primary-container : (root.accent ? Theme.secondary-container : Theme.container-high));
-    if root.icon != "": Icon { d: root.icon; size: 22px; tint: ta.pressed ? Theme.on-primary : Theme.on-surface; }
+    if root.icon != "": Icon { d: root.icon; size: 22px * Kbd.zoom; tint: ta.pressed ? Theme.on-primary : Theme.on-surface; }
     if root.icon == "": Text {
         text: root.label;
         color: ta.pressed ? Theme.on-primary : Theme.on-surface;
         font-family: Theme.body;
-        font-size: root.label.character-count > 1 ? 15px : 21px;
+        font-size: (root.label.character-count > 1 ? 15px : 21px) * Kbd.zoom;
         font-weight: 500;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -108,15 +112,15 @@ component KeyCap inherits Rectangle {
         triggered => { root.holding = true; root.pick = 0; Kbd.click(); }
     }
     if root.holding: Rectangle {
-        x: root.px; y: -62px; width: root.pw; height: 56px;
+        x: root.px; y: -self.height - 6px; width: root.pw; height: 8px + 48px * Kbd.zoom;
         border-radius: 18px; background: Theme.container-highest;
         drop-shadow-blur: 8px; drop-shadow-color: #00000055;
         for a[i] in root.alts: Rectangle {
-            x: 4px + i * root.aw; y: 4px; width: root.aw; height: 48px; border-radius: 14px;
+            x: 4px + i * root.aw; y: 4px; width: root.aw; height: 48px * Kbd.zoom; border-radius: 14px;
             background: i == root.pick ? Theme.primary : transparent;
             Text {
                 text: a; color: i == root.pick ? Theme.on-primary : Theme.on-surface;
-                font-family: Theme.body; font-size: 22px; font-weight: 500;
+                font-family: Theme.body; font-size: 22px * Kbd.zoom; font-weight: 500;
                 horizontal-alignment: center; vertical-alignment: center;
             }
         }
@@ -128,12 +132,12 @@ component KeyCap inherits Rectangle {
     }
     // Letter preview above the finger while pressed
     if Kbd.preview && ta.pressed && !root.holding && root.icon == "" && root.label.character-count == 1: Rectangle {
-        y: -62px; width: max(root.width + 8px, 46px); height: 58px;
+        y: -self.height - 4px; width: max(root.width + 8px, 46px); height: 58px * Kbd.zoom;
         border-radius: 18px;
         background: Theme.primary;
         Text {
             text: root.label; color: Theme.on-primary;
-            font-family: Theme.body; font-size: 30px; font-weight: 500;
+            font-family: Theme.body; font-size: 30px * Kbd.zoom; font-weight: 500;
             horizontal-alignment: center; vertical-alignment: center;
         }
     }
@@ -193,11 +197,18 @@ export component Keyboard inherits Rectangle {
     // a turned phone (360 px tall): shorter keys so the field and the page
     // above stay in view
     in property <bool> compact: false;
-    property <length> bar-h: root.compact ? 32px : 40px;
-    property <length> key-h: root.compact ? 34px : 50px;
+    // the screen's height in points. A small phone has 640 (360 on its side)
+    // and keeps its keys; one with many points on a small screen, like the N9
+    // (480 x 854 on 3.9 inches), would get keys of 5 mm: taller there, 7 mm
+    in property <length> screen-h: 640px;
+    property <float> big: root.compact ? max(0, min(1, (root.screen-h - 360px) / 120px)) : max(0, min(1, (root.screen-h - 640px) / 214px));
+    property <length> bar-h: root.compact ? 32px + 4px * root.big : 40px + 8px * root.big;
+    property <length> key-h: root.compact ? 34px + 12px * root.big : 50px + 21px * root.big;
+    property <float> zoom: 1 + (root.compact ? 0.2 : 0.35) * root.big;
+    changed zoom => { Kbd.zoom = root.zoom; }
     property <length> gap: root.compact ? 5px : 8px;
     background: Theme.container;
-    init => { Kbd.kw = root.width; }
+    init => { Kbd.kw = root.width; Kbd.zoom = root.zoom; }
     changed width => { Kbd.kw = root.width; }
     height: root.bar-h + 4 * root.key-h + 4 * root.gap + (root.compact ? 14px : 26px);
 
@@ -229,7 +240,7 @@ export component Keyboard inherits Rectangle {
                     background: ct.pressed ? Theme.primary-container : Theme.container-high;
                     Text {
                         x: 14px; width: parent.width - 28px; text: c; overflow: elide;
-                        color: Theme.on-surface; font-family: Theme.body; font-size: 15px; vertical-alignment: center;
+                        color: Theme.on-surface; font-family: Theme.body; font-size: 15px * Kbd.zoom; vertical-alignment: center;
                     }
                     ct := TouchArea {
                         pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }

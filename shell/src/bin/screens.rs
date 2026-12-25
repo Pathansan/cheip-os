@@ -142,6 +142,132 @@ fn demo_home(home: &std::path::Path) {
     std::fs::write(home.join("Downloads/Speed Launcher.apk"), cheip_shell::apk::demo_apk("org.cheipstudio.speedlauncher", "2.4.0", 24, 26)).unwrap();
 }
 
+/// A finger at x, y (points), moved by `dy` before it lifts, then time to settle
+fn finger(ctx: &Ctx, ui: &AppWindow, x: f32, y: f32, dy: f32) {
+    let left = slint::platform::PointerEventButton::Left;
+    let at = |y: f32| slint::LogicalPosition::new(x, y);
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position: at(y), button: left });
+    for k in 1..=5 {
+        ctx.advance(16);
+        if dy != 0.0 {
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position: at(y + dy * k as f32 / 5.0) });
+        }
+    }
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position: at(y + dy), button: left });
+    ctx.advance(900);
+}
+
+/// The keyboard used with a finger: it opens on a field, stays while typing,
+/// scrolling, changing field and sending, and goes after a tap beside it
+fn keyboard_check(ctx: &mut Ctx, ui: &AppWindow) {
+    let shell = ui.global::<Shell>();
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let (w, h) = (size.width, size.height);
+    let text = |ui: &AppWindow| i_slint_core::tap::focused_text(ui.window());
+    let open = |id: &str| shell.invoke_open_app(id.into(), 152.0, 300.0, 56.0);
+    // the field in use is above the keyboard and below the status bar
+    let seen = |ui: &AppWindow, what: &str| {
+        let ([_, y, _, fh], _) = text(ui).unwrap_or_else(|| panic!("{what}: no field has the focus"));
+        let top = ui.get_keyboard_top();
+        assert!(y >= 20.0 && y + fh <= top + 1.0, "{what}: the field ({y} to {}) is not in view above {top}", y + fh);
+    };
+    // the letter q
+    let q = |ctx: &Ctx, ui: &AppWindow| {
+        let top = ui.get_keyboard_top();
+        finger(ctx, ui, w * 0.05, top + (h - top) * 0.25, 0.0);
+    };
+
+    // a new note
+    open("notes");
+    ctx.advance(900);
+    finger(ctx, ui, w - 60.0, h - 52.0, 0.0);
+    finger(ctx, ui, w - 60.0, h - 180.0, 0.0);
+    assert!(!ui.get_keyboard_open());
+    finger(ctx, ui, 100.0, 112.0, 0.0);
+    assert!(ui.get_keyboard_open(), "a tap on the title opens it");
+    let kh = h - ui.get_keyboard_top();
+    println!("keyboard: {kh} of {h} points");
+    if (w, h) == (480.0, 854.0) {
+        assert!((380.0..=400.0).contains(&kh), "{kh}");
+    }
+    if (w, h) == (854.0, 480.0) {
+        assert!((245.0..=262.0).contains(&kh), "{kh}");
+    }
+    seen(ui, "the note's title");
+    q(ctx, ui);
+    assert_eq!(text(ui).unwrap().1, "q");
+    assert!(ui.get_keyboard_open(), "typing keeps it");
+    ctx.shot("kb-title");
+    finger(ctx, ui, 100.0, 160.0, 0.0);
+    assert!(ui.get_keyboard_open() && text(ui).unwrap().1.is_empty(), "the other field, the keyboard stays");
+    q(ctx, ui);
+    q(ctx, ui);
+    assert_eq!(text(ui).unwrap().1, "qq");
+    finger(ctx, ui, w * 0.45, 50.0, 40.0);
+    assert!(ui.get_keyboard_open(), "a swipe is no tap");
+    finger(ctx, ui, w * 0.45, 52.0, 0.0);
+    assert!(!ui.get_keyboard_open() && text(ui).is_none(), "a tap beside the fields puts it away");
+    ctx.shot("kb-away");
+    finger(ctx, ui, 100.0, 112.0, 0.0);
+    assert!(ui.get_keyboard_open() && text(ui).unwrap().1 == "q", "and a tap on the field brings it back");
+    // a button above the keyboard still works, the keyboard goes
+    finger(ctx, ui, 38.0, 54.0, 0.0);
+    assert!(!ui.get_keyboard_open());
+    let first = ui.global::<Notes>().get_notes().iter().find(|n| n.title == "q").expect("the back button saved the note");
+    assert_eq!(first.body, "qq");
+    shell.invoke_close_app();
+    ctx.advance(900);
+
+    // a conversation: Send is next to the field and keeps the keyboard
+    open("messages");
+    ctx.advance(900);
+    finger(ctx, ui, 150.0, 136.0, 0.0);
+    finger(ctx, ui, w * 0.7, h - 38.0, 0.0);
+    assert!(ui.get_keyboard_open(), "the message field");
+    seen(ui, "the message field");
+    q(ctx, ui);
+    ctx.shot("kb-chat");
+    let n = ui.global::<Msg>().get_messages().row_count();
+    finger(ctx, ui, w - 38.0, ui.get_keyboard_top() - 38.0, 0.0);
+    assert!(ui.get_keyboard_open() && text(ui).unwrap().1.is_empty(), "sent, ready for the next one");
+    assert!(ui.global::<Msg>().get_messages().row_count() > n, "sent");
+    finger(ctx, ui, w * 0.7, 130.0, 0.0);
+    assert!(!ui.get_keyboard_open(), "a tap on the conversation puts it away");
+    shell.invoke_close_app();
+    ctx.advance(900);
+
+    // the last field of a sheet: under the keyboard, unless it is scrolled up
+    if let Ok(mut on) = cheip_shell::controller::OPTIONAL_ON.lock() {
+        on.push("codes".into());
+    }
+    open("codes");
+    ctx.advance(900);
+    ui.global::<CodesG>().set_sheet(true);
+    ctx.advance(900);
+    finger(ctx, ui, 100.0, h - 340.0 + 214.0, 0.0);
+    ctx.advance(600);
+    seen(ui, "the sheet's last field");
+    ctx.shot("kb-sheet");
+    ui.global::<CodesG>().set_sheet(false);
+    shell.invoke_close_app();
+    ctx.advance(900);
+    assert!(!ui.get_keyboard_open());
+
+    // symbols, and the edit bar with something to paste
+    open("notes");
+    ctx.advance(900);
+    finger(ctx, ui, w - 60.0, h - 52.0, 0.0);
+    finger(ctx, ui, w - 60.0, h - 180.0, 0.0);
+    finger(ctx, ui, 100.0, 112.0, 0.0);
+    let k = ui.global::<Kbd>();
+    k.set_clips(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("See you at 8")])));
+    k.set_symbols(true);
+    ctx.advance(300);
+    ctx.shot("kb-symbols");
+    k.set_symbols(false);
+    println!("KEYBOARD-CHECK ok");
+}
+
 /// The everyday apps used through the same calls as the buttons, and what
 /// they wrote read back from the files. Stops with an error when one is wrong
 fn daily_check(ui: &AppWindow) {
@@ -527,6 +653,14 @@ fn main() {
             ctx.advance(900);
             ctx.shot(if m.is_empty() { "pipe".to_string() } else { format!("pipe-{m}") }.as_str());
         }
+        return;
+    }
+    // CHEIP_ONLY=keyboard: typing with a finger, and what puts the keyboard away
+    if std::env::var("CHEIP_ONLY").map(|v| v == "keyboard").unwrap_or(false) {
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(900);
+        keyboard_check(&mut ctx, &ui);
         return;
     }
     // CHEIP_ONLY=home: the names under the icons, long ones too, over a dark

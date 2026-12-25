@@ -948,6 +948,9 @@ impl WindowInner {
             self.take_focus_item(&FocusEvent::FocusOut(FocusReason::TabNavigation));
         }
 
+        // Cheip OS patch: taps outside the on-screen keyboard
+        let tap = crate::tap::before(self, &event);
+
         // handle multiple press release
         event = self.click_state.check_repeat(event, self.context());
 
@@ -1268,6 +1271,7 @@ impl WindowInner {
             });
         }
 
+        crate::tap::after(tap);
         Some(MouseDispatchResult { drag_action, accepted })
     }
 
@@ -1585,6 +1589,11 @@ impl WindowInner {
             // Set the focus item on the popup's Window instead
             popup_wa.window().0.set_focus_item(new_focus_item, set_focus, reason);
             return;
+        }
+
+        // Cheip OS patch
+        if set_focus && new_focus_item.downcast::<crate::items::TextInput>().is_some() {
+            crate::tap::text_field_asked();
         }
 
         let current_focus_item = self.focus_item.borrow().clone();

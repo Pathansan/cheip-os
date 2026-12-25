@@ -3189,6 +3189,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 }
             });
         }
+        #[cfg(feature = "native")]
+        crate::ctl_kbd::wire(ui);
         // a tap on the gesture strip belongs to what is under it: given back
         // as a press and release there, with the strip out of the way
         let w = ui.as_weak();

@@ -90,6 +90,7 @@ fn main() {
             }
             ToUi::Closed { id } => eprintln!("closed {id}"),
             ToUi::Keyboard(on) => eprintln!("keyboard {on}"),
+            ToUi::Cursor(..) => {}
             ToUi::Scene { id, layers } => {
                 frames += 1;
                 for l in &layers {
