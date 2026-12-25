@@ -1125,10 +1125,13 @@ export component HomeScreen inherits Rectangle {
             // laid out and drawn on every frame, 32 texts took a page swipe on
             // the N9 from 45 to 34 frames per second. The fade is the opacity
             // of that picture, not a colour: a colour would draw it again.
-            // An even width keeps the centre of the name on a whole pixel
+            // An even width keeps the centre of the name on a whole pixel; the
+            // background keeps the box itself (the compiler drops a bare one,
+            // then the picture starts at the text, half a pixel off)
             if Style.labels: Rectangle {
                 x: (root.icon - self.width) / 2; y: root.icon + 3px + parent.rise;
                 width: ceil(root.col-w / 2px) * 2px; height: ceil(nm.preferred-height / 1px) * 1px + 1px;
+                background: transparent;
                 opacity: 1 - parent.rise / 16px;
                 cache-rendering-hint: true;
                 Text {
