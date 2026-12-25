@@ -101,10 +101,15 @@ jobs:
           $B ../shots/upright
           CHEIP_W=854 CHEIP_H=480 $B ../shots/side
           CHEIP_W=1280 CHEIP_H=720 $B ../shots/wide
+          # as the N9 lays it out: 480x854 points at scale 1 (the pictures are
+          # drawn at scale 2, so twice the pixels)
+          CHEIP_W=960 CHEIP_H=1708 $B ../shots/n9-upright
+          CHEIP_W=1708 CHEIP_H=960 $B ../shots/n9-side
           # the everyday apps; "empty" also uses them and reads their files back
           export CHEIP_ONLY=daily
           $B ../shots/daily-upright
-          CHEIP_W=854 CHEIP_H=480 $B ../shots/daily-side
+          CHEIP_W=960 CHEIP_H=1708 $B ../shots/daily-n9-upright
+          CHEIP_W=1708 CHEIP_H=960 $B ../shots/daily-n9-side
           CHEIP_EMPTY=1 $B ../shots/daily-empty
       - uses: actions/upload-artifact@v4
         with:
