@@ -1082,6 +1082,9 @@ export global Style {
     in-out property <int> icon-pack: 0;
     // Inchiostro sopra lo sfondo (chiaro o scuro secondo la luminosita) e accento per l'orologio
     in property <color> wp-ink: #ffffff;
+    // the names under the home icons: dark ones, only where all of the
+    // wallpaper behind the icons is pale (the top alone decides wp-ink)
+    in property <bool> names-dark: false;
     in property <color> wp-accent: #d3e3fd;
     in property <bool> wp-light: false;
     in property <[Swatch]> swatches;

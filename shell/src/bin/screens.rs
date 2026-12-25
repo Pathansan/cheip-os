@@ -506,7 +506,7 @@ fn main() {
             a.running = i == 1 || i == 6;
             a
         }).collect();
-        for (wp, name) in [(1, "lagoon"), (2, "dune")] {
+        for (wp, name) in [(1, "lagoon"), (2, "dune"), (9, "dusk")] {
             ui.global::<Style>().invoke_set_wallpaper(wp);
             for hero in [true, false] {
                 ui.global::<cheip_shell::Sys>().set_w_hero(hero);

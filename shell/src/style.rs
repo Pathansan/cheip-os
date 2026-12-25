@@ -244,6 +244,11 @@ fn ensure_seeds(ui: &AppWindow) {
     });
 }
 
+/// The one wallpaper that wants dark names under the icons. Measured behind
+/// the icons (contrast, median): Dusk white 2.0, dark 9.0; on the ten others
+/// white is ahead, on Petal and Dune too, whose top is light
+const DUSK: i32 = 9;
+
 /// Colori e luminosita degli sfondi inclusi, calcolati in anticipo con lo
 /// stesso algoritmo (test print_wallpaper_seeds): niente lavoro all'avvio.
 const BUILTIN: [(&[u32], bool); 11] = [
@@ -391,6 +396,7 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     g.set_wp_image(full);
     g.set_wp_blur(FULL_BLUR.with(|c| c.borrow().1.clone()));
     g.set_wp_ink(if light { Color::from_rgb_u8(0x1b, 0x1b, 0x1f) } else { Color::from_rgb_u8(255, 255, 255) });
+    g.set_names_dark(!amoled && wp == DUSK);
     g.set_wp_accent(if amoled { hex(lumia(palette)) } else { col(if light { on_wp.on_primary_fixed_variant() } else { on_wp.primary_fixed() }) });
     // for the Cheip apps that run as their own program
     let _ = std::fs::write(crate::theme_file::path(), theme_export::export(&t));
