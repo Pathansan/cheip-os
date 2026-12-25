@@ -3019,8 +3019,8 @@ msgid "Picture"
 msgstr "Immagine"
 
 #: apps/pipe/ui/app.slint:418
-msgid "360p is the most this processor plays smoothly. Downloads take the same size."
-msgstr "360p è il massimo che questo processore riproduce in modo fluido. I download usano la stessa dimensione."
+msgid "Smaller pictures play more smoothly. Downloads take the same size."
+msgstr "Le immagini più piccole scorrono meglio. I download usano la stessa dimensione."
 
 #: apps/pipe/ui/app.slint:419
 msgid "Go on with a related video"
@@ -4106,7 +4106,7 @@ msgstr "L'audio non è disponibile"
 msgid "The microphone could not start"
 msgstr "Il microfono non è partito"
 
-#: shell/src/ctl_pipe.rs:145
+#: shell/src/ctl_pipe.rs:154
 msgid "Choose the file with your channels"
 msgstr "Scegli il file con i tuoi canali"
 

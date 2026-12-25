@@ -167,7 +167,7 @@ component Row inherits Rectangle {
         Rectangle { x: 0; width: parent.width * root.r.seen; border-radius: 2px; background: Theme.primary; }
     }
     if root.r.kind < 4: Rectangle {
-        x: parent.width - 48px; y: 4px; width: 48px; height: 52px;
+        x: parent.width - 48px; y: root.r.kind == 1 ? 20px : 4px; width: 48px; height: 52px;
         Icon { d: Icons.more; size: 20px; tint: dots.pressed ? Theme.primary : Theme.on-surface-variant; }
         dots := TouchArea { clicked => { PipeG.menu(root.index); } }
     }
@@ -415,7 +415,7 @@ component SettingsPage inherits Flickable {
         x: 20px; y: 34px; height: 36px; spacing: 8px; width: self.preferred-width;
         for q in [144, 240, 360, 480]: Chip { label: q + "p"; selected: PipeG.quality == q; clicked => { PipeG.setting("quality", q); } }
     }
-    T { x: 22px; y: 78px; width: parent.width - 44px; height: 36px; wrap: word-wrap; text: @tr("360p is the most this processor plays smoothly. Downloads take the same size."); color: Theme.on-surface-variant; font-size: 13px; }
+    T { x: 22px; y: 78px; width: parent.width - 44px; height: 36px; wrap: word-wrap; text: @tr("Smaller pictures play more smoothly. Downloads take the same size."); color: Theme.on-surface-variant; font-size: 13px; }
     Line { x: 0; y: 122px; width: parent.width; icon: Icons.play; title: @tr("Go on with a related video"); hint: @tr("When a video ends"); has-switch: true; on: PipeG.autoplay; clicked => { PipeG.setting("autoplay", PipeG.autoplay ? 0 : 1); } }
     Line { x: 0; y: 190px; width: parent.width; icon: Icons.music; title: @tr("Keep playing out of sight"); hint: @tr("The sound goes on, the picture rests"); has-switch: true; on: PipeG.background; clicked => { PipeG.setting("background", PipeG.background ? 0 : 1); } }
     Line { x: 0; y: 258px; width: parent.width; icon: Icons.history; title: @tr("Remember what I watch"); hint: @tr("On this phone only"); has-switch: true; on: PipeG.history-on; clicked => { PipeG.setting("history", PipeG.history-on ? 0 : 1); } }
