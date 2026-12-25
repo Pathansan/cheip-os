@@ -18,6 +18,13 @@ pub struct Note {
     pub items: Vec<CheckItem>,
 }
 
+impl Note {
+    /// A text note with nothing written in it
+    pub fn blank(&self) -> bool {
+        !self.checklist && self.title.trim().is_empty() && self.body.trim().is_empty()
+    }
+}
+
 /// One line of a checklist note
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct CheckItem {
@@ -372,9 +379,22 @@ impl Store {
             n.updated = now;
             return id;
         }
+        self.data.notes.retain(|n| !n.blank());
         let new_id = self.data.notes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
         self.data.notes.push(Note { id: new_id, title: title.to_string(), body: body.to_string(), pinned: false, updated: now, checklist: false, items: vec![] });
         new_id
+    }
+
+    /// The text of a note as it is being typed: its id, or -1 while a new
+    /// note has nothing written in it. A note whose text was all erased stays
+    /// (its pin with it) until it is closed or another one is started
+    pub fn draft_note(&mut self, id: i32, title: &str, body: &str, now: i64) -> i32 {
+        let blank = title.trim().is_empty() && body.trim().is_empty();
+        if blank && self.note(id).is_none() {
+            return -1;
+        }
+        let title = if blank || !title.trim().is_empty() { title } else { "Untitled" };
+        self.upsert_note(id, title, body, now)
     }
 
     /// A new, empty checklist note; its id
@@ -455,7 +475,7 @@ impl Store {
 
     /// Fissate prima, poi le più recenti
     pub fn sorted_notes(&self, only_pinned: bool) -> Vec<Note> {
-        let mut v: Vec<Note> = self.data.notes.iter().filter(|n| !only_pinned || n.pinned).cloned().collect();
+        let mut v: Vec<Note> = self.data.notes.iter().filter(|n| (!only_pinned || n.pinned) && !n.blank()).cloned().collect();
         v.sort_by(|a, b| b.pinned.cmp(&a.pinned).then(b.updated.cmp(&a.updated)));
         v
     }
@@ -848,6 +868,36 @@ mod tests {
         assert_eq!(s.data.notes.iter().find(|n| n.id == b).unwrap().title, "Idee OS");
         s.remove_note(a);
         assert_eq!(s.sorted_notes(true).len(), 0);
+    }
+
+    #[test]
+    fn notes_kept_as_typed() {
+        let mut s = Store::memory(Data::default());
+        // opened and left with nothing written: no note
+        assert_eq!(s.draft_note(-1, "", "", 1), -1);
+        assert_eq!(s.draft_note(-1, " ", "\n", 1), -1);
+        assert!(s.data.notes.is_empty());
+        // the first letter makes it, the next ones stay in it
+        let a = s.draft_note(-1, "", "M", 2);
+        assert!(a > 0);
+        assert_eq!(s.draft_note(a, "", "Milk", 3), a);
+        assert_eq!((s.data.notes.len(), s.note(a).unwrap().body.as_str(), s.note(a).unwrap().title.as_str()), (1, "Milk", "Untitled"));
+        assert_eq!(s.draft_note(a, "Shopping", "Milk", 4), a);
+        assert_eq!(s.note(a).unwrap().title, "Shopping");
+        // all erased: not in the list, still the same pinned note when
+        // something is written again
+        s.toggle_pin(a);
+        assert_eq!(s.draft_note(a, "", "", 5), a);
+        assert!(s.sorted_notes(false).is_empty());
+        assert_eq!(s.draft_note(a, "", "Bread", 6), a);
+        assert!(s.sorted_notes(true).iter().any(|n| n.id == a && n.body == "Bread"));
+        // left erased: gone once another note is started
+        s.draft_note(a, "", "", 7);
+        let b = s.draft_note(-1, "B", "", 8);
+        assert_eq!(s.data.notes.iter().map(|n| n.id).collect::<Vec<_>>(), vec![b]);
+        // an empty checklist is not a blank note: it is on the screen
+        let c = s.new_checklist(9);
+        assert!(s.sorted_notes(false).iter().any(|n| n.id == c));
     }
 
     #[test]

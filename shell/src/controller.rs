@@ -2437,6 +2437,20 @@ pub fn notes_resort(ui: &AppWindow) {
     }
 }
 
+/// A note is being typed: the text is in the store already, the file and the
+/// list of notes follow when the typing rests, not at every letter
+fn notes_later() {
+    thread_local! { static LATER: slint::Timer = slint::Timer::default(); }
+    LATER.with(|t| {
+        t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(900), || {
+            let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
+            let Ok(s) = st.try_borrow() else { return notes_later() };
+            s.store.save();
+            push_notes(&ui, &s);
+        })
+    });
+}
+
 fn push_notes(ui: &AppWindow, st: &State) {
     let mut list = st.store.sorted_notes(st.note_filter == 1);
     // by title when chosen in the app's settings; pinned notes stay first
@@ -4054,6 +4068,19 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         s.store.save();
         push_notes(&ui, &s);
     }));
+    {
+        let st2 = st.clone();
+        notes.on_draft(move |id, title, body| {
+            let id = st2.borrow_mut().store.draft_note(id, &title, &body, Local::now().timestamp());
+            notes_later();
+            id
+        });
+        let st2 = st.clone();
+        notes.on_draft_title(move |id, title| {
+            st2.borrow_mut().store.set_note_title(id, title.trim(), Local::now().timestamp());
+            notes_later();
+        });
+    }
     notes.on_toggle_pin(with!(ui, st, |ui, s, id| {
         s.store.toggle_pin(id);
         s.store.save();

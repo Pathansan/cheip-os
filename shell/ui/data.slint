@@ -419,6 +419,11 @@ export global Notes {
     in-out property <int> filter: 0;
     callback set-filter(int);
     callback save(int, string, string);
+    // The text as it is typed (note, title, body), kept at once: leaving with
+    // Home, the switcher or a flat battery loses nothing. The first letter of
+    // a new note (-1) makes it; answers the note's id
+    callback draft(int, string, string) -> int;
+    callback draft-title(int, string);
     callback toggle-pin(int);
     callback remove(int);
     // Checklists. The open note: its title, items to do and items done

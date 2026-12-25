@@ -1146,6 +1146,30 @@ fn main() {
             ctx.shot("apps-notes-checklist");
             shell.invoke_close_app();
             ctx.advance(600);
+            // a new note left with Home, without the back arrow: it stays
+            open("notes");
+            ctx.advance(800);
+            let (right, bottom) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
+            press(right - 60.0, bottom - 52.0); release(right - 60.0, bottom - 52.0);
+            ctx.advance(500);
+            press(right - 60.0, bottom - 180.0); release(right - 60.0, bottom - 180.0);
+            ctx.advance(800);
+            press(100.0, 150.0); release(100.0, 150.0);
+            for c in "Milk and bread".chars() {
+                window.dispatch_event(WindowEvent::KeyPressed { text: c.into() });
+                window.dispatch_event(WindowEvent::KeyReleased { text: c.into() });
+            }
+            ctx.advance(300);
+            ctx.shot("apps-notes-typing");
+            shell.invoke_close_app();
+            ctx.advance(1200);
+            let kept = ui.global::<Notes>().get_notes().iter().any(|n| n.body == "Milk and bread");
+            assert!(kept, "the note typed before Home is gone");
+            open("notes");
+            ctx.advance(800);
+            ctx.shot("apps-notes-kept");
+            shell.invoke_close_app();
+            ctx.advance(600);
         }
         if want("files") {
             open("files");
