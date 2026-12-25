@@ -293,10 +293,14 @@ component VideoPage inherits Rectangle {
     in property <length> vtop;
     background: Theme.surface;
     property <length> cw: self.width;
+    // every picture of the video draws the screen anew: this page goes along as
+    // one picture then, not as all its texts and shapes. Off while it moves
+    cache-rendering-hint: PipeG.playing && PipeG.has-frame && !moving.running;
+    moving := Timer { interval: 400ms; running: false; triggered => { self.running = false; } }
     fl := Flickable {
         width: parent.width; height: parent.height;
         content-height: head.height + (PipeG.vtab == 0 ? rl.height + tl.height : PipeG.vtab == 1 ? cl.preferred-height + 24px : ab.preferred-height + 40px);
-        changed content-y => { PipeG.scrolled = -self.content-y / 1px; }
+        changed content-y => { PipeG.scrolled = -self.content-y / 1px; moving.running = true; moving.restart(); }
         property <string> which: PipeG.vtitle;
         changed which => { self.content-y = 0px; }
         head := Rectangle {

@@ -194,7 +194,7 @@ msgstr "Zene"
 msgid "Looking for your songs…"
 msgstr "Zenék keresése…"
 
-#: shell/ui/audio.slint:132 apps/pipe/ui/app.slint:487
+#: shell/ui/audio.slint:132 apps/pipe/ui/app.slint:491
 msgid "Shuffle"
 msgstr "Véletlen sorrend"
 
@@ -426,7 +426,7 @@ msgstr "Összes kijelölése"
 msgid "Empty folder. Paste here, or open another one"
 msgstr "Üres mappa. Illeszd be ide, vagy nyiss meg egy másikat."
 
-#: shell/ui/files.slint:307 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:439
+#: shell/ui/files.slint:307 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:443
 msgid "Nothing here"
 msgstr "Itt nincs semmi"
 
@@ -506,7 +506,7 @@ msgstr "Frissítés…"
 msgid "Installing…"
 msgstr "Telepítés…"
 
-#: shell/ui/files.slint:741 apps/pipe/ui/app.slint:251 apps/pipe/ui/app.slint:499
+#: shell/ui/files.slint:741 apps/pipe/ui/app.slint:251 apps/pipe/ui/app.slint:503
 msgid "Try again"
 msgstr "Próbáld újra"
 
@@ -2542,7 +2542,7 @@ msgstr "Csevegések"
 msgid "Groups"
 msgstr "Csoportok"
 
-#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:554
+#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:558
 msgid "Channels"
 msgstr "Csatornák"
 
@@ -2966,187 +2966,187 @@ msgstr "A fájl nem mentett módosításokat tartalmaz."
 msgid "Discard"
 msgstr "Elvetés"
 
-#: apps/pipe/ui/app.slint:263 apps/pipe/ui/app.slint:643
+#: apps/pipe/ui/app.slint:263 apps/pipe/ui/app.slint:647
 msgid "Sound"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:305 apps/pipe/ui/app.slint:353
+#: apps/pipe/ui/app.slint:309 apps/pipe/ui/app.slint:357
 msgid "likes"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:320 apps/pipe/ui/app.slint:473
+#: apps/pipe/ui/app.slint:324 apps/pipe/ui/app.slint:477
 msgid "Following"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:320 apps/pipe/ui/app.slint:473
+#: apps/pipe/ui/app.slint:324 apps/pipe/ui/app.slint:477
 msgid "Follow"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:328 apps/pipe/ui/app.slint:486
+#: apps/pipe/ui/app.slint:332 apps/pipe/ui/app.slint:490
 msgid "Sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:329 apps/pipe/ui/app.slint:604 apps/pipe/ui/app.slint:641
+#: apps/pipe/ui/app.slint:333 apps/pipe/ui/app.slint:608 apps/pipe/ui/app.slint:645
 msgid "Download"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:336
+#: apps/pipe/ui/app.slint:340
 msgid "Related"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:336
+#: apps/pipe/ui/app.slint:340
 msgid "Comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:336
+#: apps/pipe/ui/app.slint:340
 msgid "About"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:353
+#: apps/pipe/ui/app.slint:357
 msgid "replies"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:356
+#: apps/pipe/ui/app.slint:360
 msgid "No comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:360
+#: apps/pipe/ui/app.slint:364
 msgid "More comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:413 apps/pipe/ui/app.slint:649
+#: apps/pipe/ui/app.slint:417 apps/pipe/ui/app.slint:653
 msgid "Picture"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:418
+#: apps/pipe/ui/app.slint:422
 msgid "Smaller pictures play more smoothly. Downloads take the same size."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:419
+#: apps/pipe/ui/app.slint:423
 msgid "Go on with a related video"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:419
+#: apps/pipe/ui/app.slint:423
 msgid "When a video ends"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:420
+#: apps/pipe/ui/app.slint:424
 msgid "Keep playing out of sight"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:420
+#: apps/pipe/ui/app.slint:424
 msgid "The sound goes on, the picture rests"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:421
+#: apps/pipe/ui/app.slint:425
 msgid "Remember what I watch"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:421
+#: apps/pipe/ui/app.slint:425
 msgid "On this phone only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:422
+#: apps/pipe/ui/app.slint:426
 msgid "Delete the history"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:422
+#: apps/pipe/ui/app.slint:426
 msgid "Watched videos and searches"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:423
+#: apps/pipe/ui/app.slint:427
 msgid "Bring in channels"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:423
+#: apps/pipe/ui/app.slint:427
 msgid "From NewPipe or Google Takeout"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:424
+#: apps/pipe/ui/app.slint:428
 msgid "Save my channels to a file"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:424
+#: apps/pipe/ui/app.slint:428
 msgid "NewPipe can read it"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:425
+#: apps/pipe/ui/app.slint:429
 msgid "No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:439
+#: apps/pipe/ui/app.slint:443
 msgid "No downloads yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:439
+#: apps/pipe/ui/app.slint:443
 msgid "No channels yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:440
+#: apps/pipe/ui/app.slint:444
 msgid "Follow one, or bring yours in from Settings"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:452
+#: apps/pipe/ui/app.slint:456
 msgid "New videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:453
+#: apps/pipe/ui/app.slint:457
 msgid "Live now"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:478 apps/pipe/ui/app.slint:554
+#: apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:482 apps/pipe/ui/app.slint:558
 msgid "Videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:459 apps/pipe/ui/app.slint:478
+#: apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:482
 msgid "Playlists"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:478
+#: apps/pipe/ui/app.slint:482
 msgid "Live"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:485
+#: apps/pipe/ui/app.slint:489
 msgid "Play all"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:544 apps/pipe/ui/app.slint:576
+#: apps/pipe/ui/app.slint:548 apps/pipe/ui/app.slint:580
 msgid "Search YouTube"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:554
+#: apps/pipe/ui/app.slint:558
 msgid "Library"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:601
+#: apps/pipe/ui/app.slint:605
 msgid "Play the sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:602
+#: apps/pipe/ui/app.slint:606
 msgid "Add to the queue"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:603 apps/pipe/ui/app.slint:614
+#: apps/pipe/ui/app.slint:607 apps/pipe/ui/app.slint:618
 msgid "Save in a playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:605
+#: apps/pipe/ui/app.slint:609
 msgid "Go to the channel"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:607
+#: apps/pipe/ui/app.slint:611
 msgid "Remove from this list"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:617 apps/pipe/ui/app.slint:625 apps/pipe/src/ui.rs:359
+#: apps/pipe/ui/app.slint:621 apps/pipe/ui/app.slint:629 apps/pipe/src/ui.rs:387
 msgid "New playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:632
+#: apps/pipe/ui/app.slint:636
 msgid "Create"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:642 apps/novagram/src/tg.rs:355
+#: apps/pipe/ui/app.slint:646 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr "Videó"
 
@@ -3814,47 +3814,47 @@ msgstr "A mikrofon nem rögzített hangot"
 msgid "Hold the microphone to record, let go to send"
 msgstr "A felvételhez tartsd lenyomva a mikrofont, a küldéshez engedd el"
 
-#: apps/pipe/src/ui.rs:354 apps/pipe/src/ui.rs:802
+#: apps/pipe/src/ui.rs:382 apps/pipe/src/ui.rs:830
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:355 apps/pipe/src/ui.rs:1486
+#: apps/pipe/src/ui.rs:383 apps/pipe/src/ui.rs:1518
 msgid "Downloads"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:355 shell/src/ctl_store.rs:879
+#: apps/pipe/src/ui.rs:383 shell/src/ctl_store.rs:879
 msgid "Downloading…"
 msgstr "Letöltés…"
 
-#: apps/pipe/src/ui.rs:355
+#: apps/pipe/src/ui.rs:383
 msgid "Kept in Videos and Music"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:483 apps/pipe/src/ui.rs:595 apps/pipe/src/ui.rs:961
+#: apps/pipe/src/ui.rs:511 apps/pipe/src/ui.rs:623 apps/pipe/src/ui.rs:989
 msgid "The network is switched off for this app"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:639
+#: apps/pipe/src/ui.rs:667
 msgid "No connection"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1019
+#: apps/pipe/src/ui.rs:1047
 msgid "YouTube gave nothing to play"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1025
+#: apps/pipe/src/ui.rs:1053
 msgid "No room left on the phone"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1391
+#: apps/pipe/src/ui.rs:1423
 msgid "Starting…"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1452
+#: apps/pipe/src/ui.rs:1484
 msgid "Saved in Music"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:1452
+#: apps/pipe/src/ui.rs:1484
 msgid "Saved in Videos"
 msgstr ""
 
@@ -4022,19 +4022,19 @@ msgstr "Eltávolítva a könyvjelzők közül"
 msgid "Added to bookmarks"
 msgstr "Hozzáadva a könyvjelzőkhöz"
 
-#: shell/src/ctl_camera.rs:102
+#: shell/src/ctl_camera.rs:107
 msgid "The camera is turned off for this app in Settings > Apps"
 msgstr "A kamera ki van kapcsolva ennél az alkalmazásnál (Beállítások > Alkalmazások)"
 
-#: shell/src/ctl_camera.rs:152 shell/src/ctl_camera.rs:510
+#: shell/src/ctl_camera.rs:157 shell/src/ctl_camera.rs:515
 msgid "Video recording is not available"
 msgstr "A videófelvétel nem érhető el"
 
-#: shell/src/ctl_camera.rs:230
+#: shell/src/ctl_camera.rs:235
 msgid "The photo could not be taken"
 msgstr "Nem sikerült elkészíteni a fotót"
 
-#: shell/src/ctl_camera.rs:338
+#: shell/src/ctl_camera.rs:343
 msgid "Camera stopped"
 msgstr "Kamera leállítva"
 
@@ -4106,7 +4106,7 @@ msgstr "A hang nem érhető el"
 msgid "The microphone could not start"
 msgstr "Nem sikerült elindítani a mikrofont"
 
-#: shell/src/ctl_pipe.rs:154
+#: shell/src/ctl_pipe.rs:168
 msgid "Choose the file with your channels"
 msgstr ""
 

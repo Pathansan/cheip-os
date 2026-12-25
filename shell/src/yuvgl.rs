@@ -118,11 +118,14 @@ struct Converter {
     gl: Gl,
     program: u32,
     quad: u32,
-    fbo: u32,
+    /// one for each picture in `out`, tied to it when the size changes
+    fbo: [u32; 2],
     span: i32,
     rgb: i32,
-    planes: [u32; 3],
-    plane_size: [(i32, i32); 3],
+    /// Two sets in turn, like the pictures: writing into one the GPU still
+    /// reads from makes the driver wait or copy
+    planes: [[u32; 3]; 2],
+    plane_size: [[(i32, i32); 3]; 2],
     /// Two pictures in turn: one may still be on its way to the screen
     out: [u32; 2],
     size: (i32, i32),
@@ -179,10 +182,10 @@ impl Converter {
             (gl.bind_buffer)(0x8892, quad);
             let at: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
             (gl.buffer_data)(0x8892, 32, at.as_ptr() as *const _, 0x88E4); // GL_STATIC_DRAW
-            let mut fbo = 0;
-            (gl.gen_framebuffers)(1, &mut fbo);
-            let mut t = [0u32; 5];
-            (gl.gen_textures)(5, t.as_mut_ptr());
+            let mut fbo = [0u32; 2];
+            (gl.gen_framebuffers)(2, fbo.as_mut_ptr());
+            let mut t = [0u32; 8];
+            (gl.gen_textures)(8, t.as_mut_ptr());
             (gl.active_texture)(0x84C0);
             for t in t {
                 (gl.bind_texture)(TEX, t);
@@ -198,8 +201,8 @@ impl Converter {
                 fbo,
                 span,
                 rgb,
-                planes: [t[0], t[1], t[2]],
-                plane_size: [(0, 0); 3],
+                planes: [[t[0], t[1], t[2]], [t[5], t[6], t[7]]],
+                plane_size: [[(0, 0); 3]; 2],
                 out: [t[3], t[4]],
                 size: (0, 0),
                 next: 0,
@@ -211,6 +214,7 @@ impl Converter {
         let info = frame.info();
         let (w, h) = (info.width() as i32, info.height() as i32);
         let gl = &self.gl;
+        let n = self.next;
         unsafe {
             (gl.pixel_store)(0x0CF5, 1); // GL_UNPACK_ALIGNMENT
             let mut span = [0f32; 4];
@@ -225,9 +229,9 @@ impl Converter {
                 // the last row may end with its pixels: it goes up on its own then
                 let whole = if data.len() >= (stride * ph) as usize { ph } else { ph - 1 };
                 (gl.active_texture)(0x84C0 + i as u32);
-                (gl.bind_texture)(TEX, self.planes[i]);
-                if self.plane_size[i] != (stride, ph) {
-                    self.plane_size[i] = (stride, ph);
+                (gl.bind_texture)(TEX, self.planes[n][i]);
+                if self.plane_size[n][i] != (stride, ph) {
+                    self.plane_size[n][i] = (stride, ph);
                     (gl.tex_image)(TEX, 0, LUMINANCE as i32, stride, ph, 0, LUMINANCE, BYTE, std::ptr::null());
                 }
                 (gl.tex_sub_image)(TEX, 0, 0, 0, stride, whole, LUMINANCE, BYTE, data.as_ptr() as *const _);
@@ -240,23 +244,27 @@ impl Converter {
                 span[at + 1] = 1.0;
             }
             (gl.pixel_store)(0x0CF5, 4);
-            if self.size != (w, h) {
-                self.size = (w, h);
-                (gl.active_texture)(0x84C0);
-                for t in self.out {
-                    (gl.bind_texture)(TEX, t);
-                    (gl.tex_image)(TEX, 0, 0x1908, w, h, 0, 0x1908, BYTE, std::ptr::null()); // GL_RGBA
-                }
-                (gl.bind_texture)(TEX, self.planes[0]);
-            }
-            let out = self.out[self.next];
+            let out = self.out[n];
             self.next ^= 1;
             let (mut old_fbo, mut old_view) = (0i32, [0i32; 4]);
             (gl.get)(0x8CA6, &mut old_fbo); // GL_FRAMEBUFFER_BINDING
             (gl.get)(0x0BA2, old_view.as_mut_ptr()); // GL_VIEWPORT
-            (gl.bind_framebuffer)(FBO, self.fbo);
-            (gl.framebuffer_texture)(FBO, 0x8CE0, TEX, out, 0);
-            let ok = (gl.framebuffer_status)(FBO) == 0x8CD5;
+            let mut ok = true;
+            if self.size != (w, h) {
+                (gl.active_texture)(0x84C0);
+                for (t, f) in self.out.into_iter().zip(self.fbo) {
+                    (gl.bind_texture)(TEX, t);
+                    (gl.tex_image)(TEX, 0, 0x1908, w, h, 0, 0x1908, BYTE, std::ptr::null()); // GL_RGBA
+                    (gl.bind_framebuffer)(FBO, f);
+                    (gl.framebuffer_texture)(FBO, 0x8CE0, TEX, t, 0);
+                    ok &= (gl.framebuffer_status)(FBO) == 0x8CD5;
+                }
+                (gl.bind_texture)(TEX, self.planes[n][0]);
+                if ok {
+                    self.size = (w, h);
+                }
+            }
+            (gl.bind_framebuffer)(FBO, self.fbo[n]);
             if ok {
                 (gl.viewport)(0, 0, w, h);
                 for cap in [0x0BE2, 0x0C11, 0x0B71, 0x0B90, 0x0B44] {

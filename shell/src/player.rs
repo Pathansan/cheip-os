@@ -228,6 +228,15 @@ impl Player {
             while bus.pop().is_some() {}
         }
         self.playbin.set_property("uri", uri);
+        // sound, picture and the volume: no subtitles, no deinterlacing, no
+        // colour controls in between
+        self.playbin.set_property_from_str("flags", "video+audio+soft-volume");
+        // tells the decoder when it is late: it leaves out pictures nobody would
+        // see before decoding them. /run/cheip-player with "late" in it turns
+        // that off, to compare
+        let late = std::fs::read_to_string("/run/cheip-player").is_ok_and(|t| t.contains("late"));
+        self._sink.set_property("qos", !late);
+        self._sink.set_property("max-lateness", if late { -1i64 } else { 30_000_000 });
         self.start.set(secs);
         self.opening.set(true);
         self.low.set(false);
@@ -240,6 +249,9 @@ impl Player {
     /// while the network is behind
     pub fn net_poll(&self) -> Event {
         let Some(bus) = self.playbin.bus() else { return Event::None };
+        // all messages first, then one change of state: a full and an empty
+        // buffer in one go stopped and started it for nothing
+        let mut change = false;
         while let Some(msg) = bus.pop() {
             match msg.view() {
                 gst::MessageView::Eos(_) => return Event::Eos,
@@ -253,17 +265,17 @@ impl Player {
                     // the seek ends in an AsyncDone of its own
                     if !went {
                         self.opening.set(false);
-                        self.go_on();
+                        change = true;
                     }
                 }
                 gst::MessageView::Buffering(b) => {
-                    self.low.set(b.percent() < 100);
-                    if !self.opening.get() {
-                        self.go_on();
-                    }
+                    change |= self.low.replace(b.percent() < 100) != (b.percent() < 100);
                 }
                 _ => {}
             }
+        }
+        if change && !self.opening.get() {
+            self.go_on();
         }
         Event::None
     }
