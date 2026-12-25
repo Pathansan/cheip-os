@@ -511,6 +511,27 @@ pub fn saver_on() -> bool {
     Path::new("/var/lib/cheip/saver").exists()
 }
 
+/// Automatic Battery Saver, one battery reading: `at` is the threshold
+/// (0 = never), `by_auto` whether it was turned on by this rule. Gives what to
+/// switch it to, if anything, and the new `by_auto`. It goes off when
+/// charging, or well above the threshold (charged while the phone was off, or
+/// a gauge that had been wrong; the margin keeps it from going on and off)
+pub fn saver_step(level: i32, charging: bool, at: i32, on: bool, by_auto: bool) -> (Option<bool>, bool) {
+    if level < 0 {
+        return (None, by_auto);
+    }
+    if by_auto {
+        if charging || level > at + 5 {
+            return (on.then_some(false), false);
+        }
+        return (None, true);
+    }
+    if !charging && at > 0 && level <= at && !on {
+        return (Some(true), true);
+    }
+    (None, false)
+}
+
 /// (usata MB, totale MB)
 pub fn memory() -> (i32, i32) {
     let info = fs::read_to_string("/proc/meminfo").unwrap_or_default();
@@ -1696,6 +1717,29 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn saver_goes_off_again() {
+        // on by itself at the threshold, once
+        assert_eq!(saver_step(16, false, 15, false, false), (None, false));
+        assert_eq!(saver_step(15, false, 15, false, false), (Some(true), true));
+        assert_eq!(saver_step(14, false, 15, true, true), (None, true));
+        // the gauge goes up and down a little: nothing happens
+        assert_eq!(saver_step(17, false, 15, true, true), (None, true));
+        // charging, also right after a start with a flat battery
+        assert_eq!(saver_step(1, true, 15, true, true), (Some(false), false));
+        // charged while the phone was off, started without the charger
+        assert_eq!(saver_step(80, false, 15, true, true), (Some(false), false));
+        // turned on by hand: left alone
+        assert_eq!(saver_step(80, true, 15, true, false), (None, false));
+        assert_eq!(saver_step(10, false, 15, true, false), (None, false));
+        // turned off by hand below the threshold: not on again until charged
+        assert_eq!(saver_step(12, false, 15, false, true), (None, true));
+        assert_eq!(saver_step(12, true, 15, false, true), (None, false));
+        // never, no battery reading
+        assert_eq!(saver_step(3, false, 0, false, false), (None, false));
+        assert_eq!(saver_step(-1, true, 15, true, true), (None, true));
+    }
 
     #[test]
     fn tz_country() {

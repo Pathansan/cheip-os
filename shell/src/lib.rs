@@ -2,6 +2,7 @@ slint::include_modules!();
 
 pub mod apk;
 pub mod appinfo;
+pub mod awake;
 pub mod credits;
 pub mod night;
 #[macro_use]

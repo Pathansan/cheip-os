@@ -810,7 +810,7 @@ pub fn on_key(k: crate::keys::Key) {
             }
             if s.screen_off {
                 s.screen_off = false;
-                ui.global::<Shell>().set_screen_off(false);
+                screen_off_set(&ui, false);
                 crate::ctl_bright::screen_on();
                 if s.live { sys::set_screen(true); }
             }
@@ -846,7 +846,7 @@ pub fn on_key(k: crate::keys::Key) {
                 s.screen_off = false;
                 crate::keys::touch_activity();
                 let g = ui.global::<Shell>();
-                g.set_screen_off(false);
+                screen_off_set(&ui, false);
                 crate::ctl_bright::screen_on();
                 g.set_controls_open(false);
                 if s.live {
@@ -889,7 +889,7 @@ pub fn on_key(k: crate::keys::Key) {
             if aod {
                 push_clock_force(&ui);
             }
-            g.set_screen_off(s.screen_off);
+            screen_off_set(&ui, s.screen_off);
             g.set_power_menu(false);
             // the lock tick when the screen goes off; the unlock tick plays on
             // the real unlock (swipe or PIN), not when the screen wakes
@@ -1514,20 +1514,38 @@ fn usb_host_now() -> bool {
         .unwrap_or(false)
 }
 
+const PLUG_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+thread_local! {
+    /// `check_plug` while the screen is on
+    static PLUG_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+}
+
 pub fn start_plug_watch() {
     let _ = std::thread::Builder::new().name("plug-watch".into()).spawn(|| {
+        use std::sync::atomic::Ordering::Relaxed;
         let mut n = 0u32;
         loop {
+            let mut changed = false;
             if let Some(on) = sys::charger_online() {
-                PLUGGED.store(if on { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+                let v = if on { 2 } else { 1 };
+                changed |= PLUGGED.swap(v, Relaxed) != v;
             }
             if n % 8 == 0 {
-                USB_HOST.store(usb_host_now(), std::sync::atomic::Ordering::Relaxed);
+                let host = usb_host_now();
+                changed |= USB_HOST.swap(host, Relaxed) != host;
             }
             n = n.wrapping_add(1);
-            // screen off: a look a second is enough, the CPU can sleep
-            let off = std::path::Path::new("/run/cheip-screen-off").exists();
-            std::thread::sleep(std::time::Duration::from_millis(if off { 1000 } else { 250 }));
+            if changed {
+                // the timer on the UI thread rests while the screen is off
+                let _ = slint::invoke_from_event_loop(|| {
+                    if let Some(ui) = ui_handle() {
+                        check_plug(&ui);
+                    }
+                });
+            }
+            // screen off: a look every 2 s is enough, the CPU can sleep
+            crate::awake::SCREEN.pause(PLUG_EVERY, std::time::Duration::from_secs(2));
         }
     });
 }
@@ -1582,7 +1600,7 @@ pub fn set_usb_files(ui: &AppWindow, on: bool) {
     });
 }
 
-/// Every 250 ms on the UI thread: the cable was just plugged in or out
+/// Every 250 ms on the UI thread (screen off: when the watcher saw a change): the cable was just plugged in or out
 fn check_plug(ui: &AppWindow) {
     check_usb_host(ui);
     let Some(ch) = plugged_now() else { return };
@@ -1614,15 +1632,17 @@ fn plug_changed(ui: &AppWindow, ch: bool) {
             // Wake the screen for a moment (even from off) and show the charging animation
             let shell = ui.global::<Shell>();
             let was_off = shell.get_screen_off();
-            shell.set_screen_off(false);
+            screen_off_set(ui, false);
             shell.set_charge_anim(true);
             let t = slint::Timer::default();
             t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(2600), move || {
                 if let Some(ui) = ui_handle() {
                     let shell = ui.global::<Shell>();
                     shell.set_charge_anim(false);
-                    if was_off {
-                        shell.set_screen_off(true);
+                    // not if the power key or a double tap woke it meanwhile
+                    let still = shared().and_then(|st| st.try_borrow().ok().map(|s| s.screen_off)).unwrap_or(true);
+                    if was_off && still {
+                        screen_off_set(&ui, true);
                         shell.set_wl_kb(false);
                     }
                 }
@@ -1643,9 +1663,28 @@ fn dur_text(h: f64) -> String {
     }
 }
 
-thread_local! {
-    /// Battery Saver turned on by the automatic threshold (off again on charge)
-    static AUTO_SAVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+/// Battery Saver turned on by the automatic threshold (off again on charge).
+/// Kept in the settings: a flat battery or a restart must not leave it on
+const SAVER_BY_AUTO: &str = "saver_by_auto";
+
+/// The screen goes off or comes on: the interface, and what rests meanwhile
+fn screen_off_set(ui: &AppWindow, off: bool) {
+    ui.global::<Shell>().set_screen_off(off);
+    crate::awake::SCREEN.set(!off);
+    crate::ctl_rotate::screen(!off);
+    PLUG_TIMER.with(|t| {
+        if let Some(t) = t.borrow().as_ref() {
+            if !off {
+                t.set_interval(PLUG_EVERY);
+                t.restart();
+            } else if plugged_now().is_some() {
+                // the watcher thread calls when something changes
+                t.stop();
+            } else {
+                t.set_interval(std::time::Duration::from_secs(1));
+            }
+        }
+    });
 }
 
 /// Battery Saver on or off, everywhere: quick setting, Battery page, helper
@@ -1759,15 +1798,19 @@ fn push_power(ui: &AppWindow, hw: &Hw) {
         _ => {}
     }
     // automatic Battery Saver
-    let auto = s.get_saver_auto();
-    if level >= 0 {
-        if !ch && auto > 0 && level <= auto && !saver && !AUTO_SAVER.with(|a| a.get()) {
-            AUTO_SAVER.with(|a| a.set(true));
-            set_saver(ui, true);
+    let Some(by_auto) = shared().and_then(|st| st.try_borrow().ok().map(|s| s.store.data.prefs.get(SAVER_BY_AUTO).is_some_and(|v| v == "1"))) else { return };
+    let (turn, now_auto) = crate::system::saver_step(level, ch, s.get_saver_auto(), saver, by_auto);
+    if now_auto != by_auto {
+        remember(SAVER_BY_AUTO, if now_auto { "1" } else { "0" }.into());
+    }
+    if let Some(on) = turn {
+        set_saver(ui, on);
+        if on {
             toast(ui, &format!("Battery Saver on: battery at {level}%"));
-        } else if ch && AUTO_SAVER.with(|a| a.replace(false)) && saver {
-            set_saver(ui, false);
+        } else if ch {
             toast(ui, "Charging: Battery Saver off");
+        } else {
+            toast(ui, &format!("Battery Saver off: battery at {level}%"));
         }
     }
 }
@@ -3347,6 +3390,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         if id.as_str() == "eco" {
             let on = !s.toggles.iter().find(|t| t.id == "eco").map(|t| t.on).unwrap_or(false);
             drop(s);
+            if on {
+                // turned on by hand: it stays until turned off by hand
+                remember(SAVER_BY_AUTO, "0".into());
+            }
             set_saver(&ui, on);
             return;
         }
@@ -4548,19 +4595,16 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             push_hw(&ui);
         }
     }); }
-    let plug = slint::Timer::default();
     if live {
         start_plug_watch();
+        let plug = slint::Timer::default();
         let w = ui.as_weak();
-        plug.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(250), move || {
+        plug.start(slint::TimerMode::Repeated, PLUG_EVERY, move || {
             if let Some(ui) = w.upgrade() {
-                thread_local! { static PL_OFF: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
-                if ui.global::<Shell>().get_screen_off() && PL_OFF.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n % 4 != 0 }) {
-                    return;
-                }
                 check_plug(&ui);
             }
         });
+        PLUG_TIMER.with(|t| *t.borrow_mut() = Some(plug));
     }
     // OTA: look for an update 2 minutes after boot, then every 6 hours
     let ota = slint::Timer::default();
@@ -4579,7 +4623,7 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             }
         });
     }
-    let mut v = vec![clock, hw, plug, ota];
+    let mut v = vec![clock, hw, ota];
     v.extend(crate::ctl_comm::timers(ui, st));
     v.push(crate::ctl_files::timer(ui, st));
     #[cfg(feature = "native")]

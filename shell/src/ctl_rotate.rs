@@ -7,6 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
+use crate::awake::SCREEN;
 use crate::controller::{remember, shared, ui_handle};
 use crate::{AppWindow, Shell, Sys};
 use slint::ComponentHandle;
@@ -14,11 +15,12 @@ use slint::ComponentHandle;
 /// Wanted rotation from the sensor, degrees (0, 90, 270)
 static WANTED: AtomicU32 = AtomicU32::new(0);
 static RUNNING: AtomicBool = AtomicBool::new(false);
-static SCREEN_ON: AtomicBool = AtomicBool::new(true);
 
 thread_local! {
     static NOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static TIMER: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+    /// Auto-rotate is on and the shell itself turns (see `apply`)
+    static FOLLOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn accel_dir() -> Option<std::path::PathBuf> {
@@ -160,8 +162,9 @@ fn follow_proxy() {
     let mut logged = 0;
     while RUNNING.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(200));
-        if !SCREEN_ON.load(Ordering::Relaxed) {
+        if !SCREEN.is_on() {
             conn = None;
+            SCREEN.wait_on(|| !RUNNING.load(Ordering::SeqCst));
             continue;
         }
         if conn.is_none() {
@@ -233,7 +236,9 @@ fn start_sensor() {
         let mut logged = 0;
         while RUNNING.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(200));
-            if !SCREEN_ON.load(Ordering::Relaxed) {
+            // screen off: no look at the sensor and no waking up for it
+            if !SCREEN.is_on() {
+                SCREEN.wait_on(|| !RUNNING.load(Ordering::SeqCst));
                 continue;
             }
             let Some((mut x, mut y, z)) = accel.sample() else { continue };
@@ -263,6 +268,7 @@ fn start_sensor() {
 
 fn stop_sensor() {
     RUNNING.store(false, Ordering::SeqCst);
+    SCREEN.poke();
     WANTED.store(0, Ordering::Relaxed);
 }
 
@@ -329,7 +335,6 @@ static MANUAL: AtomicU32 = AtomicU32::new(u32::MAX);
 fn tick() {
     let Some(ui) = ui_handle() else { return };
     let on = ui.global::<Sys>().get_auto_rotate();
-    SCREEN_ON.store(!ui.global::<Shell>().get_screen_off(), Ordering::Relaxed);
     let ok = allowed(&ui);
     let manual = MANUAL.load(Ordering::Relaxed);
     if manual != u32::MAX && !ok {
@@ -355,14 +360,35 @@ pub fn rotate_by_hand(ui: &AppWindow) {
     MANUAL.store(next, Ordering::Relaxed);
     turn(ui, next);
     // the tick that ends it when the app closes, also with auto-rotate off
+    follow(true);
+}
+
+/// The timer behind `tick`, running or not
+fn follow(on: bool) {
     TIMER.with(|t| {
         let mut t = t.borrow_mut();
-        if t.is_none() {
+        if !on {
+            *t = None;
+        } else if t.is_none() {
             let timer = slint::Timer::default();
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(150), tick);
             *t = Some(timer);
         }
     });
+}
+
+/// The screen went off or came back (from `controller::screen_off_set`).
+/// Off: one last tick turns the interface upright and ends a turn by hand,
+/// then nothing runs. On: the sensor and the tick go on
+pub fn screen(on: bool) {
+    if !on {
+        if TIMER.with(|t| t.borrow().is_some()) {
+            tick();
+        }
+        follow(false);
+    } else if FOLLOW.with(|f| f.get()) {
+        follow(true);
+    }
 }
 
 /// Running on the N9 (CHEIP_N9, set by its start script)
@@ -406,16 +432,9 @@ pub fn apply(ui: &AppWindow, on: bool) {
     } else {
         stop_sensor();
     }
-    TIMER.with(|t| {
-        let mut t = t.borrow_mut();
-        if on {
-            let timer = slint::Timer::default();
-            timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(150), tick);
-            *t = Some(timer);
-        } else {
-            *t = None;
-        }
-    });
+    FOLLOW.with(|f| f.set(on));
+    // switched on with the screen off: the timer starts when it comes on
+    follow(on && SCREEN.is_on());
     if !on {
         turn(ui, 0);
     }
