@@ -579,12 +579,13 @@ fn main() {
                 gpu.render();
             }
             ctx.shot("home-page-2");
-            shell.invoke_open_app("settings".into(), 152.0, 300.0, 56.0);
+            shell.set_screen(ScreenId::Lock);
             for _ in 0..60 {
                 ctx.advance(16);
                 gpu.render();
             }
-            shell.invoke_close_app();
+            ctx.shot("home-locked");
+            shell.invoke_unlock();
             for k in 0..60 {
                 ctx.advance(16);
                 gpu.render();

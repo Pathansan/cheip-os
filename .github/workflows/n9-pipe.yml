@@ -135,7 +135,7 @@ jobs:
           apt-get install -y -qq --no-install-recommends ca-certificates curl git gcc g++ make cmake pkg-config clang python3 python3-numpy python3-pil ffmpeg mupdf-tools \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad gstreamer1.0-libav libfontconfig-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev \
-            libseat-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core
+            libseat-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri faketime fonts-dejavu-core
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -152,9 +152,10 @@ jobs:
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # the same time of day on both, or the clock differs
           shots() {
-            CHEIP_W=480 CHEIP_H=854 target/debug/cheip-screens ../gpu/$1-upright
-            CHEIP_W=854 CHEIP_H=480 target/debug/cheip-screens ../gpu/$1-side
+            CHEIP_W=480 CHEIP_H=854 faketime '2026-12-25 09:41:02' target/debug/cheip-screens ../gpu/$1-upright
+            CHEIP_W=854 CHEIP_H=480 faketime '2026-12-25 09:41:02' target/debug/cheip-screens ../gpu/$1-side
           }
           cargo build --no-default-features --features gpu-screens --bin cheip-screens
           shots new
