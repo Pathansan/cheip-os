@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Fri, 25 Dec 2026 16:00:00 -0500
+Subject: [PATCH 104/104] arm64: dts: qcom: msm8994-cityman: touch and sensor
+ buses without DMA
+
+What: removes the DMA channels of the two I2C buses with the touch screen
+(blsp1_i2c1) and the motion sensors (blsp1_i2c5).
+
+Why: on this phone bam-dma-engine does not start ("probe with driver
+bam-dma-engine failed with error -22"), and i2c_qup then waits for its
+channels forever: no touch. Without the property it works with
+interrupts alone. Why the DMA controller fails is not known yet.
+
+Tested: on a Lumia 950 XL (RM-1085) with 6.16, the same change made to
+the built device tree: touch works.
+---
+ .../dts/qcom/msm8994-msft-lumia-octagon-cityman.dts  | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -31,6 +31,18 @@
+ 	};
+ };
+ 
++/* The DMA controller does not start on this phone: touch waited for it. */
++&blsp1_i2c1 {
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
++};
++
++/* Same for the motion sensors. */
++&blsp1_i2c5 {
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
++};
++
+ &pm8994_gpios {
+ 	/* the firmware leaves this one pulled down */
+ 	camfocus_default: camfocus-default-state {

@@ -1,7 +1,7 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=0
+pkgrel=1
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, cores and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"

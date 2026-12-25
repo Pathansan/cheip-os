@@ -3,7 +3,7 @@
 pkgname=device-microsoft-cityman
 pkgdesc="Microsoft Lumia 950 XL"
 pkgver=1
-pkgrel=0
+pkgrel=1
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 license="MIT"
 arch="aarch64"
@@ -33,6 +33,6 @@ package() {
 
 sha512sums="
 cce798526ec2fa442432d49c81dcd7382df6dc1cc448eaaa822d7849fd634bd0294ef8258427690e5596e286bb2d6ec1da46347fcea9c0cacdcc61a4ca6d94f2  deviceinfo
-adc5c2fb564a4970a6e3e4fe0ba2c7325cda895b10ceabfc888a92a416017664e91772c4ce98415c4b42b5e5905ca22cc3f4350ad07a8cd211343c04dee2cd19  kernel-cmdline.conf
+215b15a8377af20e6eb5697dcf631acc5518fbbe60e186c89cc51f9f6ec0854202af0f6546fd34331d8c745d2f3fc4cce77f161a702b6df0450d8368eae60b62  kernel-cmdline.conf
 e6ac8363ba3e87f48af1e1a6feaf0238f7deae1cf543850582d2f4a411dec26f5b81d1f488e43c392f5b3784571e75885e52c4a62f1dbcd01bd1cd007e3e5f00  modules-initfs
 "

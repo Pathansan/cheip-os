@@ -1,7 +1,8 @@
 # Lumia 950 XL (`microsoft-cityman`)
 
-Status: **written, not built and not started on a phone yet.** Every item
-below says where it comes from. Do not install it on a phone you need.
+Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
+touch, Wi-Fi, USB and battery level work. No sound, calls, camera or GPU
+yet. Do not install it on a phone you need.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
 32 GB eMMC, microSD, 5.7" AMOLED, aarch64. Cheip OS goes on the microSD card
@@ -27,13 +28,17 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Part | State | From |
 |---|---|---|
 | Screen | firmware picture at 1080x1920, drawn by the CPU: slow, no brightness, never really off | simpledrm |
-| Touch, eMMC, microSD, power and volume down keys | in mainline for this phone | mainline |
+| Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
+| eMMC, microSD | work | mainline |
+| Power and volume down keys | in mainline for this phone | mainline |
 | Volume up, camera key | polled: their interrupts never fire | `kernel/0103` |
-| Battery level, voltage, current | driver ported from 5.7 | `kernel/0101` |
-| USB network (SSH, report) | driver ported from 5.7 | `kernel/0102` |
-| Wi-Fi (QCA6174) | device tree ported from 5.7 | `kernel/0103` |
-| Bluetooth | in mainline for this phone | mainline |
-| Rotation, light, proximity | sensors in the mainline device tree, not checked in the shell | mainline |
+| Battery level, voltage, current | works, driver ported from 5.7 | `kernel/0101` |
+| USB network (SSH, report) | works, driver ported from 5.7 | `kernel/0102` |
+| Wi-Fi (QCA6174) | works, about 7 seconds after the start; device tree ported from 5.7 | `kernel/0103` |
+| Bluetooth | the adapter is there, not tried with a device | mainline |
+| Rotation | does not work: the motion sensor (MPU6500) answers 0x00 as its identity | mainline |
+| Light, proximity | their bus still waits for the DMA controller | mainline |
+| Big cores (4x Cortex-A57) | do not start: "Detected conflict for capability 68 (Spectre-v2)" | mainline |
 | Charging | on its own, at the 500 mA the firmware sets: slower than the phone uses it | firmware |
 
 Missing: GPU, brightness, sound, calls, SMS, mobile data, GPS, camera,
@@ -109,6 +114,16 @@ If the volume keys open other tools instead of moving in the menu:
 A phone with Windows on ARM or Linux in the eMMC already has an EFI system
 there, and the firmware may start that one instead of the card.
 
+**Another way to choose, tried on a phone:** leave the boot menu off and
+point the boot manager's second custom action (`0x54000002`, volume down
+held at power on, "Reset My Phone" from the factory) at the Cheip OS entry.
+A normal start is then exactly the one of Windows 10 Mobile. The
+`BootShim.efi` used is build 174 of the
+[LumiaWoA pipeline](https://dev.azure.com/LumiaWoA/Boot%20Shim/_build/results?buildId=174).
+
+Unplug the USB cable before switching the phone off: with the cable in, it
+starts again by itself, into Windows.
+
 **Way back:** take the card out and choose Windows 10 Mobile. To remove it
 all, copy the saved EFIESP files back.
 
@@ -120,6 +135,9 @@ The card has a FAT partition that a PC can open. The kernel options are the
 - stops while starting: add
   `module_blacklist=pci_host_generic,phy_qcom_msm8994_hs`, then take one out
   at a time;
+- keep `sysctl.kernel.firmware_config.ignore_sysfs_fallback=1`: without it
+  the Wi-Fi driver waits a minute for each calibration file this phone does
+  not have;
 - keep `clk_ignore_unused pd_ignore_unused`: without them the screen and the
   Wi-Fi port lose their clocks, and the first Wi-Fi access hangs the phone.
 
@@ -130,7 +148,8 @@ copies from the Windows partition at the first start, read only.
 
 ## Open work, in this order
 
-1. First start, and the report of it.
+1. Why `bam-dma-engine` fails with error -22: light, proximity and the other
+   I2C buses wait for it. Then the motion sensor and the big cores.
 2. CPU frequencies: `work/cpufreq` in lumia950xl-linux switches the A53 to
    1536 MHz with the Windows voltages. It writes PMIC voltages, so it stays
    out until the rest is stable.

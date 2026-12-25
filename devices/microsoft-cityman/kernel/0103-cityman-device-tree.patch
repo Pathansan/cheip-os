@@ -12,7 +12,8 @@ Why: these are the parts the mainline device tree of the Lumia 950 XL
 lacks for daily use. Values from github.com/netrotion/lumia950xl-linux
 (Linux 5.7), where they work on the phone.
 
-Tested: not yet, neither built nor run on 6.16.
+Tested: on a Lumia 950 XL (RM-1085) with 6.16: Wi-Fi, battery level and USB
+work. The buttons were not checked one by one.
 ---
  .../msm8994-msft-lumia-octagon-cityman.dts    | 74 +++++++++++++++++++
  1 file changed, 74 insertions(+)

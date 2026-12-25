@@ -1,11 +1,11 @@
 #!/bin/sh
 # Lumia 950 XL, at the end of the boot (OpenRC local service).
 
-# 1. The kernel starts on the four small cores (maxcpus=4), so that a problem
-# with the big ones never stops the boot. They are wanted: the shell draws
-# with the CPU. Without cpuidle they cost about 100 mA:
-#   touch /var/lib/cheip/cityman-eco   keeps them off
-if [ ! -e /var/lib/cheip/cityman-eco ]; then
+# 1. The kernel starts on the four small cores (maxcpus=4). The big ones do
+# not come up later: "Detected conflict for capability 68 (Spectre-v2)", and
+# every try costs 5 seconds of the boot. Off until that is solved; to try:
+#   touch /var/lib/cheip/cityman-big
+if [ -e /var/lib/cheip/cityman-big ]; then
 	for c in 4 5 6 7; do
 		echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null
 	done
