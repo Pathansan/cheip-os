@@ -812,18 +812,23 @@ export component BottomSheet inherits Rectangle {
     // scrim strength follows the panel while it is dragged
     property <float> shade: root.open ? 0.45 * (1 - min(1, root.drag / max(1px, root.h))) : 0;
     animate shade { duration: root.held ? 0ms : 260ms; easing: Theme.ease; }
+    // how much of the panel is up
+    property <length> rise: root.open ? root.h - root.drag : -10px;
+    // no animation while the finger holds it: it must not trail behind
+    // Material 3: opening decelerates long and soft (emphasized
+    // decelerate, no overshoot: it would open a gap under the panel),
+    // closing accelerates out quickly
+    animate rise { duration: root.held ? 0ms : (root.open ? 420ms : 220ms); easing: root.open ? Theme.decel : Theme.accel; }
     if root.shade > 0.005: Rectangle {
         background: #000000.with-alpha(root.shade);
         TouchArea { enabled: root.open; clicked => { root.closed(); } }
     }
     panel := Rectangle {
         x: 0; width: root.width; height: root.h;
-        y: root.open ? root.height - root.h + root.drag : root.height + 10px;
-        // no animation while the finger holds it: it must not trail behind
-        // Material 3: opening decelerates long and soft (emphasized
-        // decelerate, no overshoot: it would open a gap under the panel),
-        // closing accelerates out quickly
-        animate y { duration: root.held ? 0ms : (root.open ? 420ms : 220ms); easing: root.open ? Theme.decel : Theme.accel; }
+        // it stands on the page's lower edge, which jumps up with the keyboard:
+        // sliding there from behind the keyboard, the field just tapped was out
+        // of sight for a moment and lost the focus
+        y: max(24px, root.height - root.rise);
         visible: self.y < root.height;
         border-top-left-radius: 28px; border-top-right-radius: 28px;
         background: root.fill;
