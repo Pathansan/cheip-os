@@ -1,0 +1,68 @@
+Lumia 950 XL: the GPU and its power rail.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -81,6 +81,51 @@
+ 		reg = <0xf92f8800 0x400>, <0xfd4ab000 0x4>;
+ 		#phy-cells = <0>;
+ 	};
++
++	/*
++	 * No "sram": on this phone the firmware of the RPM has no OCMEM
++	 * resource, and the TrustZone call that sets the OCMEM up never
++	 * returns. The GPU draws straight to memory.
++	 */
++	gpu: gpu@fdb00000 {
++		compatible = "qcom,adreno-430.2", "qcom,adreno";
++		reg = <0xfdb00000 0x10000>;
++		reg-names = "kgsl_3d0_reg_memory";
++
++		interrupts = <GIC_SPI 33 IRQ_TYPE_LEVEL_HIGH>;
++		interrupt-names = "kgsl_3d0_irq";
++
++		clocks = <&mmcc OXILI_GFX3D_CLK>,
++			 <&mmcc OXILICX_AHB_CLK>,
++			 <&mmcc OXILI_RBBMTIMER_CLK>;
++		clock-names = "core", "iface", "rbbmtimer";
++
++		power-domains = <&mmcc OXILI_GX_GDSC>;
++		operating-points-v2 = <&gpu_opp_table>;
++
++		gpu_opp_table: opp-table {
++			compatible = "operating-points-v2";
++
++			opp-600000000 {
++				opp-hz = /bits/ 64 <600000000>;
++			};
++			opp-510000000 {
++				opp-hz = /bits/ 64 <510000000>;
++			};
++			opp-450000000 {
++				opp-hz = /bits/ 64 <450000000>;
++			};
++			opp-390000000 {
++				opp-hz = /bits/ 64 <390000000>;
++			};
++			opp-305000000 {
++				opp-hz = /bits/ 64 <305000000>;
++			};
++			opp-180000000 {
++				opp-hz = /bits/ 64 <180000000>;
++			};
++		};
++	};
+ };
+ 
+ &spmi_bus {
+@@ -92,6 +137,11 @@
+ 	};
+ };
+ 
++/* the rail of the GPU: its power switch needs it */
++&mmcc {
++	VDD_GFX-supply = <&vdd_gfx>;
++};
++
+ &usb3 {
+ 	usb@f9200000 {
+ 		phys = <&usb_hs_phy>;

@@ -39,9 +39,10 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Rotation | does not work: the motion sensor (MPU6500) answers 0x00 as its identity | mainline |
 | Light, proximity | their bus still waits for the DMA controller | mainline |
 | Big cores (4x Cortex-A57) | do not start: "Detected conflict for capability 68 (Spectre-v2)" | mainline |
+| GPU (Adreno 430) | OpenGL ES 3.0 draws right, for root only and off by default: [gpu/README.md](gpu/README.md) | `kernel/0109`, `0110` |
 | Charging | on its own, at the 500 mA the firmware sets: slower than the phone uses it | firmware |
 
-Missing: GPU, brightness, sound, calls, SMS, mobile data, GPS, camera,
+Missing: GPU for apps, brightness, sound, calls, SMS, mobile data, GPS, camera,
 vibration, USB host, suspend, CPU frequencies (all cores stay at 768 MHz).
 
 The drivers ported from Linux 5.7 come from
@@ -155,6 +156,6 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
    1536 MHz with the Windows voltages. It writes PMIC voltages, so it stays
    out until the rest is stable.
 3. Charging above 500 mA: `work/charger` there, with its temperature limits.
-4. Screen and GPU: MDSS, DSI and the panel, then the Adreno 430. None of it is
-   in mainline for the MSM8994.
+4. GPU: a driver for its IOMMU, so that apps can use it ([gpu](gpu/README.md)).
+   Screen: MDSS, DSI and the panel are not in mainline for the MSM8994.
 5. Sound, modem: the ADSP and modem remote processors.
