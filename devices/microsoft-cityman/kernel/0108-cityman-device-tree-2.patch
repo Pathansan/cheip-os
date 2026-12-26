@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Fri, 25 Dec 2026 18:00:00 -0500
+Subject: [PATCH 108/108] arm64: dts: qcom: msm8994-cityman: volume down, sensors, speed, brightness
+
+What: turns on the volume down key and the bus of the light and proximity
+sensor (without DMA, as in 0104), names the motion sensor for what it is,
+and adds the CPU speed and the screen brightness.
+
+Why: msm8994-msft-lumia-octagon.dtsi describes the volume down key but
+leaves it off, as pm8994.dtsi has it.
+
+The CPU slows down when the power chip reaches 65 degrees: the sensors of
+the CPU itself have no driver yet.
+
+Tested: on a Lumia 950 XL (RM-1085) with 6.16.
+---
+diff --git a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -8,6 +8,7 @@
+ 
+ #include "msm8994.dtsi"
+ #include "msm8994-msft-lumia-octagon.dtsi"
++#include <dt-bindings/thermal/thermal.h>
+ 
+ / {
+ 	model = "Microsoft Lumia 950 XL";
+@@ -28,6 +29,33 @@
+ 			linux,code = <KEY_CAMERA_FOCUS>;
+ 		};
+ 	};
++
++	thermal-zones {
++		pm8994-thermal {
++			/* no sensor of the CPU itself has a driver yet */
++			polling-delay-passive = <1000>;
++			polling-delay = <10000>;
++
++			trips {
++				cpu_hot: cpu-hot {
++					temperature = <65000>;
++					hysteresis = <5000>;
++					type = "passive";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_hot>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++	};
++};
++
++&cpu0 {
++	#cooling-cells = <2>;
+ };
+ 
+ /* The DMA controller does not start on this phone: touch waited for it. */
+@@ -42,6 +70,28 @@
+ 	/delete-property/ dma-names;
+ };
+ 
++/* Same for the light and proximity sensor. */
++&blsp2_i2c1 {
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
++};
++
++/*
++ * Not an MPU6500: the identity is 0xAB and the registers are those of the
++ * ICM-20648.
++ */
++&mpu6050 {
++	compatible = "microsoft,cityman-imu";
++	mount-matrix = "1", "0", "0",
++		       "0", "1", "0",
++		       "0", "0", "1";
++};
++
++/* volume down */
++&pm8994_resin {
++	status = "okay";
++};
++
+ &pm8994_gpios {
+ 	/* the firmware leaves this one pulled down */
+ 	camfocus_default: camfocus-default-state {
+@@ -54,6 +104,24 @@
+ };
+ 
+ &soc {
++	/* the speed of the four Cortex-A53 cores */
++	cpufreq@f900d054 {
++		compatible = "microsoft,cityman-cpufreq";
++		reg = <0xf900d054 0x4>, <0xf9015000 0x100>;
++		reg-names = "mux", "pll";
++	};
++
++	/*
++	 * Both halves of the screen: the color stages of the display controller,
++	 * and the registers that make it take their settings.
++	 */
++	backlight@fd955000 {
++		compatible = "microsoft,cityman-backlight";
++		reg = <0xfd955000 0x100>, <0xfd957000 0x100>,
++		      <0xfd902018 0x4>, <0xfd902218 0x4>;
++		reg-names = "dspp0", "dspp1", "flush0", "flush1";
++	};
++
+ 	/*
+ 	 * PCIe root port 1 with the QCA6174 Wi-Fi. The UEFI firmware
+ 	 * (Lumia950XLPkg) brings up the link; Linux only uses it. Its clocks
