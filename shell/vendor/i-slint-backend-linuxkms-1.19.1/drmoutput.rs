@@ -238,8 +238,6 @@ impl DrmOutput {
 
         //eprintln!("mode {}/{}", width, height);
 
-        crate::display::rest::register(&drm_device, connector.handle());
-
         Ok(Self {
             drm_device,
             connector,
@@ -391,8 +389,6 @@ impl DrmOutput {
         framebuffer_handle: drm::control::framebuffer::Handle,
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // N9: the output may be resting under the always-on display
-        crate::display::rest::wake();
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
             self.drm_device
                 .page_flip(self.crtc, framebuffer_handle, drm::control::PageFlipFlags::EVENT, None)
@@ -413,7 +409,6 @@ impl DrmOutput {
                 .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
             *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
         }
-        crate::display::rest::frame_posted();
 
         Ok(())
     }

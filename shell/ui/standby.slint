@@ -1,10 +1,8 @@
 // The always-on display: what the screen shows while it rests, after the one
 // the N9 had under MeeGo. Time, date and the icons of waiting notifications,
-// light on black: on an AMOLED panel the black pixels are off, and nothing is
+// grey on black: on an AMOLED panel the black pixels are off, and nothing is
 // drawn again until the minute turns. It sits a little elsewhere every minute
 // so no pixel burns in.
-// Everything is white and the panel's brightness makes it dim: between frames
-// the panel runs in its 8 colour idle mode, where a grey is either white or gone.
 import { Theme } from "theme.slint";
 import { Sys, Clock } from "data.slint";
 import { Icon, Icons } from "components.slint";
@@ -12,8 +10,8 @@ import { Icon, Icons } from "components.slint";
 export component StandbyClock inherits Rectangle {
     property <int> minute: Sys.minutes.to-float();
     property <int> hour: Sys.hours.to-float();
-    property <color> ink: #ffffff;
-    property <color> soft: #ffffff;
+    property <color> ink: #b4b4b4;
+    property <color> soft: #7c7c7c;
     // five places across, seven down: 35 minutes before it comes back to one
     property <length> dx: (mod(root.minute, 5) - 2) * 9px;
     property <length> dy: (mod(root.minute + root.hour * 3, 7) - 3) * root.height * 0.025;

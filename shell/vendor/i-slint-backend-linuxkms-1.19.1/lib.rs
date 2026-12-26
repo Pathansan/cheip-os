@@ -66,9 +66,6 @@ mod display;
 /// Cheip OS: turn the screen at runtime (auto-rotate)
 #[cfg(target_os = "linux")]
 pub use display::set_runtime_rotation;
-/// Cheip OS: the N9's panel holds the standby picture, the output sleeps
-#[cfg(all(target_os = "linux", feature = "drm"))]
-pub use display::rest::rest_in_standby;
 pub use display::{frame_rate, hold_full_rate, note_input, panel_refresh_hz, set_frame_rate};
 #[cfg(target_os = "linux")]
 pub use calloop_backend::{set_clipboard_hook, set_touch_hook};

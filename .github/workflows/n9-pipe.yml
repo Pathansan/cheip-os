@@ -4,7 +4,7 @@ name: N9 shell with Pipe (ARM build, tests, pictures)
 # Cortex-A8, Thumb-2, direct KMS). Artifacts only: nothing is released.
 on:
   push:
-    branches: [port/n9-pipe, n9-unified, n9-aod]
+    branches: [port/n9-pipe, n9-unified]
   workflow_dispatch:
 
 permissions:

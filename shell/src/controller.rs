@@ -1671,9 +1671,6 @@ const SAVER_BY_AUTO: &str = "saver_by_auto";
 fn screen_off_set(ui: &AppWindow, off: bool) {
     ui.global::<Shell>().set_screen_off(off);
     crate::awake::SCREEN.set(!off);
-    // N9: the panel holds the clock, the display engine sleeps in between
-    #[cfg(feature = "device")]
-    i_slint_backend_linuxkms::rest_in_standby(off);
     crate::ctl_rotate::screen(!off);
     PLUG_TIMER.with(|t| {
         if let Some(t) = t.borrow().as_ref() {

@@ -20,8 +20,6 @@ pub mod gbmdmabufdisplay;
 pub mod scanout_barriers;
 #[cfg(any(enable_skia, feature = "renderer-software"))]
 pub mod swdisplay;
-#[cfg(feature = "drm")]
-pub mod rest;
 
 /// A gbm buffer as a framebuffer without a modifier, for a display that takes none.
 #[cfg(any(feature = "renderer-skia-opengl", feature = "renderer-femtovg", gbm_dmabuf))]
