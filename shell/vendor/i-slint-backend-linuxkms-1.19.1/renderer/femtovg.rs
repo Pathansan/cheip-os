@@ -193,6 +193,9 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for FemtoVGRendererAdapt
         &self,
         rotation: RenderingRotation,
     ) -> Result<DrawOutcome, PlatformError> {
+        // N9: the output rests under the always-on clock. Back on before the GPU
+        // starts: its clock may come from the PLL that stops with the display
+        crate::display::rest::wake();
         let outcome = self.renderer.render_transformed(
             rotation.degrees(),
             rotation.translation_after_rotation(self.size),
@@ -200,6 +203,8 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for FemtoVGRendererAdapt
         )?;
         if matches!(outcome, DrawOutcome::Success) {
             self.gbm_display.present()?;
+        } else {
+            crate::display::rest::frame_posted();
         }
         Ok(outcome)
     }

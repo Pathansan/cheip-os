@@ -81,7 +81,7 @@ pub fn rest_in_standby(on: bool) {
     }
 }
 
-/// Before anything is sent to the output: it has to be on
+/// Before anything is drawn for the output or sent to it: it has to be on
 pub(crate) fn wake() {
     if RESTING.get() && set_output(DPMS_ON) {
         RESTING.set(false);
