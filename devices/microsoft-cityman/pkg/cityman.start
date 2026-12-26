@@ -1,15 +1,9 @@
 #!/bin/sh
 # Lumia 950 XL, at the end of the boot (OpenRC local service).
 
-# 1. The kernel starts on the four small cores (maxcpus=4). The big ones do
-# not come up later: "Detected conflict for capability 68 (Spectre-v2)", and
-# every try costs 5 seconds of the boot. Off until that is solved; to try:
-#   touch /var/lib/cheip/cityman-big
-if [ -e /var/lib/cheip/cityman-big ]; then
-	for c in 4 5 6 7; do
-		echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null
-	done
-fi
+# 1. All 8 cores start with the kernel (maxcpus=8 in kernel-cmdline.conf). The
+# big ones cannot be added later: started with 4, the kernel refuses them with
+# "Detected conflict for capability 68 (Spectre-v2)".
 
 # The block device of an eMMC partition of the phone, by its name
 part() {
