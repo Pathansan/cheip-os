@@ -740,7 +740,8 @@ pub fn set_standby_light() {
     if let Some(d) = backlight_dir() {
         let now = read_trim(d.join("brightness")).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
         let max = read_trim(d.join("max_brightness")).and_then(|v| v.parse::<i64>().ok()).unwrap_or(255);
-        let dim = (max * 12 / 100).max(1);
+        // 8 % with a white clock looks like the 12 % with a grey one before
+        let dim = (max * 8 / 100).max(1);
         let _ = STANDBY_LIGHT.compare_exchange(-1, now, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
         let _ = fs::write(d.join("brightness"), dim.min(now.max(1)).to_string());
         let _ = fs::write(d.join("bl_power"), "0");
