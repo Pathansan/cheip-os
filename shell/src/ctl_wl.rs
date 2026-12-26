@@ -49,6 +49,8 @@ struct Wl {
     handle: Option<wl::Handle>,
     /// shell app id -> compositor window id
     windows: HashMap<String, u32>,
+    /// window -> the process that drew it
+    pids: HashMap<u32, i32>,
     /// launched, window not there yet
     pending: Option<String>,
     shown: Option<u32>,
@@ -327,9 +329,16 @@ impl Waiting {
 }
 static WAITING: Waiting = Waiting(std::sync::Mutex::new(None));
 
+/// Pixels per point in the apps' pictures: as many as the shell itself has,
+/// so their text is as sharp (never fewer than two)
+fn app_scale(ui: &AppWindow) -> i32 {
+    std::env::var("CHEIP_WL_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or((ui.window().scale_factor() + 0.01) as i32).clamp(2, 3)
+}
+
 pub fn start(ui: &AppWindow) {
     let weak = ui.as_weak();
-    let h = wl::start(move |ev| {
+    let scale = app_scale(ui);
+    let h = wl::start(scale, move |ev| {
         let weak = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
@@ -338,7 +347,7 @@ pub fn start(ui: &AppWindow) {
         });
     });
     match &h {
-        Some(h) => eprintln!("wayland: apps connect to {}", h.socket),
+        Some(h) => eprintln!("wayland: apps connect to {}, {scale} pixels a point", h.socket),
         None => eprintln!("wayland: compositor not started"),
     }
     // GPU import of app pictures (dmabuf zero copy, kept textures for shared
@@ -377,16 +386,18 @@ pub fn start(ui: &AppWindow) {
     #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_touch_hook(touch_hook);
     g.on_wl_touch(|kind, slot, x, y| {
-        if kind == 2 {
+        if kind == 0 {
+            TOUCHED_AT.with(|t| t.set((x, y)));
+        }
+        // a finger that moved was scrolling: no keyboard for it
+        let (dx, dy) = TOUCHED_AT.with(|t| (x - t.get().0, y - t.get().1));
+        if kind == 2 && dx.abs() < 12.0 && dy.abs() < 12.0 {
             LAST_TAP.with(|t| t.set(Some(std::time::Instant::now())));
             // a field that already had the focus before the tap (a terminal
             // like Console: its text input is on from the start): the tap
             // opens the keyboard (05/12)
-            let term = crate::controller::ui_handle().map(|ui| {
-                let id = ui.global::<Shell>().get_app_id().to_lowercase();
-                ["console", "kgx", "terminal", "term"].iter().any(|t| id.contains(t))
-            }).unwrap_or(false);
-            if KB_WANT.with(|k| k.get()) || term {
+            let term = crate::controller::ui_handle().is_some_and(|ui| is_terminal(&ui.global::<Shell>().get_app_id()));
+            if (KB_WANT.with(|k| k.get()) || term) && !BY_HAND.with(|h| h.get()) {
                 if let Some(ui) = crate::controller::ui_handle() {
                     let g = ui.global::<Shell>();
                     if g.get_wl_app() && g.get_app_open() && !g.get_wl_kb() {
@@ -411,12 +422,18 @@ pub fn start(ui: &AppWindow) {
         send_shown(|id| ToWl::Touch { id, kind: kind as u8, slot, x: x as f64, y: y as f64 });
     });
     g.on_wl_back(|| {
-        // Android: its own back key; a browser: Alt+Left
+        // Android: its own back key; a Linux app: its open menu or dialog
+        // closes, else Alt+Left like a browser
         let android = WL.with(|w| w.borrow().android_shown);
-        send_shown(|_| if android { ToWl::Key(158) } else { ToWl::Chord(vec![56], 105) });
+        send_shown(|id| if android { ToWl::Key(158) } else { ToWl::Back { id } });
     });
     g.on_wl_size(|w, h| {
         send(ToWl::Size { w: w.round() as i32, h: h.round() as i32 });
+    });
+    ui.global::<crate::Kbd>().on_pc_key(|k, down| {
+        if let Some(ui) = crate::controller::ui_handle() {
+            pc_key(&ui, &k, down);
+        }
     });
 }
 
@@ -438,23 +455,25 @@ fn send_shown(f: impl FnOnce(u32) -> ToWl) {
 fn on_event(ui: &AppWindow, ev: ToUi) {
     let g = ui.global::<Shell>();
     match ev {
-        ToUi::Opened { id, app_id, .. } => {
+        ToUi::Opened { id, app_id, pid, .. } => {
             let mut show = false;
+            // the shell started it, or something it started did: sure, and
+            // whatever name the window gives itself
+            let started = app_of(pid);
             WL.with(|w| {
                 let mut w = w.borrow_mut();
                 // which shell app this window belongs to
                 let lower = app_id.to_lowercase();
-                let app = APPS
-                    .iter()
-                    .find(|(_, _, a)| lower.contains(a))
-                    .map(|(s, _, _)| s.to_string())
+                w.pids.insert(id, pid);
+                let app = started
+                    .or_else(|| APPS.iter().find(|(_, _, a)| lower.contains(a)).map(|(s, _, _)| s.to_string()))
                     .or_else(|| lower.strip_prefix("waydroid.").map(|p| p.to_string()))
                     .or_else(|| crate::linux_apps::matches_app_id(&lower))
                     // a window with no app_id while the browser was started
                     // in the background is the browser, not the app being
                     // opened (0.5.6: K-9 Mail showed the browser)
                     .or_else(|| if lower.is_empty() { PRELOAD.lock().ok().and_then(|mut p| p.take()).map(|a| a.to_string()) } else { None })
-                    .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || lower.contains(&p.to_lowercase())));
+                    .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || p.starts_with("linux.") || lower.contains(&p.to_lowercase())));
                 if let Some(app) = app {
                     if !w.windows.contains_key(&app) {
                         w.windows.insert(app.clone(), id);
@@ -619,9 +638,19 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
         ToUi::Keyboard(on) => {
             KB_WANT.with(|k| k.set(on));
             let tapped = LAST_TAP.with(|t| t.get().map(|t| t.elapsed() < std::time::Duration::from_millis(3000)).unwrap_or(false));
-            if g.get_wl_app() && g.get_app_open() && (!on || tapped) {
+            if g.get_wl_app() && g.get_app_open() && !BY_HAND.with(|h| h.get()) && (!on || tapped) {
                 g.set_wl_kb(on);
             }
+        }
+        ToUi::KnowsText(knows) => {
+            let app = g.get_app_id();
+            let hand = app.starts_with("linux.") && WL.with(|w| w.borrow().shown.and_then(|id| w.borrow().pids.get(&id).copied())).is_some_and(|p| by_hand(p, knows));
+            BY_HAND.with(|h| h.set(hand));
+            // Esc, Tab, Ctrl, the arrows in place of the edit bar: at once
+            // where they are what the keyboard is for
+            let term = is_terminal(&app);
+            g.set_wl_kb_key(hand || term);
+            ui.global::<crate::Kbd>().set_pc(hand || term);
         }
         ToUi::Frame { id, buf } => {
             let shown = WL.with(|x| x.borrow().shown);
@@ -664,6 +693,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             WL.with(|w| {
                 let mut w = w.borrow_mut();
                 w.windows.retain(|_, v| *v != id);
+                w.pids.remove(&id);
                 if w.shown == Some(id) {
                     w.shown = None;
                     was_shown = true;
@@ -677,6 +707,43 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             }
         }
     }
+}
+
+/// The app a window's process belongs to: one the shell started, or something
+/// that one started in turn
+fn app_of(pid: i32) -> Option<String> {
+    if pid <= 0 {
+        return None;
+    }
+    let apps = app_pids();
+    let find = |p: i32| apps.iter().rev().find(|(_, q)| *q as i32 == p).map(|(a, _)| a.clone());
+    if let Some(a) = find(unsafe { libc::getpgid(pid) }) {
+        return Some(a);
+    }
+    // it left its process group: up through its parents
+    let mut p = pid;
+    for _ in 0..16 {
+        if let Some(a) = find(p) {
+            return Some(a);
+        }
+        let stat = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
+        // after the name in brackets: the state, the parent
+        p = stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()?;
+        if p <= 1 {
+            return None;
+        }
+    }
+    None
+}
+
+/// The user calls the keyboard for this app: a game (SDL says it wants text
+/// from the start to the end, and every tap would open the keyboard), or a
+/// program that never says. GTK, Qt 6 and the browsers' engines ask for the
+/// keyboard when a text field is tapped, and until then look like they never do
+fn by_hand(pid: i32, knows: bool) -> bool {
+    let maps = std::fs::read_to_string(format!("/proc/{pid}/maps")).unwrap_or_default();
+    let has = |lib: &str| maps.contains(lib);
+    has("/libSDL") || (!knows && !["/libgtk-", "/libQt6Gui", "/libxul.so", "/chrom", "/electron"].iter().any(|l| has(l)))
 }
 
 /// The shell opens `app`: show its window, start it if it isn't running
@@ -718,6 +785,14 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
     WL.with(|w| w.borrow_mut().android_shown = android);
     ANDROID_SHOWN.store(android, std::sync::atomic::Ordering::Relaxed);
     g.set_wl_kb(false);
+    g.set_wl_kb_key(false);
+    BY_HAND.with(|h| h.set(false));
+    let_go();
+    let kbd = ui.global::<crate::Kbd>();
+    kbd.set_pc_able(app.starts_with("linux."));
+    kbd.set_pc(false);
+    kbd.set_ctrl(false);
+    kbd.set_alt(false);
     let (win, socket) = WL.with(|w| {
         let w = w.borrow();
         (w.windows.get(app).copied(), w.handle.as_ref().map(|h| h.socket.clone()))
@@ -771,6 +846,13 @@ thread_local! {
     static LAST_TAP: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     // what the app's text input asks for right now (keyboard or not)
     static KB_WANT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the app on the screen leaves the keyboard to the user (a key for it
+    /// shows): see by_hand()
+    static BY_HAND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the key of a computer a finger holds down (see pc_key())
+    static HELD: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    /// where the last finger went down
+    static TOUCHED_AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
 }
 
 /// Android frozen (lxc freezer): no CPU at all, memory free to go to swap
@@ -1152,6 +1234,15 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         .env("GTK_A11Y", "none")
         .env("NO_AT_BRIDGE", "1")
         .env("ADW_DISABLE_PORTAL", "1")
+        // the other toolkits: Wayland, no title bar of their own, the phone
+        // layout of the KDE apps
+        .env("QT_QPA_PLATFORM", "wayland")
+        .env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
+        .env("QT_QUICK_CONTROLS_MOBILE", "1")
+        .env("SDL_VIDEODRIVER", "wayland")
+        .env("SDL_VIDEO_DRIVER", "wayland")
+        .env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
+        .env("SAL_USE_VCLPLUGIN", "gtk3")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
     // Cheip Web picks its renderer itself (CPU by default, the GPU when its
@@ -1171,7 +1262,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         // buffers handed over without a copy. No Vulkan on the Adreno 305
         c.env("GDK_DISABLE", "vulkan").env("GSK_RENDERER", "gl").env("CHEIP_WL_GPU", "1");
     } else {
-        c.env("GSK_RENDERER", "cairo").env("GDK_DISABLE", "gl,vulkan");
+        c.env("GSK_RENDERER", "cairo").env("GDK_DISABLE", "gl,vulkan").env("QT_QUICK_BACKEND", "software");
     }
     // A Cheip app of its own draws through the compositor: the shell's own
     // screen settings (SLINT_BACKEND=linuxkms...) made it quit at once, which
@@ -1378,17 +1469,22 @@ pub fn hide(ui: &AppWindow) {
     let gone = gone.filter(|a| !crate::controller::standby_kept().contains(a));
     if let Some(app) = gone {
         pause_app(&app, true);
-        // three minutes in the background: closed, its memory back
+        // three minutes in the background: closed, its memory back. Where
+        // there is plenty of it the app stays as it was left (paused, it
+        // costs nothing else): closing it would lose what was not saved
         let gen = BG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(180));
+            while mem_available_mb() > 700 && BG_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 let shown_now = WL.with(|w| {
                     let w = w.borrow();
                     w.shown.is_some() && w.windows.get(&app).copied() == w.shown
                 });
                 if !shown_now && BG_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen {
-                    eprintln!("wayland: {app} closed after 3 minutes in the background");
+                    eprintln!("wayland: {app} closed after a while in the background");
                     pause_app(&app, false);
                     kill_app(&app);
                     crate::ctl_mem::mark_killed(&app);
@@ -1447,6 +1543,65 @@ pub fn edit(ui: &AppWindow, k: &str) -> bool {
     true
 }
 
+/// A terminal: its keyboard is wanted from the start, with the keys of a computer
+fn is_terminal(app: &str) -> bool {
+    let id = app.to_lowercase();
+    crate::linux_apps::by_id(app).is_some_and(|a| a.terminal) || ["console", "kgx", "terminal"].iter().any(|t| id.contains(t))
+}
+
+/// Ctrl and Alt wait for the key they go with: taken by it
+fn waiting(kbd: &crate::Kbd) -> Vec<u32> {
+    let mods = [(kbd.get_ctrl(), 29), (kbd.get_alt(), 56)].iter().filter(|m| m.0).map(|m| m.1).collect();
+    kbd.set_ctrl(false);
+    kbd.set_alt(false);
+    mods
+}
+
+/// The key a finger holds down comes up (its row of keys may be gone by then)
+fn let_go() {
+    if let Some(code) = HELD.with(|h| h.take()) {
+        send(ToWl::Hold(code, false));
+    }
+}
+
+/// Esc, Tab, Ctrl, Alt or an arrow goes down or comes up: held as long as the
+/// finger is on it, the app repeats it by itself
+fn pc_key(ui: &AppWindow, k: &str, down: bool) {
+    if !down {
+        return let_go();
+    }
+    let g = ui.global::<Shell>();
+    if !(g.get_wl_app() && g.get_app_open()) {
+        return;
+    }
+    let code = match k {
+        "esc" => 1,
+        "tab" => 15,
+        "ctrl" => 29,
+        "alt" => 56,
+        "up" => 103,
+        "left" => 105,
+        "right" => 106,
+        "down" => 108,
+        _ => return,
+    };
+    let kbd = ui.global::<crate::Kbd>();
+    if code == 29 || code == 56 {
+        // a game has its own use for them (Ctrl fires): a key like the others
+        let game = crate::linux_apps::by_id(&g.get_app_id()).is_some_and(|a| a.category == "Games");
+        if !game {
+            return if code == 29 { kbd.set_ctrl(!kbd.get_ctrl()) } else { kbd.set_alt(!kbd.get_alt()) };
+        }
+    }
+    let mods = waiting(&kbd);
+    if !mods.is_empty() {
+        return send(ToWl::Chord(mods, code));
+    }
+    let_go();
+    HELD.with(|h| h.set(Some(code)));
+    send(ToWl::Hold(code, true));
+}
+
 /// Keyboard keys for the outside app; true if taken
 pub fn key(ui: &AppWindow, t: &str) -> bool {
     let g = ui.global::<Shell>();
@@ -1455,22 +1610,36 @@ pub fn key(ui: &AppWindow, t: &str) -> bool {
     }
     use slint::platform::Key;
     let code = |k: Key| -> String { slint::SharedString::from(k).to_string() };
-    let m = if t == code(Key::Backspace) {
-        ToWl::Key(14)
+    let special = if t == code(Key::Backspace) {
+        Some(14)
     } else if t == "\n" || t == "\r" || t == code(Key::Return) {
-        ToWl::Key(28)
+        Some(28)
     } else if t == code(Key::LeftArrow) {
-        ToWl::Key(105)
+        Some(105)
     } else if t == code(Key::RightArrow) {
-        ToWl::Key(106)
+        Some(106)
     } else if t == code(Key::UpArrow) {
-        ToWl::Key(103)
+        Some(103)
     } else if t == code(Key::DownArrow) {
-        ToWl::Key(108)
+        Some(108)
     } else {
-        ToWl::Text(t.to_string())
+        None
     };
-    send(m);
+    let mut mods = waiting(&ui.global::<crate::Kbd>());
+    let by_hand = BY_HAND.with(|h| h.get());
+    send(match (special, crate::wl::one_key(t)) {
+        (Some(c), _) if mods.is_empty() => ToWl::Key(c),
+        (Some(c), _) => ToWl::Chord(mods, c),
+        (None, Some((c, shift))) if !mods.is_empty() => {
+            if shift {
+                mods.push(42);
+            }
+            ToWl::Chord(mods, c)
+        }
+        // an app that never says when it wants text reads the keys themselves
+        _ if by_hand && t.chars().all(|c| crate::wl::keycode(c).is_some()) => ToWl::Typed(t.to_string()),
+        _ => ToWl::Text(t.to_string()),
+    });
     true
 }
 
@@ -1887,6 +2056,11 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
         }
         _ => {}
     }
+}
+
+/// The app on the screen asked for the screen to stay on (a film, a game)
+pub fn keeps_screen_on() -> bool {
+    wl::KEEP_ON.load(Ordering::Relaxed)
 }
 
 /// The screen is off (standby): background work that only serves the screen waits

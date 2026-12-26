@@ -26,6 +26,16 @@ export global Kbd {
     in-out property <bool> clip-open: false;
     // a copied text tapped in the list: typed into the field
     callback paste-clip(string);
+    // A Linux app is on the screen: the keys of a computer that this keyboard
+    // does not have (Esc, Tab, Ctrl, Alt, the arrows) can take the place of
+    // the edit bar
+    in-out property <bool> pc-able: false;
+    in-out property <bool> pc: false;
+    // waiting for the key they go with
+    in-out property <bool> ctrl: false;
+    in-out property <bool> alt: false;
+    // one of those keys goes down (true) or comes up
+    callback pc-key(string, bool);
 }
 
 // An action of the edit bar: an icon, only there when it can do something
@@ -47,6 +57,37 @@ component EditKey inherits Rectangle {
     et := TouchArea {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
         clicked => { root.tap(); }
+    }
+}
+
+// A key of a computer: held down as long as the finger is on it (games)
+component PcKey inherits Rectangle {
+    in property <string> key;
+    in property <string> label;
+    // an arrow, drawn: 0 left, 1 up, 2 down, 3 right
+    in property <int> arrow: -1;
+    in property <bool> on: false;
+    horizontal-stretch: 1;
+    min-width: 28px;
+    border-radius: 12px;
+    background: pt.pressed || root.on ? Theme.primary-container : Theme.container-high;
+    if root.arrow >= 0: Path {
+        width: 15px; height: 15px;
+        viewbox-width: 16; viewbox-height: 16;
+        commands: ["M 10.5 2.5 L 4.5 8 L 10.5 13.5", "M 2.5 10.5 L 8 4.5 L 13.5 10.5", "M 2.5 5.5 L 8 11.5 L 13.5 5.5", "M 5.5 2.5 L 11.5 8 L 5.5 13.5"][root.arrow];
+        stroke: Theme.on-surface; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent;
+    }
+    if root.arrow < 0: Text {
+        text: root.label; color: root.on ? Theme.on-primary-container : Theme.on-surface;
+        font-family: Theme.body; font-size: 14px; font-weight: 600;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    pt := TouchArea {
+        x: -2px; y: -4px; width: root.width + 4px; height: root.height + 8px;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { Kbd.click(); Kbd.pc-key(root.key, true); }
+            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Kbd.pc-key(root.key, false); }
+        }
     }
 }
 
@@ -211,12 +252,22 @@ export component Keyboard inherits Rectangle {
         HorizontalLayout {
             height: root.bar-h;
             spacing: 4px;
-            EditKey { icon: Icons.text; label: @tr("Select all"); on: Kbd.selecting; tap => { Kbd.edit("a"); Kbd.selecting = true; Kbd.clip-open = false; } }
-            if Kbd.selecting: EditKey { icon: Icons.copy; label: @tr("Copy"); tap => { Kbd.edit("c"); Kbd.selecting = false; } }
-            if Kbd.selecting: EditKey { label: @tr("Cut"); tap => { Kbd.edit("x"); Kbd.selecting = false; } }
-            if Kbd.clips.length > 0 && !Kbd.selecting: EditKey { icon: Icons.paste; label: @tr("Paste"); tap => { Kbd.paste-clip(Kbd.clips[0]); } }
-            Rectangle { }
-            if Kbd.clips.length > 0: EditKey { icon: Icons.history; label: Kbd.selecting ? "" : @tr("Clipboard"); on: Kbd.clip-open; tap => { Kbd.clip-open = !Kbd.clip-open; Kbd.selecting = false; } }
+            property <bool> pc: Kbd.pc && Kbd.pc-able;
+            if Kbd.pc-able: EditKey { icon: self.on ? Icons.text : Icons.keyboard; on: Kbd.pc; tap => { Kbd.pc = !Kbd.pc; Kbd.ctrl = false; Kbd.alt = false; Kbd.clip-open = false; Kbd.selecting = false; } }
+            if self.pc: PcKey { key: "esc"; label: "Esc"; }
+            if self.pc: PcKey { key: "tab"; label: "Tab"; }
+            if self.pc: PcKey { key: "ctrl"; label: "Ctrl"; on: Kbd.ctrl; }
+            if self.pc: PcKey { key: "alt"; label: "Alt"; on: Kbd.alt; }
+            if self.pc: PcKey { key: "left"; arrow: 0; }
+            if self.pc: PcKey { key: "up"; arrow: 1; }
+            if self.pc: PcKey { key: "down"; arrow: 2; }
+            if self.pc: PcKey { key: "right"; arrow: 3; }
+            if !self.pc: EditKey { icon: Icons.text; label: @tr("Select all"); on: Kbd.selecting; tap => { Kbd.edit("a"); Kbd.selecting = true; Kbd.clip-open = false; } }
+            if !self.pc && Kbd.selecting: EditKey { icon: Icons.copy; label: @tr("Copy"); tap => { Kbd.edit("c"); Kbd.selecting = false; } }
+            if !self.pc && Kbd.selecting: EditKey { label: @tr("Cut"); tap => { Kbd.edit("x"); Kbd.selecting = false; } }
+            if !self.pc && Kbd.clips.length > 0 && !Kbd.selecting: EditKey { icon: Icons.paste; label: @tr("Paste"); tap => { Kbd.paste-clip(Kbd.clips[0]); } }
+            if !self.pc: Rectangle { }
+            if !self.pc && Kbd.clips.length > 0: EditKey { icon: Icons.history; label: Kbd.selecting || Kbd.pc-able ? "" : @tr("Clipboard"); on: Kbd.clip-open; tap => { Kbd.clip-open = !Kbd.clip-open; Kbd.selecting = false; } }
         }
 
         // The clipboard: the last copied texts, tap one to type it
@@ -263,7 +314,11 @@ export component Keyboard inherits Rectangle {
             KeyCap { horizontal-stretch: 1; label: ","; tap => { Kbd.key(","); } }
             KeyCap { horizontal-stretch: 5; label: @tr("space"); tap => { Kbd.key(" "); } }
             KeyCap { horizontal-stretch: 1; label: "."; tap => { Kbd.key("."); } }
-            KeyCap { horizontal-stretch: 1.5; icon: Icons.check; accent: true; tap => { Kbd.key(Key.Return); root.done(); } }
+            KeyCap { horizontal-stretch: 1.5; icon: Icons.check; accent: true; tap => {
+                Kbd.key(Key.Return);
+                // a terminal or a game goes on typing after Enter
+                if (!(Kbd.pc && Kbd.pc-able)) { root.done(); }
+            } }
         }
     }
 }

@@ -507,7 +507,10 @@ export component AppWindow inherits Window {
             if (Shell.app-id == "mail" && MailG.reading) { MailG.close-reading(); return; }
             if (Shell.app-id == "store" && StoreG.updates-open) { StoreG.updates-open = false; return; }
             if (Shell.app-id == "store" && StoreG.query != "") { StoreG.search(""); return; }
-            if (Shell.wl-app && Shell.app-id != "browser") { Shell.wl-back(); return; }
+            if (Shell.wl-app && Shell.app-id != "browser") {
+                if (Shell.wl-kb) { Shell.wl-kb = false; } else { Shell.wl-back(); }
+                return;
+            }
             Shell.close-app();
             Shell.screen = ScreenId.home;
             return;
@@ -682,6 +685,21 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    // An outside app that never asks for the keyboard (games, older programs)
+    // or lives by it (terminals): a key that opens and closes it, in the corner
+    // of the navigation bar, or over the app where there is no bar
+    if root.unlocked && Shell.app-open && Shell.wl-app && Shell.wl-kb-key && Shell.wl-has-frame && Shell.screen != ScreenId.switcher && !Shell.controls-open: Rectangle {
+        property <bool> bar: root.nav-h > 0px || root.side-w > 0px;
+        x: root.width - self.width; width: root.side-w > 0px ? root.side-w : 44px;
+        y: root.height - self.height - (self.bar ? 0px : root.kb-h); height: root.nav-h > 0px ? root.nav-h : 40px;
+        Rectangle {
+            width: 34px; height: 30px; border-radius: 15px;
+            background: kk.pressed ? Theme.on-surface.with-alpha(0.16) : Shell.wl-kb ? Theme.primary-container : parent.bar ? transparent : Theme.surface.with-alpha(0.6);
+        }
+        Icon { d: Icons.keyboard; size: 20px; tint: Shell.wl-kb ? Theme.on-primary-container : Theme.on-surface; }
+        kk := TouchArea { clicked => { Shell.wl-kb = !Shell.wl-kb; } }
     }
 
     controls := ControlsPanel {

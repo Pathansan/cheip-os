@@ -287,6 +287,9 @@ export global Shell {
     in-out property <bool> wl-scene: false;
     // on-screen keyboard for the outside app (no text-input protocol yet)
     in-out property <bool> wl-kb: false;
+    // the app never asks for the keyboard (games, older programs): a key in
+    // the corner of the navigation bar opens it
+    in-out property <bool> wl-kb-key: false;
     callback wl-touch(int, int, length, length);
     // back inside the outside app (Android back key, browser history)
     callback wl-back();
@@ -1196,7 +1199,9 @@ export global Setup {
 
 
 // Cheip Store: Android apps (F-Droid, curated), Linux apps, Cheip apps
-export struct StoreItem { id: string, glyph: string, name: string, summary: string, category: string, version: string, size: string, icon: image, has-icon: bool, action: string, busy: bool, progress: float, fixed: bool }
+export struct StoreItem { id: string, glyph: string, name: string, summary: string, category: string, version: string, size: string, icon: image, has-icon: bool, action: string, busy: bool, progress: float, fixed: bool,
+    // made for a computer's screen: shown smaller on a phone
+    big: bool }
 // Detox: a quiet phone. A big clock, two or three apps, nothing else
 export global DetoxG {
     in-out property <bool> active: false;
@@ -1251,8 +1256,15 @@ export global StoreG {
     callback open-detail(string);
     // updates: installed apps with a newer version, their own page
     in property <[StoreItem]> updates;
-    // Linux apps (Alpine, curated)
-    in property <[StoreItem]> linux;
+    // Linux apps (Alpine): the ones under the chosen chip
+    in-out property <[StoreItem]> linux;
+    in-out property <[string]> linux-chips;
+    in-out property <int> linux-chip: 0;
+    callback pick-chip(int);
+    // a row came on the screen: its icon is loaded then, not before
+    callback seen(string);
+    // a line of advice on the app page ("" none)
+    in property <string> detail-note: "";
     in-out property <bool> updates-open: false;
     callback update-all();
     in-out property <int> tab: 0;
