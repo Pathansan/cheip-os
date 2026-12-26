@@ -618,31 +618,38 @@ case "${1:-}" in
 		esac
 		;;
 	linux)
-		# Linux apps from the Store: only the curated ones (linux_apps.rs),
-		# installed from the system's own repositories. Progress for the shell
-		case "${3:-}" in
-			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum) ;;
-			*) echo "not a Store app: ${3:-}" >&2; exit 2 ;;
-		esac
+		# Linux apps from the Store: only the ones in its list (the same file
+		# as in linux_apps.rs), from the system's own repositories. The columns
+		# are found by their name. What a package needs but does not list
+		# comes with it (Dialect crashed at start: "Namespace Spelling not
+		# available", 04/12)
+		X=$(awk -F '\t' -v pkg="${3:-}" '
+			NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+			pkg != "" && $col["package"] == pkg { print "+" $col["extra"]; exit }
+		' /usr/share/cheip/linux-apps.tsv 2>/dev/null) || true
+		[ -n "$X" ] || { echo "not a Store app: ${3:-}" >&2; exit 2; }
+		X=${X#+}
 		P=/run/cheip-linux-$3
+		# progress for the shell; another install may be running: its turn comes
+		get() {
+			nice -n 10 apk --wait 600 add --progress-fd 3 "$@" 3>"$P.progress" >> "$P.log" 2>&1
+		}
 		case "${2:-}" in
 			add)
-				: > $P.log
-				# what a package needs but does not list (Dialect crashed at
-				# start: "Namespace Spelling not available", 04/12)
-				X=""
-				case "$3" in
-					dialect) X="libspelling" ;;
-				esac
+				: > "$P.log"
 				for try in 1 2 3; do
-					nice -n 10 apk add --progress-fd 3 "$3" $X 3>$P.progress >> $P.log 2>&1 && apk info -e "$3" >/dev/null && exit 0
-					apk update >> $P.log 2>&1
+					# (one name for the extras: they leave with the app)
+					{ [ -z "$X" ] || get --virtual ".cheip-with-$3" $X; } && get "$3" && apk info -e "$3" >/dev/null && exit 0
+					# no room: trying again would only fill the log
+					grep -q "No space left" "$P.log" && break
+					apk --wait 600 update >> "$P.log" 2>&1
 					sleep 5
 				done
 				exit 1
 				;;
 			del)
-				apk del "$3" > $P.log 2>&1
+				apk info -e ".cheip-with-$3" >/dev/null 2>&1 && X=".cheip-with-$3" || X=""
+				apk --wait 600 del "$3" $X > "$P.log" 2>&1
 				;;
 			*) echo "uso: linux add|del PKG" >&2; exit 2 ;;
 		esac

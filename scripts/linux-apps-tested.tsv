@@ -1,0 +1,168 @@
+# Linux apps opened in the shell's own window code on a 360 x 612 point screen,
+# looked at upright and sideways, scrolled. One line each; scripts/linux-apps.py
+# makes the Store's list from them.
+#   app       the package, or package+name when one package brings several
+#   desktop   its desktop file
+#   fit       2 made for a phone, 1 made for a bigger screen (shown smaller),
+#             0 no longer offered, still known where it is installed
+#   mem       memory it takes just after opening, MB
+#   category  only where the catalogue's own does not fit
+#   extra     packages it needs and does not ask for
+#   name      only where the catalogue's own does not fit
+app	desktop	fit	mem	category	extra	name
+alligator	org.kde.alligator	2
+amberol	io.bassi.Amberol	0
+artikulate	org.kde.artikulate	2	84
+audacious	audacious	2
+audex	org.kde.audex	2	63
+badwolf	badwolf	2
+baobab	org.gnome.baobab	2
+blackbox-terminal	com.raggesilver.BlackBox	2
+blinken	org.kde.blinken	2
+bovo	org.kde.bovo	2	95
+brogue	brogue	2	150
+bustle	org.freedesktop.Bustle	2	56
+castor	Castor	1	26
+confy	net.kirgroup.confy	2	97
+coretime	cc.cubocore.CoreTime	2	51
+curtail	com.github.huluti.Curtail	2
+cutecom	cutecom	2
+d-spy	org.gnome.dspy	2
+dconf-editor	ca.desrt.dconf-editor	2
+devhelp	org.gnome.Devhelp	2
+dialect	app.drey.Dialect	2			libspelling
+dino	im.dino.Dino	2
+dragon	org.kde.dragonplayer	2
+easytag	easytag	1
+elementary-calculator	io.elementary.calculator	1
+elementary-music	io.elementary.music	1
+elementary-videos	io.elementary.videos	2
+eog	org.gnome.eog	1	36
+featherpad	featherpad	2	76
+file-roller	org.gnome.FileRoller	2	55
+filelight	org.kde.filelight	2
+flare	de.schmidhuberj.Flare	2
+foliate	com.github.johnfactotum.Foliate	0
+foot	foot	2	1
+francis	org.kde.francis	2
+g4music	com.github.neithern.g4music	1
+galculator	galculator	1
+gcolor3	nl.hjdskes.gcolor3	1
+gedit	org.gnome.gedit	1	40
+geopard	com.ranfdev.Geopard	1	56
+ghex	org.gnome.GHex	2
+gnome-2048	org.gnome.TwentyFortyEight	1
+gnome-calculator	org.gnome.Calculator	1	79
+gnome-chess	org.gnome.Chess	2
+gnome-console	org.gnome.Console	2
+gnome-font-viewer	org.gnome.font-viewer	2
+gnome-metronome	com.adrienplazas.Metronome	1
+gnome-mines	org.gnome.Mines	2
+gnome-sudoku	org.gnome.Sudoku	1
+gnome-text-editor	org.gnome.TextEditor	2
+gnome-weather	org.gnome.Weather	0
+gpick	org.gpick.gpick	1	46
+gpicview	gpicview	1
+gpodder	gpodder	1	87
+gpodder-adaptive	gpodder	1	85
+gpscorrelate	gpscorrelate	1	78
+grip	grip	1
+gtkhash	org.gtkhash.gtkhash	2
+gtranslator	org.gnome.Gtranslator	1
+hamster-time-tracker	org.gnome.Hamster.GUI	1
+image-roll	com.github.weclaw1.ImageRoll	1
+kalgebra	org.kde.kalgebramobile	2
+kbackup	org.kde.kbackup	2	91
+kblackbox	org.kde.kblackbox	2	105
+kbruch	org.kde.kbruch	2
+kcachegrind	org.kde.kcachegrind	1
+kcalc	org.kde.kcalc	2
+kcharselect	org.kde.kcharselect	2
+kcolorchooser	org.kde.kcolorchooser	2
+kdiff3	org.kde.kdiff3	2	108
+keysmith	org.kde.keysmith	2	114
+kfind	org.kde.kfind	2	100
+khronos	io.github.lainsce.Khronos	2
+kig	org.kde.kig	2	63
+kimagemapeditor	org.kde.kimagemapeditor	2
+kirigami-gallery	org.kde.kirigami2.gallery	2
+kiriki	org.kde.kiriki	2	71
+kjumpingcube	org.kde.kjumpingcube	2	61
+kmix	org.kde.kmix	2
+kmplot	org.kde.kmplot	1	78
+kollision	org.kde.kollision	2	98
+komikku	info.febvre.Komikku	2
+kontrast	org.kde.kontrast	2
+krecorder	org.kde.krecorder	2
+krename	org.kde.krename	2
+kronometer	org.kde.kronometer	1
+ktimer	org.kde.ktimer	2
+kturtle	org.kde.kturtle	2
+kwordquiz	org.kde.kwordquiz	2	85
+lightsoff	org.gnome.LightsOff	2
+livi	org.sigxcpu.Livi	2
+loupe	org.gnome.Loupe	0
+luakit	luakit	2	425
+lximage-qt	lximage-qt	2	49
+lxterminal	lxterminal	2
+mate-calc	mate-calc	1
+meld	org.gnome.Meld	1
+mousepad	org.xfce.mousepad	2	27
+mp3splt-gtk	mp3splt-gtk	1
+obfuscate	com.belmoussaoui.Obfuscate	1	52
+orage	org.xfce.orage	2	27
+osmo	osmo	1	350
+otpclient	com.github.paolostivanin.OTPClient	1
+parole	org.xfce.Parole	1	59
+pcmanfm	pcmanfm	1
+pcmanfm-qt	pcmanfm-qt	2	52
+pithos	io.github.Pithos	1
+planner	app.drey.Planner	1
+portfolio	dev.tchx84.Portfolio	2
+powersupply	org.postmarketos.Powersupply	2
+ptyxis	org.gnome.Ptyxis	2
+qimgv	qimgv	2	41
+qmlkonsole	org.kde.qmlkonsole	2
+qps	qps	2
+qstardict	qstardict	2
+qterminal	qterminal	2
+rattlesnake	org.kde.rattlesnake	2
+roxterm	roxterm	1
+sakura	sakura	2
+schismtracker	schism	2
+shipments	org.postmarketos.Shipments	2
+showtime	org.gnome.Showtime	2
+simple-scan	org.gnome.SimpleScan	1
+skladnik	org.kde.skladnik	2	65
+solanum	org.gnome.Solanum	2
+sopwith	sopwith	2
+soundconverter	soundconverter	1
+spacefm	spacefm	1	73
+speedcrunch	speedcrunch	2	68
+spotify-qt	spotify-qt	2
+srain	im.srain.Srain	1
+ssh-studio	io.github.BuddySirJava.SSH-Studio	1
+subtitlecomposer	org.kde.subtitlecomposer	2	172
+sweeper	org.kde.sweeper	2	37
+telly-skout	org.kde.telly-skout	2
+thunar	thunar	2	37
+torrent-file-editor	torrent-file-editor	2
+transmission-remote-gtk	io.github.TransmissionRemoteGtk	2
+tuba	dev.geopjr.Tuba	2	63
+turntable	dev.geopjr.Turntable	1
+typobuster	typobuster	1
+video-trimmer	org.gnome.gitlab.YaLTeR.VideoTrimmer	2
+vimiv	vimiv	2	53
+warp	app.drey.Warp	2
+waycheck	dev.serebit.Waycheck	2
+whatsie	com.ktechpit.whatsie	2	581
+wike	com.github.hugolabe.Wike	1
+xarchiver	xarchiver	1	32
+xfburn	xfburn	1	24
+xfce4-taskmanager	xfce4-taskmanager	1
+xfce4-terminal	xfce4-terminal	2
+xpad	xpad	2
+yelp	org.gnome.Yelp	2	205
+zathura	org.pwmt.zathura	2
+zeal	org.zealdocs.zeal	1	265
+zim	org.zim_wiki.Zim	1	72

@@ -11,6 +11,8 @@ use serde::Deserialize;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::controller::{self, removed, FIXED_APPS, REMOVED, SYSTEM_APPS};
+use crate::i18n::tr;
+use crate::linux_apps::{self, App as LinuxApp};
 use crate::{AppWindow, StoreG, StoreItem};
 
 const CATALOG: &str = "https://cheipstudio-cmyk.github.io/cheip-os/store/catalog.json";
@@ -56,11 +58,34 @@ struct St {
     /// package -> (status text, progress 0..1)
     busy: HashMap<String, (String, f32)>,
     icons: HashMap<String, Image>,
+    /// Linux apps whose icon is in `icons`, the last one seen at the end
+    seen: Vec<String>,
     loaded: bool,
 }
 
 thread_local! {
     static ST: RefCell<St> = RefCell::new(St::default());
+    /// The rows of the Linux tab: the same list all the time, changed in
+    /// place, so what is on the screen stays where it is
+    static LINUX: std::rc::Rc<VecModel<StoreItem>> = std::rc::Rc::new(VecModel::default());
+    /// The chip chosen over it, by what it picks (the chips come and go)
+    static CHIP: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+/// Icons of Linux apps kept in memory (64 KB each): the list has hundreds
+const ICONS: usize = 120;
+
+/// Bring a list to `rows`, touching only what is different
+fn sync(model: &VecModel<StoreItem>, rows: Vec<StoreItem>) {
+    if model.row_count() != rows.len() || rows.iter().enumerate().any(|(i, r)| model.row_data(i).is_none_or(|m| m.id != r.id)) {
+        model.set_vec(rows);
+        return;
+    }
+    for (i, r) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&r) {
+            model.set_row_data(i, r);
+        }
+    }
 }
 
 fn dir() -> PathBuf {
@@ -177,6 +202,7 @@ pub fn push(ui: &AppWindow) {
     let g = ui.global::<StoreG>();
     let inst = if ANDROID_CATALOG { installed_android() } else { Vec::new() };
     let codes = codes();
+    let mut found: Vec<StoreItem> = Vec::new();
     ST.with(|st| {
         let st = st.borrow();
         let apps: Vec<StoreItem> = st
@@ -205,6 +231,7 @@ pub fn push(ui: &AppWindow) {
                     busy,
                     progress,
                     fixed: false,
+                    big: false,
                 }
             })
             .collect();
@@ -228,56 +255,28 @@ pub fn push(ui: &AppWindow) {
             .cloned()
             .collect();
         g.set_updates(ModelRc::new(VecModel::from(ups)));
-        // Linux apps: curated, from the system's repositories
-        let ic = ui.global::<crate::Icons>();
-        let glyph_for = |pkg: &str| match pkg {
-            "amberol" => ic.get_music_f(),
-            "foliate" => ic.get_doc_f(),
-            "tuba" => ic.get_message_f(),
-            "dialect" => ic.get_language_f(),
-            "gnome-text-editor" => ic.get_edit_f(),
-            "gnome-console" => ic.get_code_f(),
-            "gnome-chess" => ic.get_star_f(),
-            "loupe" => ic.get_picture_f(),
-            "gnome-weather" => ic.get_sun_f(),
-            "gnome-sudoku" => ic.get_keypad_f(),
-            "gnome-mines" => ic.get_flag_f(),
-            "warp" => ic.get_send_f(),
-            "flare" | "dino" => ic.get_message_f(),
-            "komikku" => ic.get_doc_f(),
-            "solanum" => ic.get_timer_f(),
-            _ => ic.get_code_f(),
+        // Linux apps, from the system's repositories: the ones under the
+        // chosen chip in the tab, all of them for the search
+        let linux = linux_items(ui, &st);
+        let chips = linux_chips(&linux);
+        let picked = chips.iter().position(|c| c.0 == CHIP.with(|k| k.get())).unwrap_or(0);
+        g.set_linux_chip(picked as i32);
+        let shown: Vec<StoreItem> = match chips[picked].0 {
+            "" => linux.clone(),
+            "phone" => linux.iter().filter(|a| !a.big).cloned().collect(),
+            "here" => linux.iter().filter(|a| a.action.as_str() == "Open" || a.busy).cloned().collect(),
+            c => linux.iter().filter(|a| a.version.as_str() == c).cloned().collect(),
         };
-        let linux: Vec<StoreItem> = crate::linux_apps::CURATED
-            .iter()
-            .filter(|c| !c.hidden || crate::linux_apps::installed(c))
-            .map(|c| {
-                let id = crate::linux_apps::shell_id(c.pkg);
-                let inst = crate::linux_apps::installed(c);
-                let (action, busy, progress) = match st.busy.get(&id) {
-                    Some((t, p)) => (t.clone(), true, *p),
-                    None if inst => ("Open".to_string(), false, 0.0),
-                    None => ("Install".to_string(), false, 0.0),
-                };
-                let icon = if inst { crate::linux_apps::icon(c).and_then(|p| slint::Image::load_from_path(&p).ok()) } else { None };
-                StoreItem {
-                    id: id.into(),
-                    glyph: glyph_for(c.pkg),
-                    name: c.name.into(),
-                    summary: c.summary.into(),
-                    category: c.category.into(),
-                    version: SharedString::default(),
-                    size: SharedString::default(),
-                    has_icon: icon.is_some(),
-                    icon: icon.unwrap_or_default(),
-                    action: action.into(),
-                    busy,
-                    progress,
-                    fixed: false,
-                }
-            })
-            .collect();
-        g.set_linux(ModelRc::new(VecModel::from(linux.clone())));
+        LINUX.with(|m| {
+            sync(m, shown);
+            if !same_model(&g.get_linux(), m) {
+                g.set_linux(ModelRc::from(m.clone()));
+            }
+        });
+        let names: Vec<SharedString> = chips.iter().map(|c| c.1.as_str().into()).collect();
+        if g.get_linux_chips().iter().collect::<Vec<_>>() != names {
+            g.set_linux_chips(ModelRc::new(VecModel::from(names)));
+        }
         // the open app page follows its row (progress, Open after install)
         if g.get_detail_open() {
             let cur = g.get_detail().id.to_string();
@@ -286,6 +285,7 @@ pub fn push(ui: &AppWindow) {
             }
         }
         g.set_apps(ModelRc::new(VecModel::from(apps)));
+        found = linux;
     });
     // Cheip apps: the ones not on the phone first (to add), then the rest.
     // Each has its own version; its update comes with Cheip OS
@@ -305,11 +305,22 @@ pub fn push(ui: &AppWindow) {
             g.set_detail(it.clone());
         }
     }
-    // search: Android, System and Linux apps together
-    let q = g.get_query().to_lowercase();
-    let hit = |a: &StoreItem| q.is_empty() || a.name.to_lowercase().contains(&q) || a.summary.to_lowercase().contains(&q) || a.category.to_lowercase().contains(&q);
-    let results: Vec<StoreItem> = g.get_apps().iter().chain(system.iter().cloned()).chain(g.get_linux().iter()).filter(|a| hit(a)).collect();
-    g.set_results(ModelRc::new(VecModel::from(results)));
+    // search: Android, System and Linux apps together, the ones called that
+    // first, then the ones that say it. Nothing asked, nothing listed
+    let q = g.get_query().trim().to_lowercase();
+    let rank = |a: &StoreItem| {
+        let name = a.name.to_lowercase();
+        if name.starts_with(&q) {
+            Some(0)
+        } else if name.contains(&q) {
+            Some(1)
+        } else {
+            (a.summary.to_lowercase().contains(&q) || a.category.to_lowercase().contains(&q)).then_some(2)
+        }
+    };
+    let mut results: Vec<(i32, StoreItem)> = if q.is_empty() { Vec::new() } else { g.get_apps().iter().chain(system.iter().cloned()).chain(found).filter_map(|a| rank(&a).map(|r| (r, a))).collect() };
+    results.sort_by_key(|(r, _)| *r);
+    g.set_results(ModelRc::new(VecModel::from(results.into_iter().map(|(_, a)| a).collect::<Vec<_>>())));
     g.set_system(ModelRc::new(VecModel::from(system)));
 }
 
@@ -342,6 +353,163 @@ fn sys_item(ui: &AppWindow, id: &str, name: &str, os_busy: bool, os_p: f32) -> S
         busy,
         progress,
         fixed: FIXED_APPS.contains(&id),
+        big: false,
+    }
+}
+
+fn same_model(a: &ModelRc<StoreItem>, b: &std::rc::Rc<VecModel<StoreItem>>) -> bool {
+    a.as_any().downcast_ref::<VecModel<StoreItem>>().is_some_and(|m| std::ptr::eq(m, &**b))
+}
+
+/// A category of the Linux apps in the phone's language
+fn linux_category(c: &str) -> String {
+    match c {
+        "Games" => tr("Games"),
+        "Social" => tr("Social"),
+        "Internet" => tr("Internet"),
+        "Music & video" => tr("Music & video"),
+        "Photos & graphics" => tr("Photos & graphics"),
+        "Books & news" => tr("Books & news"),
+        "Office" => tr("Office"),
+        "Education" => tr("Education"),
+        "Developer" => tr("Developer"),
+        "System" => tr("System"),
+        _ => tr("Tools"),
+    }
+}
+
+/// Every Linux app there is for this phone, or that is on it. `version`
+/// holds the category as the list writes it (the chips go by it)
+fn linux_items(ui: &AppWindow, st: &St) -> Vec<StoreItem> {
+    static RAM: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let ram = *RAM.get_or_init(|| crate::system::memory().1.max(0) as u64);
+    let lang = crate::i18n::current();
+    let here: std::collections::HashSet<&str> = linux_apps::installed_apps().iter().map(|a| a.id.as_str()).collect();
+    linux_apps::apps()
+        .iter()
+        .filter_map(|a| {
+            let inst = here.contains(a.id.as_str());
+            if !inst && !linux_apps::offered(a, ram) {
+                return None;
+            }
+            let id = linux_apps::shell_id(a);
+            let (action, busy, progress) = match st.busy.get(&id) {
+                Some((t, p)) => (t.clone(), true, *p),
+                None if inst => ("Open".to_string(), false, 0.0),
+                None => ("Install".to_string(), false, 0.0),
+            };
+            let icon = st.icons.get(&id).cloned();
+            Some(StoreItem {
+                glyph: controller::glyph(ui, &id),
+                id: id.into(),
+                name: a.name.into(),
+                summary: a.summary(&lang).into(),
+                category: linux_category(a.category).into(),
+                version: a.category.into(),
+                size: format!("{} MB", a.mb).into(),
+                has_icon: icon.is_some(),
+                icon: icon.unwrap_or_default(),
+                action: action.into(),
+                busy,
+                progress,
+                fixed: false,
+                big: !a.phone,
+            })
+        })
+        .collect()
+}
+
+/// The chips over the Linux apps: (what they pick, the word on them)
+fn linux_chips(items: &[StoreItem]) -> Vec<(&'static str, String)> {
+    let mut v = vec![("", tr("All")), ("phone", tr("Made for phones"))];
+    if items.iter().any(|a| a.action.as_str() == "Open") {
+        v.push(("here", tr("Installed")));
+    }
+    for c in ["Games", "Social", "Internet", "Music & video", "Photos & graphics", "Books & news", "Office", "Tools", "Education", "Developer", "System"] {
+        if items.iter().any(|a| a.version.as_str() == c) {
+            v.push((c, linux_category(c)));
+        }
+    }
+    v
+}
+
+/// The picture the Store showed for a Linux app (the home uses it for an app
+/// that brings no icon of its own)
+pub fn linux_icon_file(a: &LinuxApp) -> PathBuf {
+    crate::linux_pics::icon_file(a)
+}
+
+/// A row came on the screen: its icon, if it is a Linux app and has none yet
+fn row_seen(id: &str) {
+    let Some(a) = linux_apps::by_id(id) else { return };
+    let known = ST.with(|st| {
+        let mut st = st.borrow_mut();
+        let known = st.icons.contains_key(id);
+        if known {
+            st.seen.retain(|s| s != id);
+            st.seen.push(id.to_string());
+        }
+        known
+    });
+    if known {
+        return;
+    }
+    // installed: the app's own (an SVG is drawn here, on the interface thread)
+    if linux_apps::installed(a) {
+        if let Some(img) = linux_apps::icon(a).and_then(|p| Image::load_from_path(&p).ok()) {
+            show_icon(id, img);
+            return;
+        }
+    }
+    // (the previews and the web demo stay off the network)
+    let live = controller::shared().and_then(|s| s.try_borrow().ok().map(|s| s.live)).unwrap_or(false);
+    crate::linux_pics::want_icon(a, live && crate::perms::allowed("store", "net"), |a, p| {
+        let Some(i) = image::open(&p).ok().map(|i| i.to_rgba8()) else {
+            // unreadable: fetched again next time
+            let _ = std::fs::remove_file(&p);
+            return;
+        };
+        let (w, h) = i.dimensions();
+        let px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h);
+        with_ui(move |_| show_icon(&linux_apps::shell_id(a), Image::from_rgba8(px)));
+    });
+}
+
+/// Put an icon in the rows of its app; the oldest ones make room
+fn show_icon(id: &str, img: Image) {
+    let Some(ui) = controller::ui_handle() else { return };
+    let gone: Option<String> = ST.with(|st| {
+        let mut st = st.borrow_mut();
+        st.icons.insert(id.to_string(), img.clone());
+        st.seen.retain(|s| s != id);
+        st.seen.push(id.to_string());
+        let gone = (st.seen.len() > ICONS).then(|| st.seen.remove(0));
+        if let Some(g) = &gone {
+            st.icons.remove(g);
+        }
+        gone
+    });
+    let g = ui.global::<StoreG>();
+    let results = g.get_results();
+    LINUX.with(|m| {
+        for rows in [&**m as &dyn Model<Data = StoreItem>, &results as &dyn Model<Data = StoreItem>] {
+            for i in 0..rows.row_count() {
+                let Some(mut r) = rows.row_data(i) else { continue };
+                if r.id.as_str() == id {
+                    (r.icon, r.has_icon) = (img.clone(), true);
+                } else if r.has_icon && gone.as_deref() == Some(r.id.as_str()) {
+                    (r.icon, r.has_icon) = (Image::default(), false);
+                } else {
+                    continue;
+                }
+                rows.set_row_data(i, r);
+            }
+        }
+    });
+    let mut d = g.get_detail();
+    if d.id.as_str() == id && !d.has_icon {
+        (d.icon, d.has_icon) = (img, true);
+        g.set_detail(d);
     }
 }
 
@@ -462,10 +630,21 @@ fn android_booted() -> bool {
 
 /// A Linux app from the Store: apk through the helper, progress from apk's
 /// own progress lines, the app on the home when it is done
-pub fn install_linux(pkg: &str) {
-    let Some(c) = crate::linux_apps::CURATED.iter().find(|c| c.pkg == pkg) else { return };
-    let id = crate::linux_apps::shell_id(c.pkg);
-    let (pkg, name) = (c.pkg.to_string(), c.name.to_string());
+pub fn install_linux(a: &'static LinuxApp) {
+    let id = linux_apps::shell_id(a);
+    let (pkg, name) = (a.pkg.to_string(), a.name.to_string());
+    // its package is there already, with another of its apps
+    if a.id.contains('+') && linux_apps::present(a) {
+        linux_apps::choose(a, true);
+        controller::toast_any(&format!("{name} installed"));
+        with_ui(|ui| {
+            if let Some(st) = controller::shared() {
+                controller::push_apps(ui, &st.borrow());
+            }
+            push(ui);
+        });
+        return;
+    }
     set_busy(&id, Some(("Downloading…".into(), 0.02)));
     controller::toast_any(&format!("Installing {name}"));
     controller::work_notif(&id, "store", &name, "Downloading…", Some(0.0));
@@ -496,13 +675,17 @@ pub fn install_linux(pkg: &str) {
     std::thread::spawn(move || {
         let ok = crate::system::helper(&["linux", "add", &pkg]);
         done.store(true, std::sync::atomic::Ordering::Relaxed);
-        let ok = ok && crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        let ok = ok && linux_apps::present(a);
+        if ok {
+            linux_apps::choose(a, true);
+        }
         set_busy(&id, None);
         if ok {
             controller::work_notif(&id, "store", &name, "Installed. Find it on the home screen", None);
             controller::toast_any(&format!("{name} installed"));
         } else {
-            controller::work_notif(&id, "store", &name, "Install failed. Check the Wi-Fi and try again", None);
+            let full = std::fs::read_to_string(format!("/run/cheip-linux-{pkg}.log")).is_ok_and(|t| t.contains("No space left"));
+            controller::work_notif(&id, "store", &name, if full { "Install failed: there is no room left on the phone" } else { "Install failed. Check the Wi-Fi and try again" }, None);
             controller::toast_any(&format!("{name}: install failed"));
         }
         with_ui(|ui| {
@@ -515,15 +698,18 @@ pub fn install_linux(pkg: &str) {
 }
 
 pub fn uninstall_linux(id: &str) {
-    let Some(c) = crate::linux_apps::by_id(id) else { return };
-    let (id, pkg, name) = (id.to_string(), c.pkg.to_string(), c.name.to_string());
+    let Some(a) = linux_apps::by_id(id) else { return };
+    let (id, pkg, name) = (id.to_string(), a.pkg.to_string(), a.name.to_string());
     set_busy(&id, Some(("Removing…".into(), 1.0)));
     controller::toast_any(&format!("Removing {name}"));
     #[cfg(feature = "native")]
     crate::ctl_wl::kill_app(&id);
     std::thread::spawn(move || {
-        crate::system::helper(&["linux", "del", &pkg]);
-        let gone = !crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        // a package with several apps goes with the last one of them
+        if linux_apps::choose(a, false) {
+            crate::system::helper(&["linux", "del", &pkg]);
+        }
+        let gone = !linux_apps::installed(a);
         // its private home goes with it (settings, logins, caches)
         if gone {
             if let Some(home) = std::env::var_os("HOME") {
@@ -734,6 +920,7 @@ fn install_blocking(app: App) {
 pub fn open_detail(ui: &AppWindow, id: &str) {
     let g = ui.global::<StoreG>();
     g.set_detail_perms(false);
+    g.set_detail_note(SharedString::default());
     if let Some(sid) = id.strip_prefix("sys:") {
         push(ui);
         let Some(item) = g.get_system().iter().find(|a| a.id.as_str() == id) else { return };
@@ -757,17 +944,48 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
         g.set_detail_open(true);
         return;
     }
-    if let Some(c) = crate::linux_apps::by_id(id) {
-        push(ui);
-        let Some(item) = g.get_linux().iter().find(|a| a.id.as_str() == id) else { return };
+    if let Some(a) = linux_apps::by_id(id) {
+        let Some(item) = ST.with(|st| linux_items(ui, &st.borrow()).into_iter().find(|i| i.id.as_str() == id)) else { return };
         g.set_detail(item);
         g.set_detail_perms(true);
         g.set_perm_cam(crate::perms::allowed(id, "cam"));
         g.set_perm_mic(crate::perms::allowed(id, "mic"));
-        g.set_detail_desc(c.about.into());
-        g.set_detail_meta(format!("Linux app  ·  {}  ·  from the Alpine repositories, signed", c.pkg).into());
+        g.set_detail_desc(a.about().into());
+        if !a.phone {
+            g.set_detail_note(tr("Made for a computer: shown smaller here. Turned on its side the phone has more room for it").into());
+        }
+        let licence = a.license.split(" AND ").next().unwrap_or("").trim_matches(|c| c == '(' || c == ')');
+        g.set_detail_meta([tr("Linux app"), a.pkg.to_string(), licence.to_string(), tr("from the Alpine repositories, signed")].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ·  ").into());
         g.set_detail_shots(ModelRc::default());
         g.set_detail_open(true);
+        row_seen(id);
+        let live = controller::shared().and_then(|s| s.try_borrow().ok().map(|s| s.live)).unwrap_or(false);
+        if a.shots.is_empty() || !live || !crate::perms::allowed("store", "net") {
+            return;
+        }
+        std::thread::spawn(move || {
+            let mut n = 0;
+            crate::linux_pics::shots(a, |p| {
+                // decoded here: a screenshot takes the phone a moment
+                let Some(i) = image::open(&p).ok().map(|i| i.thumbnail(1080, 900).to_rgba8()) else {
+                    let _ = std::fs::remove_file(&p);
+                    return;
+                };
+                let (w, h) = i.dimensions();
+                let px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h);
+                let first = n == 0;
+                n += 1;
+                with_ui(move |ui| {
+                    let g = ui.global::<StoreG>();
+                    if g.get_detail().id.as_str() != linux_apps::shell_id(a) {
+                        return;
+                    }
+                    let mut v: Vec<Image> = if first { Vec::new() } else { g.get_detail_shots().iter().collect() };
+                    v.push(Image::from_rgba8(px));
+                    g.set_detail_shots(ModelRc::new(VecModel::from(v)));
+                });
+            });
+        });
         return;
     }
     let app = ST.with(|st| st.borrow().cat.apps.iter().find(|a| a.id == id).cloned());
@@ -958,12 +1176,12 @@ pub fn wire(ui: &AppWindow) {
             }
             return;
         }
-        if let Some(c) = crate::linux_apps::by_id(&id) {
-            if crate::linux_apps::installed(c) {
+        if let Some(a) = linux_apps::by_id(&id) {
+            if linux_apps::installed(a) {
                 let w = ui.window().size().to_logical(ui.window().scale_factor());
                 ui.global::<crate::Shell>().invoke_open_app(id.clone(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
             } else {
-                install_linux(c.pkg);
+                install_linux(a);
             }
             return;
         }
@@ -1052,6 +1270,15 @@ pub fn wire(ui: &AppWindow) {
             }
             std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
         }
+    });
+    // (not at once: the rows are being made right now)
+    g.on_seen(|id| with_ui(move |_| row_seen(&id)));
+    let w = ui.as_weak();
+    g.on_pick_chip(move |i| {
+        let Some(ui) = w.upgrade() else { return };
+        let key = ST.with(|st| linux_chips(&linux_items(&ui, &st.borrow())).get(i.max(0) as usize).map(|c| c.0)).unwrap_or("");
+        CHIP.with(|k| k.set(key));
+        push(&ui);
     });
     let w = ui.as_weak();
     g.on_search(move |q| {

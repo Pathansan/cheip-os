@@ -75,6 +75,8 @@ pub mod ctl_sleep;
 pub mod ctl_detox;
 pub mod ctl_share;
 pub mod linux_apps;
+#[cfg(feature = "native")]
+pub mod linux_pics;
 pub mod games;
 pub mod ctl_games;
 pub mod ctl_weather;

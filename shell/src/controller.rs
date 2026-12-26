@@ -236,6 +236,23 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
             _ => i.get_globe_f(),
         };
     }
+    // a Linux app whose own picture is not there (yet): what kind it is
+    if let Some(a) = crate::linux_apps::by_id(id) {
+        return match a.category {
+            _ if a.terminal => i.get_code_f(),
+            "Games" => i.get_star_f(),
+            "Social" => i.get_message_f(),
+            "Internet" => i.get_globe_f(),
+            "Music & video" => i.get_music_f(),
+            "Photos & graphics" => i.get_picture_f(),
+            "Books & news" => i.get_doc_f(),
+            "Office" => i.get_edit_f(),
+            "Education" => i.get_language_f(),
+            "Developer" => i.get_code_f(),
+            "System" => i.get_gear_f(),
+            _ => i.get_tune_f(),
+        };
+    }
     match id {
         "phone" => i.get_app_phone(),
         "messages" => i.get_app_messages(),
@@ -260,21 +277,6 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
-        "linux.amberol" => i.get_music_f(),
-        "linux.foliate" => i.get_doc_f(),
-        "linux.tuba" => i.get_message_f(),
-        "linux.dialect" => i.get_language_f(),
-        "linux.gnome-text-editor" => i.get_edit_f(),
-        "linux.gnome-console" => i.get_code_f(),
-        "linux.gnome-chess" => i.get_star_f(),
-        "linux.loupe" => i.get_picture_f(),
-        "linux.gnome-weather" => i.get_sun_f(),
-        "linux.gnome-sudoku" => i.get_keypad_f(),
-        "linux.gnome-mines" => i.get_flag_f(),
-        "linux.warp" => i.get_send_f(),
-        "linux.flare" | "linux.dino" => i.get_message_f(),
-        "linux.komikku" => i.get_doc_f(),
-        "linux.solanum" => i.get_timer_f(),
         "wifi" => i.get_wifi_f(),
         "dati" => i.get_data_f(),
         "bt" => i.get_bluetooth_f(),
@@ -2092,6 +2094,14 @@ pub fn set_demo_android(v: Vec<(String, String)>) {
     DEMO_ANDROID.with(|d| *d.borrow_mut() = v);
 }
 
+/// A Linux app's own icon, else the picture the Store showed
+fn linux_icon(a: &crate::linux_apps::App) -> Option<PathBuf> {
+    let i = crate::linux_apps::icon(a);
+    #[cfg(feature = "native")]
+    let i = i.or_else(|| Some(crate::ctl_store::linux_icon_file(a)).filter(|p| p.exists()));
+    i
+}
+
 /// Tutte le app: (id, nome, android, icona)
 pub fn catalog() -> Vec<(String, String, bool, Option<PathBuf>)> {
     let mut v: Vec<_> = SYSTEM_APPS
@@ -2107,8 +2117,8 @@ pub fn catalog() -> Vec<(String, String, bool, Option<PathBuf>)> {
     for (pkg, name, icon) in sys::android_apps() {
         v.push((pkg, name, true, icon));
     }
-    for (id, name, icon) in crate::linux_apps::installed_apps() {
-        v.push((id, name, false, icon));
+    for a in crate::linux_apps::installed_apps() {
+        v.push((crate::linux_apps::shell_id(a), a.name.to_string(), false, linux_icon(a)));
     }
     // websites added to the home from the browser
     for (id, name, _, icon) in crate::ctl_browser::shortcuts() {
@@ -2135,7 +2145,7 @@ fn live_folders(st: &State, cat: &[(String, String, bool, Option<PathBuf>)]) -> 
 
 /// A name for a new folder from what is in it
 fn folder_name(a: &str, b: &str) -> String {
-    let game = |x: &str| matches!(x, "2048" | "tower") || x.starts_with("linux.gnome-chess") || x.starts_with("linux.gnome-mines") || x.starts_with("linux.gnome-sudoku");
+    let game = |x: &str| matches!(x, "2048" | "tower") || crate::linux_apps::by_id(x).is_some_and(|a| a.category == "Games");
     let media = |x: &str| matches!(x, "music" | "radio" | "camera" | "files");
     let tools = |x: &str| matches!(x, "calculator" | "clock" | "calendar" | "notes" | "weather" | "settings" | "store");
     let android = |x: &str| x.contains('.') && !x.starts_with("linux.") && !x.starts_with("folder.");
@@ -2906,6 +2916,11 @@ fn screen_timeout_tick(ui: &AppWindow) {
     // the screen stays on while an Android app opens (Android starting)
     #[cfg(feature = "native")]
     if !busy && crate::ctl_wl::android_pending() {
+        return;
+    }
+    // the app on the screen asks for it to stay on (a video, a game)
+    #[cfg(feature = "native")]
+    if !busy && crate::ctl_wl::keeps_screen_on() {
         return;
     }
     // Detox night clock: the screen stays on, dim, with only the clock

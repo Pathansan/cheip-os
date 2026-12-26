@@ -3,7 +3,8 @@
 // follows the window width (any screen)
 import { Theme } from "theme.slint";
 import { StoreG, StoreItem, Shell } from "data.slint";
-import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, CheipLoader, Switch } from "components.slint";
+import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, CheipLoader, Switch, Chip } from "components.slint";
+import { ListView } from "std-widgets.slint";
 
 // The app's picture: its icon, or the system glyph on a tinted tile
 component AppTile inherits Rectangle {
@@ -64,6 +65,10 @@ component AppRow inherits Rectangle {
     in property <StoreItem> item;
     height: 96px;
     background: rt.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+    // on the screen now (long lists hold only such rows): its icon is loaded
+    property <string> shown-id: root.item.id;
+    init => { StoreG.seen(root.item.id); }
+    changed shown-id => { StoreG.seen(self.shown-id); }
     rt := TouchArea { clicked => { StoreG.open-detail(root.item.id); } }
     property <length> text-w: root.width - 86px - 120px;
     AppTile { x: 20px; y: 14px; item: root.item; }
@@ -79,8 +84,10 @@ component AppRow inherits Rectangle {
         color: root.item.busy ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
         wrap: word-wrap; overflow: elide; vertical-alignment: top;
     }
+    // made for a computer's screen
+    if root.item.big: Icon { x: 86px; y: 73px; d: Icons.devices; size: 14px; tint: Theme.on-surface-variant.with-alpha(0.75); }
     Text {
-        x: 86px; y: 72px; width: root.text-w;
+        x: 86px + (root.item.big ? 19px : 0px); y: 72px; width: root.text-w - (root.item.big ? 19px : 0px);
         text: root.item.category + (root.item.size != "" ? "  ·  " + root.item.size : "");
         color: Theme.on-surface-variant.with-alpha(0.75); font-family: Theme.body; font-size: 12px;
         overflow: elide;
@@ -126,13 +133,27 @@ component AppPage inherits Rectangle {
                 }
             }
             if StoreG.detail.busy: Text { text: StoreG.detail.action; color: Theme.primary; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
-            if StoreG.detail-shots.length > 0: Flickable {
-                height: 300px;
-                viewport-width: StoreG.detail-shots.length * 162px;
-                for img[i] in StoreG.detail-shots: Rectangle {
-                    x: i * 162px; width: 150px; height: 300px; border-radius: 18px; clip: true;
-                    background: Theme.container-high;
-                    Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+            if StoreG.detail-note != "": Rectangle {
+                border-radius: 18px; background: Theme.secondary-container;
+                HorizontalLayout {
+                    padding: 12px; padding-left: 14px; spacing: 12px;
+                    VerticalLayout { alignment: center; Icon { d: Icons.devices; size: 20px; tint: Theme.on-secondary-container; width: 20px; height: 20px; } }
+                    Text { text: StoreG.detail-note; color: Theme.on-secondary-container; font-family: Theme.body; font-size: 13px; wrap: word-wrap; vertical-alignment: center; }
+                }
+            }
+            if StoreG.detail-shots.length > 0: shots-box := Flickable {
+                // a computer's window lies on its side: lower, and as wide as it is
+                property <bool> lying: StoreG.detail-shots[0].width > StoreG.detail-shots[0].height;
+                height: self.lying ? 190px : 300px;
+                viewport-width: shots.preferred-width;
+                shots := HorizontalLayout {
+                    spacing: 12px; alignment: start;
+                    for img in StoreG.detail-shots: Rectangle {
+                        width: max(shots-box.lying ? 80px : 150px, min(root.width - 56px, shots-box.height * img.width / max(1, img.height)));
+                        border-radius: 18px; clip: true;
+                        background: Theme.container-high;
+                        Image { width: parent.width; height: parent.height; source: img; image-fit: img.width > img.height ? ImageFit.contain : ImageFit.cover; }
+                    }
                 }
             }
             if StoreG.detail-perms: Text { text: @tr("Permissions"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; }
@@ -287,10 +308,9 @@ export component StoreApp inherits Rectangle {
         title: @tr("Nothing found");
         hint: @tr("Try another name or a category");
     }
-    if root.searching && StoreG.results.length > 0: Flickable {
+    if root.searching && StoreG.results.length > 0: ListView {
         x: root.lx; width: root.cw; y: root.top; height: root.height - root.top;
-        viewport-height: StoreG.results.length * 96px + 24px;
-        for it[i] in StoreG.results: AppRow { y: i * 96px; width: parent.width; item: it; }
+        for it in StoreG.results: AppRow { item: it; }
     }
     // Apps: every app, with a heading per category
     // the three lists side by side: switching tab slides them
@@ -337,13 +357,27 @@ export component StoreApp inherits Rectangle {
             }
         }
     }
-    // Linux: light GTK apps from the system's own repositories
-    if !root.searching: Flickable {
+    // Linux: apps from the system's own repositories, hundreds of them: chips
+    // to pick a kind, and only the rows in sight are made
+    if !root.searching: Rectangle {
         x: (1 - StoreG.tab) * root.cw; width: root.cw;
         animate x { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
         y: root.top; height: root.height - root.top;
-        viewport-height: 8px + StoreG.linux.length * 96px + 24px;
-        for it[i] in StoreG.linux: AppRow { y: 8px + i * 96px; width: parent.width; item: it; }
+        Flickable {
+            y: 0; height: 48px;
+            viewport-width: chips.preferred-width; viewport-height: 48px;
+            chips := HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px; spacing: 8px; alignment: start;
+                for c[i] in StoreG.linux-chips: Chip {
+                    label: c; selected: i == StoreG.linux-chip;
+                    clicked => { linux-list.viewport-y = 0; StoreG.pick-chip(i); }
+                }
+            }
+        }
+        linux-list := ListView {
+            y: 48px; height: parent.height - 48px;
+            for it in StoreG.linux: AppRow { item: it; }
+        }
     }
     // System apps: made for this phone, updated with Cheip OS
     if !root.searching: Flickable {

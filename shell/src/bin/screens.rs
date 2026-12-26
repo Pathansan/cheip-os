@@ -900,7 +900,7 @@ fn main() {
             id: id.into(), glyph: "".into(), name: name.into(), summary: sum.into(),
             category: (match id { "com.aurora.store" => "Stores", "org.schabi.newpipe" | "org.videolan.vlc" => "Video", "app.organicmaps" => "Maps", "org.telegram.messenger" => "Chat", _ => "Podcasts" }).into(),
             version: "".into(), size: "18 MB".into(),
-            icon: slint::Image::default(), has_icon: false, action: action.into(), busy, progress: p, fixed: false,
+            icon: slint::Image::default(), has_icon: false, action: action.into(), busy, progress: p, fixed: false, big: false,
         };
         g.set_apps(slint::ModelRc::new(slint::VecModel::from(vec![
             mk("com.aurora.store", "Aurora Store", "Apps from Google Play, without a Google account", "Install", false, 0.0),
