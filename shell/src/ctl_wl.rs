@@ -430,6 +430,11 @@ pub fn start(ui: &AppWindow) {
     g.on_wl_size(|w, h| {
         send(ToWl::Size { w: w.round() as i32, h: h.round() as i32 });
     });
+    g.on_kb_top(|y| {
+        KB_TOP.with(|k| k.set(y));
+        #[cfg(feature = "device")]
+        i_slint_backend_linuxkms::set_kb_top(y);
+    });
     ui.global::<crate::Kbd>().on_pc_key(|k, down| {
         if let Some(ui) = crate::controller::ui_handle() {
             pc_key(&ui, &k, down);
@@ -2016,6 +2021,8 @@ thread_local! {
     static OFFSET: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
     // fingers down on the app, one bit per slot
     static FINGERS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    // top Y of the on-screen keyboard in logical window points
+    static KB_TOP: std::cell::Cell<f32> = const { std::cell::Cell::new(f32::MAX) };
 }
 
 #[cfg_attr(not(feature = "device"), allow(dead_code))]
@@ -2034,6 +2041,19 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
         return;
     }
     if !HOOK_OWNS.with(|h| h.get()) {
+        // Touch landed outside the Wayland app and above the keyboard (e.g.
+        // browser toolbar or shell chrome): drop the Wayland keyboard unless
+        // the user tapped the floating keyboard toggle key right above it.
+        let top = KB_TOP.with(|k| k.get());
+        let (_, y0) = WIN0.with(|w| w.get());
+        if kind == 2 && y0 < top && y < top {
+            if let Some(ui) = crate::controller::ui_handle() {
+                let g = ui.global::<Shell>();
+                if g.get_wl_kb() && !(g.get_wl_kb_key() && y0 >= top - 48.0) {
+                    g.set_wl_kb(false);
+                }
+            }
+        }
         return;
     }
     let (ox, oy) = OFFSET.with(|o| o.get());
@@ -2045,6 +2065,16 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
             send_shown(|id| ToWl::Touch { id, kind: 0, slot, x: lx, y: ly });
         }
         1 if fingers & bit != 0 => {
+            // Scrolling inside a Wayland app drops the keyboard out of the way.
+            let (x0, y0) = WIN0.with(|w| w.get());
+            if !BY_HAND.with(|h| h.get()) && ((x - x0).abs() > 28.0 || (y - y0).abs() > 28.0) {
+                if let Some(ui) = crate::controller::ui_handle() {
+                    let g = ui.global::<Shell>();
+                    if g.get_wl_kb() {
+                        g.set_wl_kb(false);
+                    }
+                }
+            }
             send_shown(|id| ToWl::Touch { id, kind: 1, slot, x: lx, y: ly });
         }
         2 if fingers & bit != 0 => {

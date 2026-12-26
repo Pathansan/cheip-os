@@ -20,6 +20,8 @@ use std::rc::Rc;
 use i_slint_core::SharedString;
 use i_slint_core::animations::Instant;
 use i_slint_core::api::LogicalPosition;
+use i_slint_core::input::FocusReason;
+use i_slint_core::item_tree::{ItemRc, ItemWeak};
 use i_slint_core::lengths::logical_point_from_api;
 use i_slint_core::platform::{InternalEvent, PlatformError, PointerEventButton, WindowEvent};
 use i_slint_core::window::{WindowAdapter, WindowInner};
@@ -131,6 +133,9 @@ pub struct LibInputHandler<'a> {
     keystate: Option<xkb::State>,
     libinput_event_hook: &'a Option<Box<dyn Fn(&::input::Event) -> bool>>,
     input_timestamp_offset: Option<i64>,
+    /// Cheip OS: focused TextInput to unfocus when a touch/click lands outside
+    /// both the text field and the on-screen keyboard.
+    kb_dismiss: Option<(ItemWeak, LogicalPosition)>,
 }
 
 impl<'a> LibInputHandler<'a> {
@@ -154,6 +159,7 @@ impl<'a> LibInputHandler<'a> {
             keystate: Default::default(),
             libinput_event_hook,
             input_timestamp_offset: None,
+            kb_dismiss: None,
         };
 
         event_loop_handle
@@ -316,15 +322,29 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                                 _ => PointerEventButton::Other,
                             };
                             let mouse_pos = self.mouse_pos.unwrap_or_default();
-                            let event = match button_event.button_state() {
+                            match button_event.button_state() {
                                 input::event::tablet_pad::ButtonState::Pressed => {
-                                    WindowEvent::PointerPressed { position: mouse_pos, button }
+                                    note_kb_dismiss_down(&mut self.kb_dismiss, window, mouse_pos);
+                                    let event = WindowEvent::PointerPressed {
+                                        position: mouse_pos,
+                                        button,
+                                    };
+                                    window
+                                        .dispatch_event_with_result(event)
+                                        .map_err(Self::Error::other)?;
+                                    check_kb_dismiss_after_down(&mut self.kb_dismiss, window);
                                 }
                                 input::event::tablet_pad::ButtonState::Released => {
-                                    WindowEvent::PointerReleased { position: mouse_pos, button }
+                                    let event = WindowEvent::PointerReleased {
+                                        position: mouse_pos,
+                                        button,
+                                    };
+                                    window
+                                        .dispatch_event_with_result(event)
+                                        .map_err(Self::Error::other)?;
+                                    finish_kb_dismiss(&mut self.kb_dismiss, window);
                                 }
-                            };
-                            window.dispatch_event_with_result(event).map_err(Self::Error::other)?;
+                            }
                         }
                         input::event::PointerEvent::ScrollWheel(scroll_event_source) => {
                             let delta = scroll_pixels(&scroll_event_source, |axis| {
@@ -373,6 +393,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         );
                         let pos = LogicalPosition::new(tx, ty);
                         let slot = touch_down_event.slot().unwrap_or(0) as i32;
+                        note_kb_dismiss_down(&mut self.kb_dismiss, window, pos);
                         touch_hook(0, slot, tx, ty);
                         set_touch_pos(&mut self.last_touch_positions, slot, pos);
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
@@ -382,6 +403,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             event_time: Some(input_timestamp(touch_down_event.time_usec())),
                             history: Default::default(),
                         }));
+                        check_kb_dismiss_after_down(&mut self.kb_dismiss, window);
                     }
                     input::event::TouchEvent::Up(touch_up_event) => {
                         let slot = touch_up_event.slot().unwrap_or(0) as i32;
@@ -394,6 +416,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             event_time: Some(input_timestamp(touch_up_event.time_usec())),
                             history: Default::default(),
                         }));
+                        finish_kb_dismiss(&mut self.kb_dismiss, window);
                     }
                     input::event::TouchEvent::Motion(touch_motion_event) => {
                         // Cheip OS: the touch panel stays portrait, the window turns
@@ -407,6 +430,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         );
                         let pos = LogicalPosition::new(tx, ty);
                         let slot = touch_motion_event.slot().unwrap_or(0) as i32;
+                        check_kb_dismiss_move(&mut self.kb_dismiss, window, pos);
                         touch_hook(1, slot, tx, ty);
                         set_touch_pos(&mut self.last_touch_positions, slot, pos);
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
@@ -428,6 +452,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             event_time: Some(input_timestamp(touch_cancel_event.time_usec())),
                             history: Default::default(),
                         }));
+                        finish_kb_dismiss(&mut self.kb_dismiss, window);
                     }
                     _ => {}
                 },
@@ -600,5 +625,90 @@ pub fn set_touch_hook(f: fn(i32, i32, f32, f32)) {
 fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
     if let Some(f) = TOUCH_HOOK.get() {
         f(kind, slot, x, y);
+    }
+}
+
+/// Cheip OS: logical Y coordinate of the top edge of the on-screen keyboard
+/// (or >= window height when hidden), used to auto-unfocus a TextInput when
+/// the user taps or scrolls outside both the field and the keyboard.
+static KB_TOP: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(f32::MAX.to_bits());
+
+pub fn set_kb_top(y: f32) {
+    KB_TOP.store(y.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+fn kb_top() -> f32 {
+    f32::from_bits(KB_TOP.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn note_kb_dismiss_down(
+    kb_dismiss: &mut Option<(ItemWeak, LogicalPosition)>,
+    window: &i_slint_core::api::Window,
+    pos: LogicalPosition,
+) {
+    *kb_dismiss = None;
+    if pos.y >= kb_top() {
+        return;
+    }
+    let inner = WindowInner::from_pub(window);
+    if !inner.text_input_focused() {
+        return;
+    }
+    let Some(item) = inner.focus_item.borrow().upgrade() else {
+        return;
+    };
+    let geom = item.geometry();
+    let origin = item.map_to_window(Default::default());
+    // Generous padding around the field (+60px on the right covers the
+    // password reveal eye / inline clear button inside Field).
+    let inside = pos.x >= origin.x - 16.0
+        && pos.x <= origin.x + geom.size.width + 60.0
+        && pos.y >= origin.y - 16.0
+        && pos.y <= origin.y + geom.size.height + 16.0;
+    if !inside {
+        *kb_dismiss = Some((ItemRc::downgrade(&item), pos));
+    }
+}
+
+fn check_kb_dismiss_after_down(
+    kb_dismiss: &mut Option<(ItemWeak, LogicalPosition)>,
+    window: &i_slint_core::api::Window,
+) {
+    let Some((weak, _)) = kb_dismiss.as_ref() else {
+        return;
+    };
+    let inner = WindowInner::from_pub(window);
+    if !inner.text_input_focused() || inner.focus_item.borrow().upgrade() != weak.upgrade() {
+        *kb_dismiss = None;
+    }
+}
+
+fn check_kb_dismiss_move(
+    kb_dismiss: &mut Option<(ItemWeak, LogicalPosition)>,
+    window: &i_slint_core::api::Window,
+    pos: LogicalPosition,
+) {
+    let should = kb_dismiss
+        .as_ref()
+        .is_some_and(|(_, start)| (pos.x - start.x).abs() > 16.0 || (pos.y - start.y).abs() > 16.0);
+    if should {
+        finish_kb_dismiss(kb_dismiss, window);
+    }
+}
+
+fn finish_kb_dismiss(
+    kb_dismiss: &mut Option<(ItemWeak, LogicalPosition)>,
+    window: &i_slint_core::api::Window,
+) {
+    let Some((weak, _)) = kb_dismiss.take() else {
+        return;
+    };
+    let Some(item) = weak.upgrade() else {
+        return;
+    };
+    let inner = WindowInner::from_pub(window);
+    if inner.text_input_focused() && inner.focus_item.borrow().upgrade().as_ref() == Some(&item) {
+        inner.set_focus_item(&item, false, FocusReason::Programmatic);
     }
 }

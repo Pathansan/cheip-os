@@ -465,6 +465,7 @@ export component AppWindow inherits Window {
     // Back: one step back inside the app first (a page, a folder, a viewer,
     // the previous web page); the app closes only from its first screen
     public function go-back() {
+        if (root.kb-open) { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; return; }
         if (Shell.folder-open && !Shell.app-open) { Shell.folder-open = false; return; }
         if (Shell.controls-open) { Shell.controls-open = false; return; }
         if (AppOpts.open) { AppOpts.open = false; return; }
@@ -943,14 +944,16 @@ export component AppWindow inherits Window {
     property <string> app-now: Shell.app-id;
     property <ScreenId> screen-now: Shell.screen;
     property <bool> off-now: Shell.screen-off;
+    property <length> kb-top-now: root.kb-open ? root.height - kb.height - (root.unlocked ? root.nav-h : 0px) : root.height;
     changed app-open-now => { kb-sink.focus(); }
     changed app-now => { kb-sink.focus(); }
     changed screen-now => { kb-sink.focus(); }
     changed off-now => { kb-sink.focus(); }
+    changed kb-top-now => { Shell.kb-top(self.kb-top-now); }
     kb := Keyboard {
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
-        done => { kb-sink.focus(); Shell.wl-kb = false; }
+        done => { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; }
         compact: root.width > root.height && root.height < 500px;
         width: root.width;
         y: root.kb-open ? root.height - self.height - (root.unlocked ? root.nav-h : 0px) : root.height;
