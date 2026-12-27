@@ -1449,7 +1449,14 @@ pub fn start_hw_thread() {
             let _ = std::panic::catch_unwind(|| crate::modem::keep_up(&modem));
             SLOW.lock().unwrap_or_else(|e| e.into_inner()).1 = Some(modem);
         }
-        std::thread::sleep(std::time::Duration::from_secs(6));
+        // every look starts a few programs: with the screen off one every 30 s
+        // lets the CPU sleep, and the screen gets a fresh one when it is back
+        for _ in 0..5 {
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            if !crate::ctl_wl::standby() {
+                break;
+            }
+        }
     });
     let _ = std::thread::Builder::new().name("hw-reader".into()).spawn(|| {
         let mut ticks = None;
