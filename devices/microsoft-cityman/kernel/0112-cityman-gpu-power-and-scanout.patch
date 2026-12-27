@@ -9,7 +9,8 @@ Lumia 950 XL: GPU for normal programs without freezes, and on the screen
    at each resume, as the downstream driver does when it keeps the power.
  - msm: contiguous memory for scanout buffers also with an IOMMU
    (scanout_vram=48m), at the same address for the GPU as in the memory: the
-   display pipe the UEFI set up reads physical addresses.
+   display pipe the UEFI set up reads physical addresses. The other buffers come
+   from normal memory: the driver looked for the IOMMU of a display only.
 
 --- a/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
@@ -32,7 +33,15 @@ Lumia 950 XL: GPU for normal programs without freezes, and on the screen
  		do {
 --- a/drivers/gpu/drm/msm/msm_gem.c
 +++ b/drivers/gpu/drm/msm/msm_gem.c
-@@ -518,6 +518,16 @@
+@@ -505,6 +505,7 @@
+ 		struct msm_gem_address_space *aspace,
+ 		u64 range_start, u64 range_end)
+ {
++	struct msm_drm_private *priv = obj->dev->dev_private;
+ 	struct msm_gem_vma *vma;
+ 
+ 	msm_gem_assert_locked(obj);
+@@ -518,6 +519,23 @@
  		if (IS_ERR(vma))
  			return vma;
  
@@ -40,10 +49,17 @@ Lumia 950 XL: GPU for normal programs without freezes, and on the screen
 +		 * A scanout buffer from the carveout although there is an
 +		 * IOMMU: the display engine reads it at its physical address.
 +		 * The GPU gets the same one, so userspace has a single address.
++		 * All other buffers stay out of that range.
 +		 */
 +		if (aspace && !use_pages(obj)) {
 +			range_start = max_t(u64, range_start, physaddr(obj));
 +			range_end = min_t(u64, range_end, physaddr(obj) + obj->size);
++		} else if (aspace && priv->headless_gpu_iommu && priv->vram.size &&
++			   !range_start && range_end == U64_MAX) {
++			if (priv->vram.paddr >= SZ_1G)
++				range_end = priv->vram.paddr;
++			else
++				range_start = priv->vram.paddr + priv->vram.size;
 +		}
 +
  		ret = msm_gem_vma_init(vma, obj->size,
@@ -62,7 +78,15 @@ Lumia 950 XL: GPU for normal programs without freezes, and on the screen
  bool dumpstate;
  MODULE_PARM_DESC(dumpstate, "Dump KMS state on errors");
  module_param(dumpstate, bool, 0600);
-@@ -164,6 +168,8 @@
+@@ -119,6 +123,7 @@
+ 	 * MDP/DPU device or for its parent, MDSS device.
+ 	 */
+ 	return priv->is_a2xx ||
++		priv->headless_gpu_iommu ||
+ 		device_iommu_mapped(dev->dev) ||
+ 		device_iommu_mapped(dev->dev->parent);
+ }
+@@ -164,6 +169,8 @@
  	} else if (!msm_use_mmu(dev)) {
  		DRM_INFO("using %s VRAM carveout\n", vram);
  		size = memparse(vram, NULL);
@@ -71,6 +95,32 @@ Lumia 950 XL: GPU for normal programs without freezes, and on the screen
  	}
  
  	if (size) {
+@@ -260,6 +267,13 @@
+ 			goto err_destroy_wq;
+ 	}
+ 
++	if (!dev->of_node) {
++		struct device_node *np = of_find_compatible_node(NULL, NULL, "qcom,adreno");
++
++		priv->headless_gpu_iommu = of_property_present(np, "iommus");
++		of_node_put(np);
++	}
++
+ 	ret = msm_init_vram(ddev);
+ 	if (ret)
+ 		goto err_destroy_wq;
+--- a/drivers/gpu/drm/msm/msm_drv.h
++++ b/drivers/gpu/drm/msm/msm_drv.h
+@@ -103,6 +103,9 @@
+ 
+ 	/* gpu is only set on open(), but we need this info earlier */
+ 	bool is_a2xx;
++
++	/* headless only: the GPU, not the display, is behind an IOMMU */
++	bool headless_gpu_iommu;
+ 	bool has_cached_coherent;
+ 
+ 	struct msm_rd_state *rd;       /* debugfs to dump all submits */
 --- a/drivers/iommu/arm/arm-smmu/qcom_iommu.c
 +++ b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
 @@ -34,6 +34,9 @@
