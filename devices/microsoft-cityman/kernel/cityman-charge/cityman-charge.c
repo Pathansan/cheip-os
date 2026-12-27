@@ -20,6 +20,8 @@
 #define CMD_IL		0x1340
 #define CMD_IL_HC	BIT(0)	/* use IL_CFG, not the 100/500 mA of a PC */
 #define IL_CFG		0x13f2	/* USB current, same table */
+#define CHGPTH_CFG	0x13f4
+#define USB51_PIN	(BIT(1) | BIT(2))	/* a pin, not CMD_IL, picks the USB mode */
 #define USB_RT_STS	0x1310
 #define USB_SRC_DET	BIT(2)
 #define IDEV_STS	0x1608	/* bit 4 PC, 5 other, 6 DCP, 7 CDP */
@@ -36,7 +38,7 @@
 
 static struct device *batt;
 static struct regmap *map;
-static unsigned int old_fv, old_fcc, old_il, old_cmd;
+static unsigned int old_fv, old_fcc, old_il, old_cmd, old_pth;
 static bool hot;
 static int state = -1;
 static struct delayed_work work;
@@ -68,6 +70,7 @@ static int restore(void)
 {
 	int ret = regmap_update_bits(map, CMD_IL, CMD_IL_HC, old_cmd);
 
+	ret = put_sec(CHGPTH_CFG, USB51_PIN, old_pth) ?: ret;
 	ret = put_sec(FV_CFG, 0x3f, old_fv) ?: ret;
 	ret = put_sec(FCC_CFG, 0x1f, old_fcc) ?: ret;
 	return put_sec(IL_CFG, 0x1f, old_il) ?: ret;
@@ -103,8 +106,13 @@ static void tick(struct work_struct *w)
 		want = (id & IDEV_CHARGER) ? 2 : 1;
 
 	if (want) {
+		/*
+		 * Some starts of the firmware leave the USB mode to a pin,
+		 * which holds every charger at 500 mA.
+		 */
+		ret = put_sec(CHGPTH_CFG, USB51_PIN, 0);
 		/* the current limits first, the voltage starts the charge */
-		if (want == 2)
+		if (!ret && want == 2)
 			ret = put_sec(IL_CFG, 0x1f, IDX_1500MA);
 		ret = ret ?: regmap_update_bits(map, CMD_IL, CMD_IL_HC,
 						want == 2 ? CMD_IL_HC : 0);
@@ -135,12 +143,13 @@ static int __init charge_init(void)
 	ret = ret ?: regmap_read(map, FCC_CFG, &old_fcc);
 	ret = ret ?: regmap_read(map, IL_CFG, &old_il);
 	ret = ret ?: regmap_read(map, CMD_IL, &old_cmd);
+	ret = ret ?: regmap_read(map, CHGPTH_CFG, &old_pth);
 	if (ret) {
 		put_device(batt);
 		return ret;
 	}
-	dev_info(batt, "firmware's charger values: %02x %02x %02x %02x\n",
-		 old_fv, old_fcc, old_il, old_cmd);
+	dev_info(batt, "firmware's charger values: %02x %02x %02x %02x %02x\n",
+		 old_fv, old_fcc, old_il, old_cmd, old_pth);
 	INIT_DELAYED_WORK(&work, tick);
 	schedule_delayed_work(&work, 0);
 	return 0;
