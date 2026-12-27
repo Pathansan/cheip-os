@@ -978,7 +978,7 @@ PY
 		S=${CHEIP_SYS:-/sys}
 		C=$S/devices/system/cpu
 		pol_top() { # top speed of a cluster now (turbo steps count with boost on)
-			t=$(cat "$1/cpuinfo_max_freq" 2>/dev/null); case "$t" in ''|*[!0-9]*) t=0 ;; esac
+			t=$(cat "$1/cpuinfo_max_freq" 2>/dev/null || true); case "$t" in ''|*[!0-9]*) t=0 ;; esac
 			if [ $bv = 1 ]; then
 				bt=$(tr ' ' '\n' < "$1/scaling_boost_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -n 1)
 				[ -n "$bt" ] && [ "$bt" -gt "$t" ] && t=$bt
@@ -1008,11 +1008,20 @@ PY
 		# alarms, at about half speed (measured on the 735 (05/12): with no
 		# deep idle the cores sat between 1.0 and 1.4 GHz, idle)
 		[ -e /run/cheip-screen-off ] && { cores=off; share=51; }
+		# A cluster with all its cores off answers "busy" to every question
+		# about its speed: they come back before anything is asked
+		if [ $cores = on ]; then
+			for f in $C/cpu[0-9]*/online; do
+				[ -w "$f" ] && echo 1 > "$f" 2>/dev/null || true
+			done
+		fi
 		# which cores go off: on one cluster the upper half (2 and 3 of 4),
 		# on big.LITTLE every cluster but the slowest one
 		slow=; slowtop=0; npol=0
 		for P in $pols; do
-			npol=$((npol + 1)); t=$(cat "$P/cpuinfo_max_freq" 2>/dev/null); case "$t" in ''|*[!0-9]*) t=0 ;; esac
+			npol=$((npol + 1)); t=$(cat "$P/cpuinfo_max_freq" 2>/dev/null || true); case "$t" in ''|*[!0-9]*) t=0 ;; esac
+			# off already, and the slowest cluster never is
+			[ "$t" -gt 0 ] || continue
 			if [ -z "$slow" ] || [ "$t" -lt "$slowtop" ]; then slow=$P; slowtop=$t; fi
 		done
 		ncpu=$(ls -d $C/cpu[0-9]* 2>/dev/null | wc -l)
@@ -1039,7 +1048,7 @@ PY
 			[ "$ptop" -gt 0 ] && [ "$m" -gt "$ptop" ] && m=$ptop
 			[ "$m" -gt 0 ] || continue
 			[ "$P" = "$slow" ] && max=$m
-			[ -w "$P/scaling_max_freq" ] && echo "$m" > "$P/scaling_max_freq" 2>/dev/null
+			[ -w "$P/scaling_max_freq" ] && echo "$m" > "$P/scaling_max_freq" 2>/dev/null || true
 		done
 		[ $max -gt 0 ] || max=$top
 		# what Settings shows: cores on, of how many, the slowest cluster's cap
