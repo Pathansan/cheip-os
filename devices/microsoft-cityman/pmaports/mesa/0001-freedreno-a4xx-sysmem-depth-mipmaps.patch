@@ -1,0 +1,340 @@
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_context.c
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_context.c
+@@ -17,6 +17,7 @@
+ #include "fd4_program.h"
+ #include "fd4_query.h"
+ #include "fd4_rasterizer.h"
++#include "fd4_resource.h"
+ #include "fd4_texture.h"
+ #include "fd4_zsa.h"
+ 
+@@ -80,6 +81,8 @@
+    if (!pctx)
+       return NULL;
+ 
++   fd4_resource_context_init(&fd4_ctx->base);
++
+    fd_hw_query_init(pctx);
+ 
+    fd4_ctx->vs_pvt_mem =
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_gmem.c
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_gmem.c
+@@ -10,6 +10,7 @@
+ #include "util/format/u_format.h"
+ #include "util/u_inlines.h"
+ #include "util/u_memory.h"
++#include "util/log.h"
+ #include "util/u_string.h"
+ 
+ #include "freedreno_draw.h"
+@@ -43,16 +44,10 @@
+          struct pipe_surface *bufs, const uint32_t *bases, uint32_t bin_w,
+          bool decode_srgb)
+ {
+-   enum a4xx_tile_mode tile_mode;
+    unsigned i;
+ 
+-   if (bin_w) {
+-      tile_mode = 2;
+-   } else {
+-      tile_mode = TILE4_LINEAR;
+-   }
+-
+    for (i = 0; i < A4XX_MAX_RENDER_TARGETS; i++) {
++      enum a4xx_tile_mode tile_mode = bin_w ? TILE4_2 : TILE4_LINEAR;
+       enum a4xx_color_fmt format = 0;
+       enum a3xx_color_swap swap = WZYX;
+       bool srgb = false;
+@@ -70,7 +65,7 @@
+          /* In case we're drawing to Z32F_S8, the "color" actually goes to
+           * the stencil
+           */
+-         if (rsc->stencil) {
++         if (rsc->stencil && util_format_is_depth_or_stencil(pformat)) {
+             rsc = rsc->stencil;
+             pformat = rsc->b.b.format;
+             if (bases)
+@@ -98,6 +93,7 @@
+             }
+          } else {
+             stride = fd_resource_pitch(rsc, psurf->level);
++            tile_mode = fdl_tile_mode(&rsc->layout, psurf->level);
+          }
+       } else if ((i < nr_bufs) && bases) {
+          base = bases[i];
+@@ -517,6 +513,60 @@
+    util_dynarray_clear(&batch->draw_patches);
+ }
+ 
++/* The depth and stencil buffers in system memory: RB_DEPTH_INFO and
++ * RB_STENCIL_INFO then take the address, in units of 4096 bytes, instead of the
++ * offset in GMEM.
++ */
++static void
++emit_sysmem_zs(struct fd_ringbuffer *ring, struct pipe_surface *psurf) assert_dt
++{
++   struct fd_resource *rsc =
++      psurf->texture ? fd_resource(psurf->texture) : NULL;
++   uint32_t offset = 0, soffset = 0;
++
++   if (rsc) {
++      offset = fd_resource_offset(rsc, psurf->level, psurf->first_layer);
++      if (rsc->stencil)
++         soffset = fd_resource_offset(rsc->stencil, psurf->level,
++                                      psurf->first_layer);
++      /* only possible for small mipmap levels and layers */
++      if ((offset | soffset) & 0xfff) {
++         mesa_loge("a4xx: depth buffer at an unaligned offset, no depth test");
++         rsc = NULL;
++      }
++   }
++
++   OUT_PKT0(ring, REG_A4XX_RB_DEPTH_INFO, 3);
++   if (rsc) {
++      uint32_t pitch = fd_resource_pitch(rsc, psurf->level);
++
++      OUT_RELOC(ring, rsc->bo, offset,
++                A4XX_RB_DEPTH_INFO_DEPTH_FORMAT(fd4_pipe2depth(psurf->format)),
++                0);
++      OUT_RING(ring, A4XX_RB_DEPTH_PITCH(pitch));
++      OUT_RING(ring, A4XX_RB_DEPTH_PITCH2(pitch));
++   } else {
++      OUT_RING(ring, 0x00000000);
++      OUT_RING(ring, 0x00000000);
++      OUT_RING(ring, 0x00000000);
++   }
++
++   OUT_PKT0(ring, REG_A4XX_RB_STENCIL_INFO, 2);
++   if (rsc && rsc->stencil) {
++      OUT_RELOC(ring, rsc->stencil->bo, soffset,
++                A4XX_RB_STENCIL_INFO_SEPARATE_STENCIL, 0);
++      OUT_RING(ring, A4XX_RB_STENCIL_PITCH(
++                        fd_resource_pitch(rsc->stencil, psurf->level)));
++   } else {
++      OUT_RING(ring, 0x00000000);
++      OUT_RING(ring, 0x00000000);
++   }
++
++   OUT_PKT0(ring, REG_A4XX_GRAS_DEPTH_CONTROL, 1);
++   OUT_RING(ring, A4XX_GRAS_DEPTH_CONTROL_FORMAT(
++                     rsc ? fd4_pipe2depth(psurf->format) : DEPTH4_NONE));
++}
++
+ /* for rendering directly to system memory: */
+ static void
+ fd4_emit_sysmem_prep(struct fd_batch *batch) assert_dt
+@@ -531,6 +581,7 @@
+                      A4XX_RB_FRAME_BUFFER_DIMENSION_HEIGHT(pfb->height));
+ 
+    emit_mrt(ring, pfb->nr_cbufs, pfb->cbufs, NULL, 0, true);
++   emit_sysmem_zs(ring, &pfb->zsbuf);
+ 
+    /* setup scissor/offset for current tile: */
+    OUT_PKT0(ring, REG_A4XX_RB_BIN_OFFSET, 1);
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_resource.c
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_resource.c
+@@ -7,9 +7,103 @@
+  *    Jonathan Marek <jonathan@marek.ca>
+  */
+ 
++#include "util/format/u_format.h"
++
++#include "fd4_format.h"
+ #include "fd4_resource.h"
++#include "freedreno_blitter.h"
++#include "freedreno_context.h"
+ #include "freedreno_screen.h"
+ 
++/* Without GMEM the depth unit works on the buffer in memory, and it always
++ * writes it tiled (TILE4_3). The sampler and color unit have to know, and
++ * tiled mipmap levels follow the macrotile layout (like a5xx).
++ */
++unsigned
++fd4_tile_mode(const struct pipe_resource *tmpl)
++{
++   if (FD_DBG(SYSMEM) && (tmpl->bind & PIPE_BIND_DEPTH_STENCIL) &&
++       util_format_is_depth_or_stencil(tmpl->format) &&
++       tmpl->nr_samples <= 1)
++      return TILE4_3;
++
++   return TILE4_LINEAR;
++}
++
++static bool
++blit_as_color(struct fd_context *ctx, const struct pipe_blit_info *info,
++              struct pipe_resource *dst, struct pipe_resource *src,
++              enum pipe_format format, unsigned mask) assert_dt
++{
++   struct pipe_blit_info blit = *info;
++
++   blit.dst.resource = dst;
++   blit.src.resource = src;
++   blit.dst.format = blit.src.format = format;
++   blit.mask = mask;
++   blit.filter = PIPE_TEX_FILTER_NEAREST;
++
++   return fd_blitter_blit(ctx, &blit);
++}
++
++/* Copies depth and stencil as the bytes they are: drawing them through the
++ * depth unit would tile a linear destination, and the shader cannot write
++ * stencil.
++ */
++static bool
++fd4_blit(struct fd_context *ctx, const struct pipe_blit_info *info) assert_dt
++{
++   struct fd_resource *src = fd_resource(info->src.resource);
++   struct fd_resource *dst = fd_resource(info->dst.resource);
++   bool done = true;
++
++   if (!src->layout.tile_mode && !dst->layout.tile_mode)
++      return false;
++
++   if (info->src.format != info->dst.format ||
++       src->b.b.format != dst->b.b.format ||
++       info->src.format != src->b.b.format ||
++       src->b.b.nr_samples > 1 || dst->b.b.nr_samples > 1)
++      return false;
++
++   switch (info->src.format) {
++   case PIPE_FORMAT_Z16_UNORM:
++      return blit_as_color(ctx, info, &dst->b.b, &src->b.b,
++                           PIPE_FORMAT_R8G8_UNORM, PIPE_MASK_R | PIPE_MASK_G);
++   case PIPE_FORMAT_Z24X8_UNORM:
++   case PIPE_FORMAT_Z32_FLOAT:
++      return blit_as_color(ctx, info, &dst->b.b, &src->b.b,
++                           PIPE_FORMAT_R8G8B8A8_UNORM, PIPE_MASK_RGBA);
++   case PIPE_FORMAT_Z24_UNORM_S8_UINT:
++      return blit_as_color(ctx, info, &dst->b.b, &src->b.b,
++                           PIPE_FORMAT_R8G8B8A8_UNORM,
++                           COND(info->mask & PIPE_MASK_Z, PIPE_MASK_RGB) |
++                           COND(info->mask & PIPE_MASK_S, PIPE_MASK_A));
++   case PIPE_FORMAT_S8_UINT:
++      return blit_as_color(ctx, info, &dst->b.b, &src->b.b,
++                           PIPE_FORMAT_R8_UNORM, PIPE_MASK_R);
++   case PIPE_FORMAT_Z32_FLOAT_S8X24_UINT:
++      if (info->mask & PIPE_MASK_Z)
++         done &= blit_as_color(ctx, info, &dst->b.b, &src->b.b,
++                               PIPE_FORMAT_R8G8B8A8_UNORM, PIPE_MASK_RGBA);
++      if (info->mask & PIPE_MASK_S)
++         done &= blit_as_color(ctx, info, &dst->stencil->b.b,
++                               &src->stencil->b.b, PIPE_FORMAT_R8_UNORM,
++                               PIPE_MASK_R);
++      return done;
++   default:
++      return false;
++   }
++}
++
++void
++fd4_resource_context_init(struct fd_context *ctx) disable_thread_safety_analysis
++{
++   /* only buffers drawn without GMEM are tiled, see fd4_tile_mode() */
++   if (FD_DBG(SYSMEM))
++      ctx->blit = fd4_blit;
++}
++
+ uint32_t
+ fd4_layout_resource(struct fd_resource *rsc, enum fd_layout_type type)
+ {
+@@ -24,10 +118,11 @@
+     */
+    uint32_t layers_in_level, alignment;
+ 
+-   assert(type == FD_LAYOUT_LINEAR);
+-
+    fd_resource_layout_init(prsc);
+ 
++   if (type == FD_LAYOUT_TILED)
++      rsc->layout.tile_mode = fd4_tile_mode(prsc);
++
+    if (prsc->target == PIPE_TEXTURE_3D) {
+       rsc->layout.layer_first = false;
+       layers_in_level = prsc->array_size;
+@@ -38,14 +133,24 @@
+       alignment = 1;
+    }
+ 
+-   /* 32 pixel alignment */
+-   fdl_set_pitchalign(&rsc->layout, fdl_cpp_shift(&rsc->layout) + 5);
++   /* 32 pixel alignment, or whole macrotiles (4 KB: 128x32@1B, 128x16@2B, 64x16@4B) */
++   uint32_t heightalign = rsc->layout.cpp == 1 ? 32 : 16;
++   if (rsc->layout.tile_mode) {
++      fdl_set_pitchalign(&rsc->layout, fdl_cpp_shift(&rsc->layout) +
++                                          (rsc->layout.cpp < 4 ? 7 : 6));
++   } else {
++      fdl_set_pitchalign(&rsc->layout, fdl_cpp_shift(&rsc->layout) + 5);
++   }
+ 
+    for (level = 0; level <= prsc->last_level; level++) {
+       struct fdl_slice *slice = fd_resource_slice(rsc, level);
++      uint32_t tile_mode = fdl_tile_mode(&rsc->layout, level);
+       uint32_t pitch = fdl_pitch(&rsc->layout, level);
+       uint32_t nblocksy = util_format_get_nblocksy(format, height);
+ 
++      if (tile_mode)
++         nblocksy = align(nblocksy, heightalign);
++
+       slice->offset = size;
+ 
+       /* 3d textures can have different layer sizes for high levels, but the
+@@ -66,5 +171,11 @@
+       depth = u_minify(depth, 1);
+    }
+ 
++   /* Rendering straight to memory: room for the blocks in which the depth unit
++    * writes, past the last line.
++    */
++   if (FD_DBG(SYSMEM) && (prsc->bind & PIPE_BIND_DEPTH_STENCIL))
++      size += align(fdl_pitch(&rsc->layout, 0) * 64, 4096);
++
+    return size;
+ }
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_resource.h
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_resource.h
+@@ -12,5 +12,7 @@
+ #include "freedreno_resource.h"
+ 
+ uint32_t fd4_layout_resource(struct fd_resource *rsc, enum fd_layout_type type);
++unsigned fd4_tile_mode(const struct pipe_resource *tmpl);
++void fd4_resource_context_init(struct fd_context *ctx);
+ 
+ #endif /* FD4_RESOURCE_H_ */
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_screen.c
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_screen.c
+@@ -102,8 +102,12 @@
+ fd4_screen_init(struct pipe_screen *pscreen)
+ {
+    struct fd_screen *screen = fd_screen(pscreen);
++   /* Without OCMEM/GMEM (gmemsize_bytes == 0), render directly to system memory. */
++   if (!screen->gmemsize_bytes)
++      fd_mesa_debug |= FD_DBG_SYSMEM;
+    screen->max_rts = A4XX_MAX_RENDER_TARGETS;
+    screen->layout_resource = fd4_layout_resource;
++   screen->tile_mode = fd4_tile_mode;
+    pscreen->context_create = fd4_context_create;
+    pscreen->is_format_supported = fd4_screen_is_format_supported;
+    fd4_emit_init_screen(pscreen);
+--- a/src/gallium/drivers/freedreno/a4xx/fd4_texture.c
++++ b/src/gallium/drivers/freedreno/a4xx/fd4_texture.c
+@@ -168,7 +168,8 @@
+       miplevels = fd_sampler_last_level(cso) - lvl;
+       layers = cso->u.tex.last_layer - cso->u.tex.first_layer + 1;
+ 
+-      so->texconst0 |= A4XX_TEX_CONST_0_MIPLVLS(miplevels);
++      so->texconst0 |= A4XX_TEX_CONST_0_MIPLVLS(miplevels) |
++                       A4XX_TEX_CONST_0_TILE_MODE(fdl_tile_mode(&rsc->layout, lvl));
+       so->texconst1 = A4XX_TEX_CONST_1_WIDTH(u_minify(prsc->width0, lvl)) |
+                       A4XX_TEX_CONST_1_HEIGHT(u_minify(prsc->height0, lvl));
+       so->texconst2 = A4XX_TEX_CONST_2_PITCHALIGN(rsc->layout.pitchalign - 5) |
+--- a/src/freedreno/registers/adreno/a4xx.xml
++++ b/src/freedreno/registers/adreno/a4xx.xml
+@@ -2337,7 +2337,7 @@
+ 		<value name="A4XX_TEX_BUFFER" value="4"/>
+ 	</enum>
+ 	<reg32 offset="0" name="0">
+-		<bitfield name="TILED" pos="0" type="boolean"/>
++		<bitfield name="TILE_MODE" low="0" high="1" type="a4xx_tile_mode"/>
+ 		<bitfield name="SRGB" pos="2" type="boolean"/>
+ 		<bitfield name="SWIZ_X" low="4" high="6" type="a4xx_tex_swiz"/>
+ 		<bitfield name="SWIZ_Y" low="7" high="9" type="a4xx_tex_swiz"/>

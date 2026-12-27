@@ -35,8 +35,9 @@ t = re.sub(r'^sha512sums="[^"]*"', 'sha512sums=""', t, flags=re.M)
 open(path, "w").write(t)
 PY
 
-rm -rf "$PMA/device/testing/device-microsoft-cityman" "$PMA/cheip/cheip-device-microsoft-cityman"
+rm -rf "$PMA/device/testing/device-microsoft-cityman" "$PMA/device/testing/mesa" "$PMA/cheip/cheip-device-microsoft-cityman"
 mkdir -p "$PMA/cheip"
 cp -r "$DEV/device-microsoft-cityman" "$PMA/device/testing/"
+cp -r "$DEV/pmaports/mesa" "$PMA/device/testing/"
 cp -r "$DEV/pkg" "$PMA/cheip/cheip-device-microsoft-cityman"
 echo "prepared: $K"

@@ -1,21 +1,22 @@
 #!/bin/sh
-# Lumia 950 XL: the driver of the Adreno 430, off by default. See gpu/README.md
-# To try it:  touch /var/lib/cheip/cityman-gpu
-# If the phone stops while the GPU starts, the next boot leaves it alone.
+# Lumia 950 XL: Adreno 430 GPU (with SMMUv1 IOMMU), on by default.
+# To disable: touch /var/lib/cheip/cityman-gpu-off
+# If the phone stops while the GPU starts, the next boot skips it.
 DIR=/var/lib/cheip
 MARK=$DIR/cityman-gpu-trying
-[ -e "$DIR/cityman-gpu" ] || exit 0
+[ -e "$DIR/cityman-gpu-off" ] && exit 0
 if [ -e "$MARK" ]; then
 	echo "GPU skipped: the last start never finished. To retry: rm $MARK" > /var/log/cityman-gpu.txt
 	exit 0
 fi
+mkdir -p "$DIR"
 touch "$MARK"; sync
 {
-	modprobe msm allow_vram_carveout=1 vram=128m
+	modprobe msm
 	n=0
 	while [ ! -e /dev/dri/renderD128 ] && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
 	# opening it loads the firmware and starts the GPU
-	if : < /dev/dri/renderD128; then echo "GPU started"; else echo "no GPU"; fi
+	if [ -e /dev/dri/renderD128 ] && : < /dev/dri/renderD128; then echo "GPU started"; else echo "no GPU"; fi
 	sleep 2
 } > /var/log/cityman-gpu.txt 2>&1
 rm -f "$MARK"; sync

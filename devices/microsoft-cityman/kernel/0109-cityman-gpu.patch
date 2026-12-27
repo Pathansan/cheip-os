@@ -1,28 +1,20 @@
-Lumia 950 XL: the Adreno 430 draws, without OCMEM and without an IOMMU driver.
-
-- The IOMMU of the GPU belongs to TrustZone. It sets it up only after it has
-  been given memory for its own page tables, and has to do so again after every
-  power-down. Without that, the first memory access of the GPU stops the phone.
-- The SP/TP power register was written after the clocks were off.
-- The state dump after a GPU hang read protected registers, which stops the
-  phone: only the ranges of the Qualcomm driver are read.
-- The rate set before the RPM clock is enabled gets lost: set it again after.
-- From kernel/0002, 0006, 0007 and 0011 of this repository: a GPU without a
-  display controller, and buffers from the VRAM carveout.
+Lumia 950 XL: Adreno 430 GPU driver support (A430 registers, headless render
+node, GMEM=0 auto-sysmem when OCMEM is absent, RPM clock rate fix).
 
 --- a/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
-@@ -18,6 +18,9 @@
+@@ -18,6 +18,10 @@
  	 A4XX_INT0_CACHE_FLUSH_TS |        \
  	 A4XX_INT0_UCHE_OOB_ACCESS)
  
 +#include <linux/dma-mapping.h>
 +#include <linux/firmware/qcom/qcom_scm.h>
++#include <linux/iommu.h>
 +
  extern bool hang_debug;
  static void a4xx_dump(struct msm_gpu *gpu);
  static bool a4xx_idle(struct msm_gpu *gpu);
-@@ -255,7 +258,9 @@
+@@ -255,7 +259,9 @@
  	gpu_write(gpu, REG_A4XX_UCHE_TRAP_BASE_HI, upper_32_bits(adreno_gpu->uche_trap_base));
  
  	gpu_write(gpu, REG_A4XX_CP_DEBUG, (1 << 25) |
@@ -33,7 +25,7 @@ Lumia 950 XL: the Adreno 430 draws, without OCMEM and without an IOMMU driver.
  
  	/* On A430 enable SP regfile sleep for power savings */
  	/* TODO downstream does this for !420, so maybe applies for 405 too? */
-@@ -420,6 +425,47 @@
+@@ -420,6 +426,47 @@
  	return IRQ_HANDLED;
  }
  
@@ -81,7 +73,7 @@ Lumia 950 XL: the Adreno 430 draws, without OCMEM and without an IOMMU driver.
  static const unsigned int a4xx_registers[] = {
  	/* RBBM */
  	0x0000, 0x0002, 0x0004, 0x0021, 0x0023, 0x0024, 0x0026, 0x0026,
-@@ -569,6 +615,47 @@
+@@ -569,6 +616,47 @@
  	adreno_dump(gpu);
  }
  
@@ -129,11 +121,11 @@ Lumia 950 XL: the Adreno 430 draws, without OCMEM and without an IOMMU driver.
  static int a4xx_pm_resume(struct msm_gpu *gpu) {
  	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
  	int ret;
-@@ -576,32 +663,46 @@
+@@ -576,32 +664,46 @@
  	ret = msm_gpu_pm_resume(gpu);
  	if (ret)
  		return ret;
-+	if (adreno_is_a430(adreno_gpu)) {
++	if (adreno_is_a430(adreno_gpu) && !device_iommu_mapped(&gpu->pdev->dev)) {
 +		ret = a430_iommu_setup(gpu);
 +		if (ret) {
 +			DRM_DEV_ERROR(gpu->dev->dev, "TrustZone refused the GPU IOMMU: %d\n", ret);
@@ -184,7 +176,40 @@ Lumia 950 XL: the Adreno 430 draws, without OCMEM and without an IOMMU driver.
  }
  
  static int a4xx_get_timestamp(struct msm_gpu *gpu, uint64_t *value)
-@@ -686,9 +787,11 @@
+@@ -627,9 +729,31 @@
+ 	return ring->memptrs->rptr;
+ }
+ 
++static int a4xx_get_param(struct msm_gpu *gpu, struct msm_file_private *ctx,
++			  uint32_t param, uint64_t *value, uint32_t *len)
++{
++	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
++	struct a4xx_gpu *a4xx_gpu = to_a4xx_gpu(adreno_gpu);
++
++	/*
++	 * When OCMEM/GMEM is unavailable (e.g. MSM8994 without OCMEM),
++	 * report GMEM_SIZE = 0 so userspace (Mesa freedreno) automatically
++	 * uses sysmem rendering without needing FD_MESA_DEBUG=sysmem.
++	 */
++	if (param == MSM_PARAM_GMEM_SIZE && adreno_is_a430(adreno_gpu) &&
++	    !a4xx_gpu->ocmem.hdl) {
++		if (*len != 0)
++			return -EINVAL;
++		*value = 0;
++		return 0;
++	}
++
++	return adreno_get_param(gpu, ctx, param, value, len);
++}
++
+ static const struct adreno_gpu_funcs funcs = {
+ 	.base = {
+-		.get_param = adreno_get_param,
++		.get_param = a4xx_get_param,
+ 		.set_param = adreno_set_param,
+ 		.hw_init = a4xx_hw_init,
+ 		.pm_suspend = a4xx_pm_suspend,
+@@ -686,9 +810,11 @@
  
  	adreno_gpu->registers = adreno_is_a405(adreno_gpu) ? a405_registers :
  							     a4xx_registers;

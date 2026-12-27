@@ -1,11 +1,34 @@
-Lumia 950 XL: the GPU and its power rail.
-
 --- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
 +++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
-@@ -81,6 +81,51 @@
+@@ -149,6 +149,77 @@
  		reg = <0xf92f8800 0x400>, <0xfd4ab000 0x4>;
  		#phy-cells = <0>;
  	};
++
++	/*
++	 * GPU SMMUv1 (kgsl_iommu): TrustZone owns global space (0xfdb10000);
++	 * Linux drives non-secure context bank 0 (0xfdb18000, SIDs 0 and 1).
++	 */
++	gpu_iommu: iommu@fdb18000 {
++		compatible = "qcom,msm8994-iommu", "qcom,msm-iommu-v1";
++		ranges = <0 0xfdb18000 0x8000>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++		#iommu-cells = <1>;
++
++		clocks = <&mmcc OXILICX_AHB_CLK>,
++			 <&mmcc OXILI_GFX3D_CLK>;
++		clock-names = "iface", "bus";
++
++		power-domains = <&mmcc OXILI_GX_GDSC>;
++		qcom,iommu-secure-id = <18>;
++
++		iommu-ctx@0 {
++			compatible = "qcom,msm-iommu-v1-ns";
++			reg = <0x0 0x1000>;
++			interrupts = <GIC_SPI 241 IRQ_TYPE_LEVEL_HIGH>;
++		};
++	};
 +
 +	/*
 +	 * No "sram": on this phone the firmware of the RPM has no OCMEM
@@ -26,6 +49,7 @@ Lumia 950 XL: the GPU and its power rail.
 +		clock-names = "core", "iface", "rbbmtimer";
 +
 +		power-domains = <&mmcc OXILI_GX_GDSC>;
++		iommus = <&gpu_iommu 0>;
 +		operating-points-v2 = <&gpu_opp_table>;
 +
 +		gpu_opp_table: opp-table {
@@ -54,7 +78,7 @@ Lumia 950 XL: the GPU and its power rail.
  };
  
  &spmi_bus {
-@@ -92,6 +137,11 @@
+@@ -160,6 +231,11 @@
  	};
  };
  

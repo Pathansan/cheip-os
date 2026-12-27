@@ -1,0 +1,257 @@
+From: Cheip OS <noreply@cheipstudio.org>
+Subject: [PATCH] arm64: dts: qcom: msm8994-cityman: add camera VFE IOMMU, CCI and CAMSS
+
+Add vfe_iommu (SMMUv1 sec_id=19), cci (2 masters at 400 kHz with LVS1A pull-ups),
+camss (3x CSIPHY, 4x CSID, ISPIF, 2x VFE 4.6), and TLMM pinctrl states for
+CCI and camera MCLK0-2 on Microsoft Lumia 950 XL.
+
+---
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -151,6 +151,197 @@
+ 	};
+ 
+ 	/*
++	 * VFE SMMUv1 (vfe_iommu): TrustZone owns global space (0xfda44000);
++	 * Linux drives non-secure context banks 0 (0xfda4c000) and 1
++	 * (0xfda4d000).
++	 */
++	vfe_iommu: iommu@fda4c000 {
++		compatible = "qcom,msm8994-iommu", "qcom,msm-iommu-v1";
++		ranges = <0 0xfda4c000 0x3000>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++		#iommu-cells = <1>;
++
++		clocks = <&mmcc CAMSS_VFE_VFE_AXI_CLK>,
++			 <&mmcc CAMSS_VFE_VFE_AHB_CLK>,
++			 <&mmcc CAMSS_AHB_CLK>,
++			 <&mmcc CAMSS_TOP_AHB_CLK>;
++		clock-names = "bus", "iface", "alt_iface", "alt_core";
++
++		power-domains = <&mmcc VFE_GDSC>;
++		qcom,iommu-secure-id = <19>;
++
++		iommu-ctx@0 {
++			compatible = "qcom,msm-iommu-v1-ns";
++			reg = <0x0 0x1000>;
++			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
++		};
++
++		iommu-ctx@1000 {
++			compatible = "qcom,msm-iommu-v1-ns";
++			reg = <0x1000 0x1000>;
++			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
++		};
++	};
++
++	cci: cci@fda0c000 {
++		compatible = "qcom,msm8994-cci";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		reg = <0xfda0c000 0x1000>;
++		interrupts = <GIC_SPI 50 IRQ_TYPE_EDGE_RISING>;
++		power-domains = <&mmcc CAMSS_TOP_GDSC>;
++		clocks = <&mmcc CAMSS_TOP_AHB_CLK>,
++			 <&mmcc CAMSS_CCI_CCI_AHB_CLK>,
++			 <&mmcc CAMSS_CCI_CCI_CLK>,
++			 <&mmcc CAMSS_AHB_CLK>;
++		clock-names = "camss_top_ahb",
++			      "cci_ahb",
++			      "cci",
++			      "camss_ahb";
++		assigned-clocks = <&mmcc CAMSS_CCI_CCI_CLK>;
++		assigned-clock-rates = <19200000>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cci0_default &cci1_default>;
++
++		cci_i2c0: i2c-bus@0 {
++			reg = <0>;
++			clock-frequency = <400000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++		};
++
++		cci_i2c1: i2c-bus@1 {
++			reg = <1>;
++			clock-frequency = <400000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++		};
++	};
++
++	camss: camss@fda0ac00 {
++		compatible = "qcom,msm8994-camss";
++		reg = <0xfda0ac00 0x200>,
++		      <0xfda00030 0x4>,
++		      <0xfda0b000 0x200>,
++		      <0xfda00038 0x4>,
++		      <0xfda0b400 0x200>,
++		      <0xfda00040 0x4>,
++		      <0xfda08000 0x400>,
++		      <0xfda08400 0x400>,
++		      <0xfda08800 0x400>,
++		      <0xfda08c00 0x400>,
++		      <0xfda0a000 0x500>,
++		      <0xfda00020 0x10>,
++		      <0xfda10000 0x1000>,
++		      <0xfda14000 0x1000>;
++		reg-names = "csiphy0",
++			    "csiphy0_clk_mux",
++			    "csiphy1",
++			    "csiphy1_clk_mux",
++			    "csiphy2",
++			    "csiphy2_clk_mux",
++			    "csid0",
++			    "csid1",
++			    "csid2",
++			    "csid3",
++			    "ispif",
++			    "csi_clk_mux",
++			    "vfe0",
++			    "vfe1";
++		interrupts = <GIC_SPI 78 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 79 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 80 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 51 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 52 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 53 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 54 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 55 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 57 IRQ_TYPE_EDGE_RISING>,
++			     <GIC_SPI 58 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "csiphy0",
++				  "csiphy1",
++				  "csiphy2",
++				  "csid0",
++				  "csid1",
++				  "csid2",
++				  "csid3",
++				  "ispif",
++				  "vfe0",
++				  "vfe1";
++		power-domains = <&mmcc VFE_GDSC>,
++				<&mmcc VFE_GDSC>,
++				<&mmcc CAMSS_TOP_GDSC>;
++		power-domain-names = "vfe0", "vfe1", "top";
++		clocks = <&mmcc CAMSS_TOP_AHB_CLK>,
++			 <&mmcc CAMSS_ISPIF_AHB_CLK>,
++			 <&mmcc CAMSS_PHY0_CSI0PHYTIMER_CLK>,
++			 <&mmcc CAMSS_PHY1_CSI1PHYTIMER_CLK>,
++			 <&mmcc CAMSS_PHY2_CSI2PHYTIMER_CLK>,
++			 <&mmcc CAMSS_CSI0_AHB_CLK>,
++			 <&mmcc CAMSS_CSI0_CLK>,
++			 <&mmcc CAMSS_CSI0PHY_CLK>,
++			 <&mmcc CAMSS_CSI0PIX_CLK>,
++			 <&mmcc CAMSS_CSI0RDI_CLK>,
++			 <&mmcc CAMSS_CSI1_AHB_CLK>,
++			 <&mmcc CAMSS_CSI1_CLK>,
++			 <&mmcc CAMSS_CSI1PHY_CLK>,
++			 <&mmcc CAMSS_CSI1PIX_CLK>,
++			 <&mmcc CAMSS_CSI1RDI_CLK>,
++			 <&mmcc CAMSS_CSI2_AHB_CLK>,
++			 <&mmcc CAMSS_CSI2_CLK>,
++			 <&mmcc CAMSS_CSI2PHY_CLK>,
++			 <&mmcc CAMSS_CSI2PIX_CLK>,
++			 <&mmcc CAMSS_CSI2RDI_CLK>,
++			 <&mmcc CAMSS_CSI3_AHB_CLK>,
++			 <&mmcc CAMSS_CSI3_CLK>,
++			 <&mmcc CAMSS_CSI3PHY_CLK>,
++			 <&mmcc CAMSS_CSI3PIX_CLK>,
++			 <&mmcc CAMSS_CSI3RDI_CLK>,
++			 <&mmcc CAMSS_AHB_CLK>,
++			 <&mmcc CAMSS_VFE_VFE0_CLK>,
++			 <&mmcc CAMSS_CSI_VFE0_CLK>,
++			 <&mmcc CAMSS_VFE_VFE1_CLK>,
++			 <&mmcc CAMSS_CSI_VFE1_CLK>,
++			 <&mmcc CAMSS_VFE_VFE_AHB_CLK>,
++			 <&mmcc CAMSS_VFE_VFE_AXI_CLK>;
++		clock-names = "top_ahb",
++			      "ispif_ahb",
++			      "csiphy0_timer",
++			      "csiphy1_timer",
++			      "csiphy2_timer",
++			      "csi0_ahb",
++			      "csi0",
++			      "csi0_phy",
++			      "csi0_pix",
++			      "csi0_rdi",
++			      "csi1_ahb",
++			      "csi1",
++			      "csi1_phy",
++			      "csi1_pix",
++			      "csi1_rdi",
++			      "csi2_ahb",
++			      "csi2",
++			      "csi2_phy",
++			      "csi2_pix",
++			      "csi2_rdi",
++			      "csi3_ahb",
++			      "csi3",
++			      "csi3_phy",
++			      "csi3_pix",
++			      "csi3_rdi",
++			      "ahb",
++			      "vfe0",
++			      "csi_vfe0",
++			      "vfe1",
++			      "csi_vfe1",
++			      "vfe_ahb",
++			      "vfe_axi";
++		vdda-supply = <&vreg_l2a_1p25>;
++		iommus = <&vfe_iommu 0>, <&vfe_iommu 1>;
++	};
++
++	/*
+ 	 * GPU SMMUv1 (kgsl_iommu): TrustZone owns global space (0xfdb10000);
+ 	 * Linux drives non-secure context bank 0 (0xfdb18000, SIDs 0 and 1).
+ 	 */
+@@ -236,6 +427,48 @@
+ 	VDD_GFX-supply = <&vdd_gfx>;
+ };
+ 
++&tlmm {
++	cci0_default: cci0-default-state {
++		pins = "gpio17", "gpio18";
++		function = "cci_i2c0";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cci1_default: cci1-default-state {
++		pins = "gpio19", "gpio20";
++		function = "cci_i2c1";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_mclk0_default: cam-mclk0-default-state {
++		pins = "gpio13";
++		function = "cam_mclk0";
++		drive-strength = <6>;
++		bias-disable;
++	};
++
++	cam_mclk1_default: cam-mclk1-default-state {
++		pins = "gpio14";
++		function = "cam_mclk1";
++		drive-strength = <6>;
++		bias-disable;
++	};
++
++	cam_mclk2_default: cam-mclk2-default-state {
++		pins = "gpio15";
++		function = "cam_mclk2";
++		drive-strength = <6>;
++		bias-disable;
++	};
++};
++
++/* Camera CCI I2C pull-up supply (ACPI CAMP enables LVS1_A) */
++&vreg_lvs1a_1p8 {
++	regulator-always-on;
++};
++
+ &usb3 {
+ 	usb@f9200000 {
+ 		phys = <&usb_hs_phy>;

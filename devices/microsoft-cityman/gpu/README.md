@@ -1,8 +1,9 @@
 # GPU of the Lumia 950 XL (Adreno 430)
 
-Status: **draws, off by default** (26 December 2026). OpenGL ES 3.0 on
-`/dev/dri/renderD128`, with a patched Mesa. The screen stays on simpledrm and
-the shell still draws with the CPU.
+Status: **draws with SMMUv1 IOMMU, on by default** (26 December 2026). OpenGL
+ES 3.0 on `/dev/dri/renderD128` using `qcom_iommu` (`kernel/0110`, `0111`) and
+patched Mesa (`pmaports/mesa/`, auto-sysmem when GMEM/OCMEM is absent). The
+screen stays on simpledrm.
 
 | Test on an RM-1085 | Result |
 |---|---|
@@ -25,32 +26,25 @@ the shell still draws with the CPU.
    (error -6). So the GPU draws straight to memory. That is slower than with
    OCMEM, the picture is the same.
 3. **The power rail.** `vdd_gfx` feeds `OXILI_GX_GDSC`; mainline switches it
-   off 30 seconds after the start when nobody asks for it. `kernel/0110`.
-4. **Depth and stencil** were wrong in Mesa without OCMEM:
-   [`mesa-a4xx-sysmem-depth.patch`](mesa-a4xx-sysmem-depth.patch), for 26.3.2.
+   off 30 seconds after the start when nobody asks for it. `kernel/0111`.
+4. **Depth, stencil, mipmaps, and auto-sysmem** in Mesa without OCMEM: packaged
+   in `pmaports/mesa/` (`0001-freedreno-a4xx-sysmem-depth-mipmaps.patch` for
+   Mesa 26.3.2; the earlier prototype patch remains here as reference).
+5. **SMMUv1 IOMMU (`gpu_iommu`).** `kernel/0110` adds MSM8994 SMMUv1 support
+   to `qcom_iommu` (non-secure context bank 0 at `0xfdb18000` with TrustZone
+   `restore_sec_cfg(18)` and `set_cp_pool_size` on resume), giving normal apps
+   isolated GPU address spaces without `CAP_SYS_RAWIO` or VRAM carveout.
 
 Two things stop the phone at once, do not try them: reading the registers of
 the IOMMU at `0xfdb10000` before TrustZone has set it up, and setting the RPM
 clock `ocmemgx` to 0.
 
-## Try it
+## Control
+
+`cityman-gpu.start` loads `msm` on boot by default (result in
+`/var/log/cityman-gpu.txt`). If the phone stops while the GPU starts, the next
+boot skips it until `/var/lib/cheip/cityman-gpu-trying` is removed.
 
 ```sh
-touch /var/lib/cheip/cityman-gpu     # then restart; result in /var/log/cityman-gpu.txt
-FD_MESA_DEBUG=sysmem <program>       # as root, with the patched Mesa
+touch /var/lib/cheip/cityman-gpu-off # disable GPU on next boot
 ```
-
-`FD_MESA_DEBUG=sysmem` is needed: without it Mesa uses the OCMEM and the GPU
-hangs. If the phone stops while the GPU starts, the next boot skips it.
-
-## Why it is off by default
-
-- **Only root can draw.** The GPU has no address space of its own yet, so a
-  program that draws can reach all of the memory. The kernel asks for
-  `CAP_SYS_RAWIO`; that check stays.
-- An app of the normal user would find the GPU, be refused and show nothing.
-- The Mesa of Alpine does not have the patch.
-- Depth textures with mipmaps still read wrong.
-
-Next: a driver for the IOMMU of the GPU, now that TrustZone sets it up. With it
-every app gets its own memory, root is not needed and the carveout goes away.

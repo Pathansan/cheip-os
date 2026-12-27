@@ -1,8 +1,10 @@
 # Lumia 950 XL (`microsoft-cityman`)
 
 Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
-touch, Wi-Fi, USB, brightness, sensors and battery level work. No sound,
-calls or camera yet, and no GPU for apps. Do not install it on a phone you need.
+touch, Wi-Fi, USB, brightness, sensors and battery level work; Adreno 430 GPU
+(with SMMUv1 IOMMU + patched Mesa) and MSM8994 camera stack (VFE IOMMU, CCI,
+CAMSS) are integrated and compile-tested. No sound or calls yet. Do not install
+it on a phone you need.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
 32 GB eMMC, microSD, 5.7" AMOLED, aarch64. Cheip OS goes on the microSD card
@@ -42,11 +44,11 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Light, proximity | work, with the DMA of their bus off | `kernel/0108` |
 | CPU speed | small cores from 768 to 1536 MHz with the voltages of Windows 10 Mobile, full speed at a touch, slower above 65 °C | `kernel/0106` |
 | Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
-| GPU (Adreno 430) | OpenGL ES 3.0 draws right, for root only and off by default: [gpu/README.md](gpu/README.md) | `kernel/0109`, `0110` |
+| GPU (Adreno 430) | OpenGL ES 3.0 with SMMUv1 IOMMU (`qcom_iommu`), on by default (`touch /var/lib/cheip/cityman-gpu-off` to disable), patched Mesa in `pmaports/mesa/`: [gpu/README.md](gpu/README.md) | `kernel/0109`, `0110`, `0111`, `pmaports/mesa/` |
+| Camera (CCI + CAMSS + VFE IOMMU) | VFE SMMUv1, CCI v1.5, CSIPHY v3.1.1, VFE 4.6, and CCS sensor shell support integrated; pending on-phone capture test | `kernel/0112`, `0113`, `0114` |
 | Charging | on its own, at the 500 mA the firmware sets: slower than the phone uses it | firmware |
 
-Missing: GPU for apps, sound, calls, SMS, mobile data, GPS, camera, vibration,
-USB host, suspend.
+Missing: sound, calls, SMS, mobile data, GPS, vibration, USB host, suspend (camera capture and GPU IOMMU pending on-phone verification).
 
 The drivers ported from Linux 5.7 come from
 [netrotion/lumia950xl-linux](https://github.com/netrotion/lumia950xl-linux)
@@ -158,9 +160,9 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
    one the firmware leaves.
 2. Charging above 500 mA: `work/charger` in lumia950xl-linux, with its
    temperature limits.
-3. GPU: a driver for its IOMMU, so that apps can use it ([gpu](gpu/README.md)).
-   Screen: MDSS, DSI and the panel are not in mainline for the MSM8994.
-4. Camera: mainline has the clocks, the I2C controller and a driver for
-   sensors of the SMIA++ kind. Missing: the MSM8994 in `camss` (its VFE is a
-   4.6) and how the sensors are powered.
+3. Screen: MDSS, DSI and the panel are not in mainline for the MSM8994. GPU
+   SMMUv1 IOMMU and packaged Mesa are integrated ([gpu](gpu/README.md)); verify
+   app rendering on the phone.
+4. Camera: CCI v1.5, CAMSS (CSIPHY v3.1.1 + VFE 4.6), and VFE IOMMU are
+   integrated (`kernel/0112`–`0114`); verify sensor probe and capture on the phone.
 5. Sound, modem: the ADSP and modem remote processors.
