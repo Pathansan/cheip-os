@@ -1,0 +1,429 @@
+Lumia 950 XL: Adreno 430 GPU driver support (A430 registers, headless render
+node, GMEM=0 auto-sysmem when OCMEM is absent, RPM clock rate fix).
+
+--- a/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a4xx_gpu.c
+@@ -18,6 +18,10 @@
+ 	 A4XX_INT0_CACHE_FLUSH_TS |        \
+ 	 A4XX_INT0_UCHE_OOB_ACCESS)
+ 
++#include <linux/dma-mapping.h>
++#include <linux/firmware/qcom/qcom_scm.h>
++#include <linux/iommu.h>
++
+ extern bool hang_debug;
+ static void a4xx_dump(struct msm_gpu *gpu);
+ static bool a4xx_idle(struct msm_gpu *gpu);
+@@ -255,7 +259,9 @@
+ 	gpu_write(gpu, REG_A4XX_UCHE_TRAP_BASE_HI, upper_32_bits(adreno_gpu->uche_trap_base));
+ 
+ 	gpu_write(gpu, REG_A4XX_CP_DEBUG, (1 << 25) |
+-			(adreno_is_a420(adreno_gpu) ? (1 << 29) : 0));
++			(adreno_is_a420(adreno_gpu) ? (1 << 29) : 0) |
++			/* no speed-up of the bootstrap on A430, as downstream */
++			(adreno_is_a430(adreno_gpu) ? (1 << 14) : 0));
+ 
+ 	/* On A430 enable SP regfile sleep for power savings */
+ 	/* TODO downstream does this for !420, so maybe applies for 405 too? */
+@@ -420,6 +426,47 @@
+ 	return IRQ_HANDLED;
+ }
+ 
++/*
++ * The ranges downstream dumps. The others (VMIDMT, XPU, VBIF) stop the whole
++ * MSM8994 when they are read.
++ */
++static const unsigned int a430_registers[] = {
++	/* RBBM */
++	0x0000, 0x0002, 0x0004, 0x0021, 0x0023, 0x0024, 0x0026, 0x0026,
++	0x0028, 0x002B, 0x002E, 0x0034, 0x0037, 0x0044, 0x0047, 0x0066,
++	0x0068, 0x0095, 0x009C, 0x0170, 0x0174, 0x01AF,
++	/* CP */
++	0x0200, 0x0226, 0x0228, 0x0233, 0x0240, 0x0258, 0x04C0, 0x04D0,
++	0x04D2, 0x04DD, 0x0500, 0x050B, 0x0578, 0x058F,
++	/* VSC */
++	0x0C00, 0x0C03, 0x0C08, 0x0C41, 0x0C50, 0x0C51,
++	/* GRAS */
++	0x0C80, 0x0C81, 0x0C88, 0x0C8F,
++	/* RB */
++	0x0CC0, 0x0CC0, 0x0CC4, 0x0CD2,
++	/* PC */
++	0x0D00, 0x0D0C, 0x0D10, 0x0D17, 0x0D20, 0x0D23,
++	/* VFD */
++	0x0E40, 0x0E4A,
++	/* VPC */
++	0x0E60, 0x0E61, 0x0E63, 0x0E68,
++	/* UCHE */
++	0x0E80, 0x0E84, 0x0E88, 0x0E95,
++	/* GRAS CTX 0 */
++	0x2000, 0x2004, 0x2008, 0x2067, 0x2070, 0x2078, 0x207B, 0x216E,
++	/* PC CTX 0 */
++	0x21C0, 0x21C6, 0x21D0, 0x21D0, 0x21D9, 0x21D9, 0x21E5, 0x21E7,
++	/* VFD CTX 0 */
++	0x2200, 0x2204, 0x2208, 0x22A9,
++	/* GRAS CTX 1 */
++	0x2400, 0x2404, 0x2408, 0x2467, 0x2470, 0x2478, 0x247B, 0x256E,
++	/* PC CTX 1 */
++	0x25C0, 0x25C6, 0x25D0, 0x25D0, 0x25D9, 0x25D9, 0x25E5, 0x25E7,
++	/* VFD CTX 1 */
++	0x2600, 0x2604, 0x2608, 0x26A9,
++	~0 /* sentinel */
++};
++
+ static const unsigned int a4xx_registers[] = {
+ 	/* RBBM */
+ 	0x0000, 0x0002, 0x0004, 0x0021, 0x0023, 0x0024, 0x0026, 0x0026,
+@@ -569,6 +616,47 @@
+ 	adreno_dump(gpu);
+ }
+ 
++#define A430_IOMMU_SEC_ID	18
++#define A430_CP_POOL_SIZE	(300 * SZ_1M)
++
++/*
++ * The IOMMU of the GPU belongs to TrustZone. Until TrustZone has set it up, the
++ * first memory access of the GPU stops the whole phone. It refuses to do so
++ * before it has memory for its own page tables. Its setup is lost with the
++ * power, so this runs at every resume; the memory is given once, for good.
++ */
++static int a430_iommu_setup(struct msm_gpu *gpu)
++{
++	static bool ptbl_done;
++	struct device *dev = &gpu->pdev->dev;
++	size_t size = 0;
++	dma_addr_t paddr;
++	void *cookie;
++	int ret;
++
++	if (!ptbl_done) {
++		ret = qcom_scm_iommu_set_cp_pool_size(0, A430_CP_POOL_SIZE);
++		if (ret)
++			return ret;
++		ret = qcom_scm_iommu_secure_ptbl_size(0, &size);
++		if (ret)
++			return ret;
++		cookie = dma_alloc_attrs(dev, size, &paddr, GFP_KERNEL,
++					 DMA_ATTR_NO_KERNEL_MAPPING);
++		if (!cookie)
++			return -ENOMEM;
++		ret = qcom_scm_iommu_secure_ptbl_init(paddr, size, 0);
++		if (ret) {
++			dma_free_attrs(dev, size, cookie, paddr,
++				       DMA_ATTR_NO_KERNEL_MAPPING);
++			return ret;
++		}
++		ptbl_done = true;
++	}
++
++	return qcom_scm_restore_sec_cfg(A430_IOMMU_SEC_ID, 0);
++}
++
+ static int a4xx_pm_resume(struct msm_gpu *gpu) {
+ 	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
+ 	int ret;
+@@ -576,32 +664,46 @@
+ 	ret = msm_gpu_pm_resume(gpu);
+ 	if (ret)
+ 		return ret;
++	if (adreno_is_a430(adreno_gpu) && !device_iommu_mapped(&gpu->pdev->dev)) {
++		ret = a430_iommu_setup(gpu);
++		if (ret) {
++			DRM_DEV_ERROR(gpu->dev->dev, "TrustZone refused the GPU IOMMU: %d\n", ret);
++			msm_gpu_pm_suspend(gpu);
++			return ret;
++		}
++	}
+ 
+ 	if (adreno_is_a430(adreno_gpu)) {
+-		unsigned int reg;
++		unsigned int reg, tries = 0;
+ 		/* Set the default register values; set SW_COLLAPSE to 0 */
+ 		gpu_write(gpu, REG_A4XX_RBBM_POWER_CNTL_IP, 0x778000);
+ 		do {
+ 			udelay(5);
+ 			reg = gpu_read(gpu, REG_A4XX_RBBM_POWER_STATUS);
+-		} while (!(reg & A4XX_RBBM_POWER_CNTL_IP_SP_TP_PWR_ON));
++		} while (!(reg & A4XX_RBBM_POWER_CNTL_IP_SP_TP_PWR_ON) &&
++			 ++tries < 20000);
++		if (tries >= 20000) {
++			DRM_DEV_ERROR(gpu->dev->dev, "SP/TP did not power on (0x%x)\n", reg);
++			msm_gpu_pm_suspend(gpu);
++			return -ETIMEDOUT;
++		}
+ 	}
+ 	return 0;
+ }
+ 
+ static int a4xx_pm_suspend(struct msm_gpu *gpu) {
+ 	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
+-	int ret;
+-
+-	ret = msm_gpu_pm_suspend(gpu);
+-	if (ret)
+-		return ret;
+ 
++	/*
++	 * Before the clocks go: on the MSM8994 a register access without them
++	 * stops the whole phone.
++	 */
+ 	if (adreno_is_a430(adreno_gpu)) {
+ 		/* Set the default register values; set SW_COLLAPSE to 1 */
+ 		gpu_write(gpu, REG_A4XX_RBBM_POWER_CNTL_IP, 0x778001);
+ 	}
+-	return 0;
++
++	return msm_gpu_pm_suspend(gpu);
+ }
+ 
+ static int a4xx_get_timestamp(struct msm_gpu *gpu, uint64_t *value)
+@@ -627,9 +729,31 @@
+ 	return ring->memptrs->rptr;
+ }
+ 
++static int a4xx_get_param(struct msm_gpu *gpu, struct msm_file_private *ctx,
++			  uint32_t param, uint64_t *value, uint32_t *len)
++{
++	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
++	struct a4xx_gpu *a4xx_gpu = to_a4xx_gpu(adreno_gpu);
++
++	/*
++	 * When OCMEM/GMEM is unavailable (e.g. MSM8994 without OCMEM),
++	 * report GMEM_SIZE = 0 so userspace (Mesa freedreno) automatically
++	 * uses sysmem rendering without needing FD_MESA_DEBUG=sysmem.
++	 */
++	if (param == MSM_PARAM_GMEM_SIZE && adreno_is_a430(adreno_gpu) &&
++	    !a4xx_gpu->ocmem.hdl) {
++		if (*len != 0)
++			return -EINVAL;
++		*value = 0;
++		return 0;
++	}
++
++	return adreno_get_param(gpu, ctx, param, value, len);
++}
++
+ static const struct adreno_gpu_funcs funcs = {
+ 	.base = {
+-		.get_param = adreno_get_param,
++		.get_param = a4xx_get_param,
+ 		.set_param = adreno_set_param,
+ 		.hw_init = a4xx_hw_init,
+ 		.pm_suspend = a4xx_pm_suspend,
+@@ -686,9 +810,11 @@
+ 
+ 	adreno_gpu->registers = adreno_is_a405(adreno_gpu) ? a405_registers :
+ 							     a4xx_registers;
++	if (adreno_is_a430(adreno_gpu))
++		adreno_gpu->registers = a430_registers;
+ 
+ 	/* if needed, allocate gmem: */
+-	ret = adreno_gpu_ocmem_init(dev->dev, adreno_gpu,
++	ret = adreno_gpu_ocmem_init(&pdev->dev, adreno_gpu,
+ 				    &a4xx_gpu->ocmem);
+ 	if (ret)
+ 		goto fail;
+--- a/drivers/gpu/drm/msm/adreno/adreno_device.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_device.c
+@@ -282,6 +282,45 @@
+ 	platform_device_register_full(&dummy_info);
+ }
+ 
++/*
++ * Cheip OS (Lumia MSM8x26): the screen is the UEFI framebuffer (simpledrm) and
++ * MDSS stays disabled, so nothing creates the msm master device. Without an
++ * enabled display controller, register the headless one, as on imx5: the GPU
++ * then shows up as a render-only DRM device next to simpledrm.
++ */
++static bool adreno_display_enabled(void)
++{
++	static const char * const compat[] = {
++		"qcom,mdss", "qcom,mdp5", "qcom,mdp4", "qcom,sdm845-mdss",
++	};
++	struct device_node *np;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(compat); i++) {
++		for_each_compatible_node(np, NULL, compat[i]) {
++			/* A child (mdp5) of a disabled mdss has no status of its
++			 * own: it counts only if every parent is enabled too */
++			struct device_node *p = of_node_get(np);
++			bool on = true;
++
++			while (p && on) {
++				struct device_node *up = of_get_parent(p);
++
++				if (up && !of_device_is_available(p))
++					on = false;
++				of_node_put(p);
++				p = up;
++			}
++			of_node_put(p);
++			if (on) {
++				of_node_put(np);
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
+ static int adreno_probe(struct platform_device *pdev)
+ {
+ 
+@@ -291,8 +330,11 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	if (of_device_is_compatible(pdev->dev.of_node, "amd,imageon"))
++	if (of_device_is_compatible(pdev->dev.of_node, "amd,imageon") ||
++	    !adreno_display_enabled()) {
++		dev_info(&pdev->dev, "no display controller enabled: headless GPU\n");
+ 		adreno_device_register_headless();
++	}
+ 
+ 	return 0;
+ }
+--- a/drivers/gpu/drm/msm/msm_gem.c
++++ b/drivers/gpu/drm/msm/msm_gem.c
+@@ -22,10 +22,19 @@
+ #include "msm_gpu.h"
+ #include "msm_mmu.h"
+ 
++/* Cheip OS: when the VRAM carveout is full, take the buffer from CMA on
++ * its own instead of failing with -ENOSPC (the browser drawing a video on
++ * the GPU filled the 192 MB carveout and every app lost its drawing) */
++static bool vram_overflow = true;
++MODULE_PARM_DESC(vram_overflow, "Without IOMMU: buffers that do not fit in the VRAM carveout come from CMA");
++module_param(vram_overflow, bool, 0600);
++
+ static dma_addr_t physaddr(struct drm_gem_object *obj)
+ {
+ 	struct msm_gem_object *msm_obj = to_msm_bo(obj);
+ 	struct msm_drm_private *priv = obj->dev->dev_private;
++	if (msm_obj->cma_cookie)
++		return msm_obj->cma_paddr;
+ 	return (((dma_addr_t)msm_obj->vram_node->start) << PAGE_SHIFT) +
+ 			priv->vram.paddr;
+ }
+@@ -151,6 +160,16 @@
+ 	spin_lock(&priv->vram.lock);
+ 	ret = drm_mm_insert_node(&priv->vram.mm, msm_obj->vram_node, npages);
+ 	spin_unlock(&priv->vram.lock);
++	if (ret && vram_overflow) {
++		/* the same kind of memory as the carveout itself (msm_init_vram) */
++		void *cookie = dma_alloc_attrs(obj->dev->dev, (size_t)npages << PAGE_SHIFT,
++				&msm_obj->cma_paddr, GFP_KERNEL | __GFP_NOWARN,
++				DMA_ATTR_NO_KERNEL_MAPPING | DMA_ATTR_WRITE_COMBINE);
++		if (cookie) {
++			msm_obj->cma_cookie = cookie;
++			ret = 0;
++		}
++	}
+ 	if (ret) {
+ 		kvfree(p);
+ 		return ERR_PTR(ret);
+@@ -217,9 +236,15 @@
+ 	struct msm_gem_object *msm_obj = to_msm_bo(obj);
+ 	struct msm_drm_private *priv = obj->dev->dev_private;
+ 
+-	spin_lock(&priv->vram.lock);
+-	drm_mm_remove_node(msm_obj->vram_node);
+-	spin_unlock(&priv->vram.lock);
++	if (msm_obj->cma_cookie) {
++		dma_free_attrs(obj->dev->dev, obj->size, msm_obj->cma_cookie,
++				msm_obj->cma_paddr, DMA_ATTR_NO_KERNEL_MAPPING | DMA_ATTR_WRITE_COMBINE);
++		msm_obj->cma_cookie = NULL;
++	} else {
++		spin_lock(&priv->vram.lock);
++		drm_mm_remove_node(msm_obj->vram_node);
++		spin_unlock(&priv->vram.lock);
++	}
+ 
+ 	kvfree(msm_obj->pages);
+ }
+--- a/drivers/gpu/drm/msm/msm_gem.h
++++ b/drivers/gpu/drm/msm/msm_gem.h
+@@ -107,6 +107,11 @@
+ 	 */
+ 	struct drm_mm_node *vram_node;
+ 
++	/* Cheip OS: a buffer that did not fit in the VRAM carveout, taken
++	 * from CMA on its own (contiguous, like the carveout): */
++	void *cma_cookie;
++	dma_addr_t cma_paddr;
++
+ 	char name[32]; /* Identifier to print for the debugfs files */
+ 
+ 	/* userspace metadata backchannel */
+--- a/drivers/gpu/drm/msm/msm_gem_shrinker.c
++++ b/drivers/gpu/drm/msm/msm_gem_shrinker.c
+@@ -46,6 +46,11 @@
+ static bool
+ purge(struct drm_gem_object *obj)
+ {
++	/* VRAM carveout buffers (msm.vram=, no IOMMU) have no shmem file:
++	 * msm_gem_purge() would truncate obj->filp and oops on NULL. */
++	if (!obj->filp)
++		return false;
++
+ 	if (!is_purgeable(to_msm_bo(obj)))
+ 		return false;
+ 
+@@ -60,6 +65,9 @@
+ static bool
+ evict(struct drm_gem_object *obj)
+ {
++	if (!obj->filp)
++		return false;
++
+ 	if (is_unevictable(to_msm_bo(obj)))
+ 		return false;
+ 
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -57,14 +57,43 @@
+ 
+ static int enable_clk(struct msm_gpu *gpu)
+ {
+-	if (gpu->core_clk && gpu->fast_rate)
++	int ret;
++
++	if (gpu->core_clk && gpu->fast_rate) {
++		struct clk *src = clk_get_parent(gpu->core_clk);
++
+ 		dev_pm_opp_set_rate(&gpu->pdev->dev, gpu->fast_rate);
++		/*
++		 * Cheip OS (MSM8226, MSM8994): the core clock is a branch of the RPM
++		 * gfx3d clock and does not pass the rate up, so the RPM vote
++		 * stayed at the boot handoff value. Vote the OPP rate on the
++		 * source itself
++		 */
++		if (src) {
++			int r = clk_set_rate(src, gpu->fast_rate);
++
++			pr_info_once("cheip: gpu clock source set to %u (ret %d), reads %lu\n",
++				     gpu->fast_rate, r, clk_get_rate(src));
++		}
++	}
+ 
+ 	/* Set the RBBM timer rate to 19.2Mhz */
+ 	if (gpu->rbbmtimer_clk)
+ 		clk_set_rate(gpu->rbbmtimer_clk, 19200000);
+ 
+-	return clk_bulk_prepare_enable(gpu->nr_clocks, gpu->grp_clks);
++	ret = clk_bulk_prepare_enable(gpu->nr_clocks, gpu->grp_clks);
++	if (ret)
++		return ret;
++
++	/*
++	 * The RPM clock driver drops a rate that is set while the clock is off
++	 * and votes for the maximum when it is enabled: set it again now.
++	 */
++	if (gpu->core_clk && gpu->fast_rate)
++		clk_set_rate(clk_get_parent(gpu->core_clk) ?: gpu->core_clk,
++			     gpu->fast_rate);
++
++	return 0;
+ }
+ 
+ static int disable_clk(struct msm_gpu *gpu)

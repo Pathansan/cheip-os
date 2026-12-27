@@ -1,0 +1,54 @@
+# Kernel of the Lumia 950 XL (microsoft-cityman) for trying on the phone.
+# Starts when its patches change. The compiler cache makes repeat builds quick.
+# The result is an artifact of the run: nothing is released.
+name: Lumia 950 XL kernel
+
+on:
+  push:
+    branches: ["kernel/microsoft-cityman*"]
+    paths: ["devices/microsoft-cityman/kernel/**", ".github/workflows/kernel-cityman.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-cityman-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LINUX_TAG: v6.16
+  LINUX_COMMIT: 038d61fd642278bab63ee8ef722c50d10ab01e8f
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux source
+        run: |
+          git clone -q --depth 1 --branch "$LINUX_TAG" https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git src \
+            || { rm -rf src; git clone -q --depth 1 --branch "$LINUX_TAG" https://github.com/torvalds/linux.git src; }
+          test "$(git -C src rev-parse HEAD)" = "$LINUX_COMMIT"
+          rm -rf src/.git
+      # saved only when the patches changed: the cache space is shared
+      - uses: actions/cache@v4
+        with:
+          path: ccache
+          key: kernel-cityman-v1-${{ hashFiles('devices/microsoft-cityman/kernel/**') }}
+          restore-keys: kernel-cityman-v1-
+      - name: Build tools
+        run: docker build -t kbuild -f devices/microsoft-cityman/kernel/ci/Containerfile devices/microsoft-cityman/kernel/ci
+      - name: Kernel, device tree, GPU driver
+        run: |
+          mkdir -p ccache out
+          docker run --rm -e BUILD_TAG="ci${{ github.run_number }}" \
+            -v "$PWD/src:/src" -v "$PWD/ccache:/ccache" -v "$PWD/out:/out" \
+            -v "$PWD/devices/microsoft-cityman/kernel:/k:ro" kbuild bash /k/ci/build.sh
+          sudo chown -R "$(id -u):$(id -g)" ccache out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cityman-kernel-ci${{ github.run_number }}
+          path: out/
+          retention-days: 30

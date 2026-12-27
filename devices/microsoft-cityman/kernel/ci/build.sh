@@ -1,0 +1,27 @@
+#!/bin/bash
+# Lumia 950 XL: kernel, device tree and GPU driver, for trying on the phone.
+# Runs in the container of ci/Containerfile:
+#   /src  a clean Linux 6.16 without its .git (that would change the version)
+#   /k    this repository's devices/microsoft-cityman/kernel, read only
+#   /out  the result          /ccache  the compiler cache
+# The base config is the one of the kernel that runs on the phone.
+set -euo pipefail
+cd /src
+for p in /k/0*.patch; do echo "== ${p##*/}"; patch -p1 -N < "$p"; done
+cp /k/ci/config .config
+export CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G CCACHE_COMPILERCHECK=content
+export KBUILD_BUILD_USER=cheip KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION="${BUILD_TAG:-ci}"
+# only the modules listed below are linked, so symbols of the others are missing
+m() { make -j"$(nproc)" ARCH=arm64 LLVM=1 CC="ccache clang" HOSTLDFLAGS=-fuse-ld=lld KBUILD_MODPOST_WARN=1 "$@"; }
+ccache -z >/dev/null
+m olddefconfig
+DTB=qcom/msm8994-msft-lumia-octagon-cityman.dtb
+m vmlinuz.efi "$DTB"
+m drivers/gpu/drm/msm/msm.ko
+[ "$(cat include/config/kernel.release)" = 6.16.0 ] || { echo "wrong kernel version, the phone's modules would not load"; exit 1; }
+mkdir -p /out
+cp arch/arm64/boot/vmlinuz.efi "arch/arm64/boot/dts/$DTB" .config /out/
+mv /out/.config /out/config
+llvm-strip --strip-debug -o /out/msm.ko drivers/gpu/drm/msm/msm.ko
+(cd /out && sha256sum vmlinuz.efi ./*.dtb msm.ko config > SHA256SUMS && cat SHA256SUMS)
+ccache -s
