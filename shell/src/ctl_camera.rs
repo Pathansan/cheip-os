@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::camera::{self, CamInfo, Preview, Rec, Still};
@@ -79,9 +79,26 @@ fn push_labels(ui: &AppWindow, s: &St) {
     c.set_has_flash(!cam.front && camera::torch_led().is_some());
 }
 
+/// Previews that are still being shut down: the camera is free at zero
+static CLOSING: AtomicUsize = AtomicUsize::new(0);
+
+/// Closing the camera takes seconds on a slow phone: off the interface
+/// thread. Whoever opens it next waits for `CLOSING` (or `wait_closed`).
 fn stop_preview(s: &mut St) {
     if let Some(p) = s.preview.take() {
-        p.finish();
+        CLOSING.fetch_add(1, Ordering::AcqRel);
+        std::thread::spawn(move || {
+            p.finish();
+            CLOSING.fetch_sub(1, Ordering::AcqRel);
+        });
+    }
+}
+
+/// Not on the interface thread
+fn wait_closed() {
+    let t0 = Instant::now();
+    while CLOSING.load(Ordering::Acquire) > 0 && t0.elapsed() < Duration::from_secs(8) {
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -125,7 +142,13 @@ fn start_preview(ui: &AppWindow, s: &mut St) {
 
 fn start_recording(ui: &AppWindow, s: &mut St) {
     let Some(cam) = s.cams.get(s.idx).cloned() else { return };
-    stop_preview(s);
+    if CLOSING.load(Ordering::Acquire) > 0 {
+        return;
+    }
+    // here the camera is needed again at once
+    if let Some(p) = s.preview.take() {
+        p.finish();
+    }
     let path = camera::new_path("Videos", "VID", "mp4");
     s.ui_rot = crate::ctl_rotate::current();
     let rot = total_rot(&cam, s.ui_rot);
@@ -192,6 +215,7 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
         if flash {
             camera::set_torch(true);
         }
+        wait_closed();
         let got = Still::grab(&cam, 8);
         if flash {
             camera::set_torch(false);
@@ -332,7 +356,7 @@ fn tick() {
             }
             return;
         }
-        if CAPTURING.load(Ordering::Acquire) || s.retry_at.is_some_and(|t| Instant::now() < t) {
+        if CAPTURING.load(Ordering::Acquire) || CLOSING.load(Ordering::Acquire) > 0 || s.retry_at.is_some_and(|t| Instant::now() < t) {
             return;
         }
         start_preview(&ui, &mut s);
