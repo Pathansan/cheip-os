@@ -15,6 +15,7 @@ source="
 	cityman-adsp.conf
 	cityman-ath10k.conf
 	cityman-gpu.conf
+	cityman-wifi.conf
 	60-cityman.conf
 	61-cityman-flash.rules
 	cityman.start
@@ -29,7 +30,8 @@ source="
 package() {
 	install -Dm644 -t "$pkgdir"/var/lib/cheip "$srcdir"/shell.env "$srcdir"/renderer
 	install -Dm755 "$srcdir"/device-gpu "$pkgdir"/usr/libexec/cheip/device-gpu
-	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-*.conf
+	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
+	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
 	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
 	install -Dm644 "$srcdir"/61-cityman-flash.rules "$pkgdir"/etc/udev/rules.d/61-cityman-flash.rules
 	install -Dm755 -t "$pkgdir"/etc/local.d "$srcdir"/cityman*.start

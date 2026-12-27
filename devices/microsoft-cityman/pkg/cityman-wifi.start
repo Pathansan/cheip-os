@@ -1,4 +1,12 @@
 #!/bin/sh
 # Lumia 950 XL: on some starts nothing loads the Wi-Fi driver although the chip is there
 [ -e /sys/class/net/wlan0 ] || modprobe ath10k_pci
+# The kernel starts with the PCIe link always awake (pcie_aspm.policy=performance).
+# Once Wi-Fi runs, let the link sleep between packets: about 0.1 W less.
+(
+	n=0
+	while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 60 ]; do sleep 1; n=$((n + 1)); done
+	sleep 5
+	[ -e /sys/class/net/wlan0 ] && echo powersave > /sys/module/pcie_aspm/parameters/policy
+) >/dev/null 2>&1 &
 exit 0

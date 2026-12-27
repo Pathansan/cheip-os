@@ -1,0 +1,102 @@
+Lumia 950 XL: the cores switch off while they wait
+
+The firmware takes PSCI CPU_SUSPEND in the original format: 0x10003 switches a
+core off, on both clusters. The timer of a sleeping core stops; the memory
+mapped one wakes it. At rest the cores are off about 85 % of the time.
+
+The battery driver gets a parameter for the time between two readings
+(poll_ms), to measure such things on the phone.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -480,3 +480,68 @@
+ &blsp2_spi4 {
+ 	status = "disabled";
+ };
++
++/*
++ * The firmware switches a core off while it waits. PSCI 1.0 with the original
++ * format of the parameter; the times are those of Windows 10 Mobile (PEP0 NIDL)
++ * and of Qualcomm's 3.10 kernel.
++ */
++/ {
++	cpus {
++		idle-states {
++			entry-method = "psci";
++
++			little_sleep: cpu-sleep-0 {
++				compatible = "arm,idle-state";
++				idle-state-name = "little-power-down";
++				arm,psci-suspend-param = <0x00010003>;
++				entry-latency-us = <200>;
++				exit-latency-us = <300>;
++				min-residency-us = <2700>;
++				local-timer-stop;
++			};
++
++			big_sleep: cpu-sleep-1 {
++				compatible = "arm,idle-state";
++				idle-state-name = "big-power-down";
++				arm,psci-suspend-param = <0x00010003>;
++				entry-latency-us = <300>;
++				exit-latency-us = <475>;
++				min-residency-us = <3300>;
++				local-timer-stop;
++			};
++		};
++	};
++};
++
++&cpu0 {
++	cpu-idle-states = <&little_sleep>;
++};
++
++&cpu1 {
++	cpu-idle-states = <&little_sleep>;
++};
++
++&cpu2 {
++	cpu-idle-states = <&little_sleep>;
++};
++
++&cpu3 {
++	cpu-idle-states = <&little_sleep>;
++};
++
++&cpu4 {
++	cpu-idle-states = <&big_sleep>;
++};
++
++&cpu5 {
++	cpu-idle-states = <&big_sleep>;
++};
++
++&cpu6 {
++	cpu-idle-states = <&big_sleep>;
++};
++
++&cpu7 {
++	cpu-idle-states = <&big_sleep>;
++};
+--- a/drivers/power/supply/pmi8994_lumia_battery.c
++++ b/drivers/power/supply/pmi8994_lumia_battery.c
+@@ -66,6 +66,10 @@
+ 	int last_cap, last_status, last_usb;
+ };
+ 
++static unsigned int poll_ms = LUMIA_POLL_MS;
++module_param(poll_ms, uint, 0644);
++MODULE_PARM_DESC(poll_ms, "time between two readings of the fuel gauge");
++
+ static int lumia_batt_usb_present(struct lumia_batt *lb, int *present)
+ {
+ 	unsigned int v;
+@@ -324,7 +328,7 @@
+ 	lb->last_cap = cap;
+ 	lb->last_status = status;
+ 	lb->last_usb = usb;
+-	schedule_delayed_work(&lb->poll, msecs_to_jiffies(LUMIA_POLL_MS));
++	schedule_delayed_work(&lb->poll, msecs_to_jiffies(max(poll_ms, 1000U)));
+ }
+ 
+ static int lumia_batt_probe(struct platform_device *pdev)

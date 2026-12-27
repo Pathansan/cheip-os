@@ -156,7 +156,8 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
 
 ## Open work, in this order
 
-1. Idle states of the cores and suspend: the phone uses too much power at rest.
+1. Deeper sleep: the cores switch off, but not their caches, the buses and the
+   memory.
 2. The modem remote processor, then calls, SMS and mobile data.
 3. Microphone, earpiece and headphones: the WCD9330 on SLIMbus.
 4. The screen itself: MDSS, DSI and the panel, to switch it off for real.
