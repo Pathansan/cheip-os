@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds what the Lumia 950 XL needs besides the shared system: the
-# msm8994 kernel with the patches of kernel/ and its two packages.
+# msm8994 kernel with the patches of kernel/, libcamera and its two packages.
 #   build.sh <pmaports-dir> <repo-dir>
 # pmbootstrap must be installed and initialised. Contains no vendor files.
 set -eu
@@ -11,4 +11,5 @@ pmbootstrap checksum device-microsoft-cityman
 pmbootstrap checksum cheip-device-microsoft-cityman
 # --force: the mirror may have a kernel of the same version without the patches
 pmbootstrap -y build --force --arch aarch64 linux-postmarketos-qcom-msm8994
+pmbootstrap -y build --arch aarch64 libcamera
 pmbootstrap -y build --arch aarch64 device-microsoft-cityman cheip-device-microsoft-cityman

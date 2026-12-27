@@ -2,6 +2,7 @@
 # Prepares the Lumia 950 XL packages inside a pmaports clone.
 #   prepare-aports.sh <pmaports-dir> <repo-dir>
 # - linux-postmarketos-qcom-msm8994: the patches and options of kernel/.
+# - libcamera: ours, which knows the two cameras, in place of pmaports' own.
 # - device-microsoft-cityman and cheip-device-microsoft-cityman: copied.
 # Safe to run twice: the image workflow calls it, then build.sh does again.
 set -eu
@@ -36,7 +37,9 @@ open(path, "w").write(t)
 PY
 
 rm -rf "$PMA/device/testing/device-microsoft-cityman" "$PMA/cheip/cheip-device-microsoft-cityman"
+rm -rf "$PMA/temp/libcamera" "$PMA/device/testing/libcamera"
 mkdir -p "$PMA/cheip"
+cp -r "$DEV/libcamera" "$PMA/device/testing/"
 cp -r "$DEV/device-microsoft-cityman" "$PMA/device/testing/"
 cp -r "$DEV/pkg" "$PMA/cheip/cheip-device-microsoft-cityman"
 echo "prepared: $K"

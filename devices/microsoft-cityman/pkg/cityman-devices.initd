@@ -1,0 +1,59 @@
+#!/sbin/openrc-run
+# Lumia 950 XL: now and then one device event gets stuck in udev at the start.
+# The start then waits for it, two minutes if nobody limits that (see
+# conf.d/udev-settle), and the device stays without driver or without the group
+# that lets the shell open it: no camera, no flashlight, no Wi-Fi until the
+# next start. Ask again for what was missed, before the shell looks for it.
+
+description="Second look at devices udev has missed"
+
+depend() {
+	need udev
+	after udev-trigger udev-settle
+	before modules
+	keyword -containers
+}
+
+missed() {
+	local d m
+	for d in /sys/bus/platform/devices/* /sys/bus/pci/devices/* /sys/bus/i2c/devices/*-*; do
+		[ -e "$d/driver" ] && continue
+		# these two are not needed, the signal processors start later on
+		case "$d" in */efivars.*|*/rtc-efi.*|*.remoteproc) continue ;; esac
+		m=$(cat "$d/modalias" 2>/dev/null)
+		[ -n "$m" ] && m=$(modprobe -R "$m" 2>/dev/null | head -n 1 | tr - _)
+		# with its driver loaded the device waits for something else
+		[ -n "$m" ] && ! grep -q "^$m " /proc/modules && {
+			echo "cityman-devices: no driver for ${d##*/}" > /dev/kmsg
+			return 0
+		}
+	done
+	for d in /dev/media[0-9]* /dev/video[0-9]* /dev/v4l-subdev[0-9]* /dev/snd/control*; do
+		[ -c "$d" ] && [ "$(stat -c %g "$d")" = 0 ] && {
+			echo "cityman-devices: nobody may open $d" > /dev/kmsg
+			return 0
+		}
+	done
+	return 1
+}
+
+again() {
+	echo "cityman-devices: udev is stuck, starting it again" > /dev/kmsg
+	start-stop-daemon --stop --signal KILL --exec /sbin/udevd
+	start-stop-daemon --start --background --make-pidfile \
+		--pidfile /run/udev.pid --exec /sbin/udevd
+	sleep 1
+}
+
+start() {
+	local n=0
+	ebegin "Looking for devices udev has missed"
+	udevadm settle --timeout=1 || again
+	while [ $n -lt 3 ] && missed; do
+		n=$((n + 1))
+		[ $n -eq 2 ] && again
+		udevadm trigger --action=add --type=devices
+		udevadm settle --timeout=8
+	done
+	eend 0
+}

@@ -1,0 +1,112 @@
+# pmaports' temp/libcamera (libcamera 0.8.0, versioned 9999 + 0.8.0), cut down
+# to what the Lumia 950 XL needs: the simple pipeline with the software ISP, the
+# GStreamer source for the camera app, and what it has to know of the two
+# sensors. build.sh puts it in place of temp/libcamera; pkgrel starts at 100 so
+# it wins over the binary package.
+pkgname=libcamera
+_pkgver=0.8.0
+pkgver=9999$_pkgver
+pkgrel=101
+pkgdesc="Linux camera framework (Lumia 950 XL cameras)"
+url="https://libcamera.org/"
+arch="aarch64"
+license="LGPL-2.1-or-later AND GPL-2.0-or-later"
+# upstream calls 'date' with a non-POSIX option so we pull in coreutils
+makedepends="
+	coreutils
+	eudev-dev
+	glib-dev
+	gst-plugins-base-dev
+	gnutls-dev
+	libevent-dev
+	libunwind-dev
+	libyuv-dev
+	linux-headers
+	meson
+	py3-jinja2
+	py3-ply
+	py3-yaml
+	yaml-dev
+	"
+subpackages="
+	$pkgname-dev
+	$pkgname-gstreamer
+	$pkgname-ipa
+	$pkgname-tools
+	$pkgname-v4l2
+	"
+source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libcamera-v$_pkgver.tar.gz
+	0001-know-the-cameras-of-the-Lumia-950-XL.patch
+	"
+builddir="$srcdir/$pkgname-v$_pkgver"
+# manual strip because ipa .sign files depend on the file contents
+options="!strip !check"
+
+build() {
+	abuild-meson \
+		-Dpipelines=simple \
+		-Dipas=softisp \
+		-Dcam=enabled \
+		-Dv4l2=enabled \
+		-Dgstreamer=enabled \
+		-Dqcam=disabled \
+		-Dpycamera=disabled \
+		-Dlc-compliance=disabled \
+		-Dtracing=disabled \
+		-Ddocumentation=disabled \
+		-Dtest=false \
+		-Dwerror=false \
+		. output
+	meson compile -C output
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+
+	scanelf --recursive \
+		--nobanner \
+		--etype "ET_DYN,ET_EXEC" \
+		--format "%F" \
+		"$pkgdir" \
+		| while read -r file; do
+			strip "$file"
+	done
+}
+
+ipa() {
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install_if="$pkgname=$pkgver-r$pkgrel"
+
+	amove usr/lib/libcamera/ipa
+	amove usr/share/libcamera/ipa
+
+	# sign the stripped ipa modules
+	local ipa
+	for ipa in "$subpkgdir"/usr/lib/libcamera/ipa/ipa*.so; do
+		msg "signing $ipa"
+		"$builddir"/src/ipa/ipa-sign.sh \
+			"$(find "$builddir"/output -type f -iname "*ipa-priv-key.pem")" \
+			"$ipa" \
+			"$ipa".sign
+	done
+}
+
+gstreamer() {
+	depends=""
+	amove usr/lib/gstreamer-1.0
+}
+
+v4l2() {
+	depends=""
+	amove usr/libexec/libcamera/v4l2-compat.so
+}
+
+tools() {
+	depends=""
+	amove usr/bin/cam
+}
+
+sha512sums="
+21ada092a1944c3476e0a254fe82d2775d2eb833d931dd051bd551a9f12ae596b3cd57f3792335d4ad86479e2247d23056d30e2631aa620897d067002c88e060  libcamera-v0.8.0.tar.gz
+fa80d52b59791b2e22208253a246494e9e499b2e71e8bc6151fb7638b238c0ff2e5a9c3f81e55b6012449b62976d916338498cf78be62aee96c68e7c2b9b7f2e  0001-know-the-cameras-of-the-Lumia-950-XL.patch
+"

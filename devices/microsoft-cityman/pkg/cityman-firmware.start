@@ -7,11 +7,14 @@
 #   qcdsp1v28994.mbn - MBA single-PT_LOAD ELF32 wrapping signed MBN v3 MBA
 #   qcdsp28994.mbn   - MPSS unified ELF32 (relocatable, 90 MiB -> mpss_mem)
 #   qccpe8994.mbn    - optional WCD9330 CPE firmware (copied if present)
+#   0A2140*.dcc, 0AEACA*.dcc - settings of the front and the rear camera sensor
 
 FW=/lib/firmware/qcom/msm8994/cityman
 DONE=/var/lib/cheip/cityman-subsys-fw
 
-[ -e "$DONE" ] && exit 0
+CAMDONE=/var/lib/cheip/cityman-camera-fw
+
+[ -e "$DONE" ] && [ -e "$CAMDONE" ] && exit 0
 
 part() {
 	for u in /sys/class/block/mmcblk*p*/uevent; do
@@ -46,6 +49,18 @@ if mount -t ntfs3 -o ro "$DEV" "$M"; then
 		src=$(find "$M/Windows/System32" -maxdepth 3 -iname qccpe8994.mbn -type f 2>/dev/null | head -n 1)
 		[ -n "$src" ] && cp "$src" "$FW/qccpe8994.mbn.new" && mv "$FW/qccpe8994.mbn.new" "$FW/qccpe8994.mbn"
 		rm -f "$FW/qccpe8994.mbn.new"
+	fi
+	if [ ! -e "$CAMDONE" ]; then
+		cam=1
+		for src in "$M"/Windows/System32/Drivers/0A2140*.dcc "$M"/Windows/System32/Drivers/0AEACA*.dcc; do
+			[ -s "$src" ] || continue
+			cp "$src" "$FW/dcc.new" && mv "$FW/dcc.new" "$FW/${src##*/}" || cam=0
+		done
+		rm -f "$FW/dcc.new"
+		if [ "$cam" -eq 1 ]; then
+			mkdir -p /var/lib/cheip
+			touch "$CAMDONE"
+		fi
 	fi
 	umount "$M"
 	if [ "$ok" -eq 1 ]; then

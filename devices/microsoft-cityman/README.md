@@ -32,8 +32,9 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Screen | firmware picture at 1080x1920 | simpledrm |
 | GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell draws on it. If it freezes the start, the next one draws on the CPU | `kernel/0109` to `0112` |
 | Loudspeaker | works, heard by the owner of the phone. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117`, `kernel/0122` |
-| Cameras | front 5 MP, rear 20 MP, in the Camera app: preview, photo. Checked with the test pictures of the sensors and in a dark room; focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119`, `kernel/0123` |
+| Cameras | front 5 MP, rear 20 MP, in the Camera app: preview at 30 a second, photos at full size. The clean picture needs the maker's settings, copied from the phone's own Windows. Focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119`, `kernel/0123`, `kernel/0125`, `libcamera/` |
 | Modem | starts by itself about 30 seconds after the power key, answers for 2G, 3G and 4G and reports a missing SIM. Not tried with a SIM: network, SMS, calls, data. Its settings are only read, never written. Needs the modem firmware, copied from the phone's own Windows | `kernel/0116`, `pkg/cityman-modem.start` |
+| Start | a device whose driver got lost in the start is found and started again (`cityman-devices`); a stuck device search no longer holds the start up for two minutes | `pkg/cityman-devices.initd` |
 | Random numbers | from the chip, ready after 3 seconds | `kernel/0115` |
 | Flashlight | the white light at the back, from the button in the shell; checked with the rear camera | `kernel/0124` |
 | Vibration | works, in three strengths (measured with the motion sensor) | `kernel/0121` |

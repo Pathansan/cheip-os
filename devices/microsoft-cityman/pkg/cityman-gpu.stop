@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lumia 950 XL: a shutdown that gets here is no freeze of the GPU (see device-gpu)
+rm -f /var/lib/cheip/cityman-gpu-trying
+exit 0

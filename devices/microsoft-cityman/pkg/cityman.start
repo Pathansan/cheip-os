@@ -5,6 +5,14 @@
 # big ones cannot be added later: started with 4, the kernel refuses them with
 # "Detected conflict for capability 68 (Spectre-v2)".
 
+# A device event that gets stuck in udev holds up the start for two minutes: 15
+# seconds are enough, cityman-devices looks after what is left (next start on).
+grep -q '^udev_settle_timeout=' /etc/conf.d/udev-settle 2>/dev/null ||
+	echo 'udev_settle_timeout=15' >> /etc/conf.d/udev-settle
+
+# A picture of the rear camera takes 86 MB, the kernel allows 64 for one buffer
+echo 128 > /sys/module/udmabuf/parameters/size_limit_mb 2>/dev/null
+
 # The block device of an eMMC partition of the phone, by its name
 part() {
 	for u in /sys/class/block/mmcblk*p*/uevent; do
