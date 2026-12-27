@@ -16,7 +16,7 @@ CARD=Lumia950XL
 	done
 	sleep 1
 	set_ctl() { amixer -q -c "$CARD" cset name="$1" "$2" || logger -t cityman-audio "$1 failed"; }
-	set_ctl "PRI_MI2S_RX Audio Mixer MultiMedia1" 1
+	set_ctl "QUAT_MI2S_RX Audio Mixer MultiMedia1" 1
 	set_ctl "Input selection" Digital
 	set_ctl "DIN source" "Left + Right average"
 	set_ctl "Speaker Driver Playback Volume" 16
