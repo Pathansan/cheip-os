@@ -48,6 +48,9 @@ for v in 3.0 4.0; do
 	fi
 done
 
+# In lines, or busybox grep takes minutes: a program has few line ends
+has_skia() { tr '\0' '\n' < "$1" 2>/dev/null | grep -qa skia-mdp; }
+
 # The GPU-to-MDP path below is the Lumias' (msm8226/msm8926 and msm8994 on
 # simpledrm).
 # Other phones' kernels drive the panel themselves (a DSI connector on the
@@ -90,7 +93,7 @@ if [ -z "$SLINT_BACKEND" ]; then
 		if [ "$n" -ge 2 ]; then
 			export CHEIP_FORCE_SW=1
 			export SLINT_BACKEND=linuxkms-femtovg-mdp
-		elif [ "$n" -ge 1 ] || [ "$R" = femtovg ] || ! grep -qa skia-mdp /usr/bin/cheip-shell 2>/dev/null; then
+		elif [ "$n" -ge 1 ] || [ "$R" = femtovg ] || ! has_skia /usr/bin/cheip-shell; then
 			export SLINT_BACKEND=linuxkms-femtovg-mdp
 		else
 			export SLINT_BACKEND=linuxkms-skia-mdp
@@ -132,7 +135,7 @@ BIN=/usr/bin/cheip-shell
 if [ -n "$CHEIP_SHELL_BIN" ] && [ -x "$CHEIP_SHELL_BIN" ] && [ ! -e "$XDG_RUNTIME_DIR/test-shell-tried" ]; then
 	touch "$XDG_RUNTIME_DIR/test-shell-tried"
 	unset CHEIP_FORCE_SW
-	case "$SLINT_BACKEND" in *femtovg-mdp*) grep -qa skia-mdp "$CHEIP_SHELL_BIN" && export SLINT_BACKEND=linuxkms-skia-mdp ;; esac
+	case "$SLINT_BACKEND" in *femtovg-mdp*) has_skia "$CHEIP_SHELL_BIN" && export SLINT_BACKEND=linuxkms-skia-mdp ;; esac
 	BIN=$CHEIP_SHELL_BIN
 fi
 exec "$BIN"
