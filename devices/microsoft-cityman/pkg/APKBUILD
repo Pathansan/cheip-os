@@ -1,17 +1,18 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=5
+pkgrel=6
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
 license="GPL-3.0-or-later"
-depends="alsa-utils bluez bluez-btmgmt cheip-shell kmod libcamera-gstreamer libcamera-ipa modemmanager openrc python3 rmtfs"
+depends="alsa-utils bluez bluez-btmgmt cheip-shell kmod libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc python3 rmtfs"
 options="!check"
 source="
 	shell.env
 	renderer
 	device-gpu
+	cheip-location
 	cityman-adsp.conf
 	cityman-ath10k.conf
 	cityman-gpu.conf
@@ -33,6 +34,7 @@ package() {
 	install -Dm644 -t "$pkgdir"/var/lib/cheip "$srcdir"/shell.env "$srcdir"/renderer
 	install -Dm755 "$srcdir"/device-gpu "$pkgdir"/usr/libexec/cheip/device-gpu
 	install -Dm755 "$srcdir"/cityman-modem-port "$pkgdir"/usr/libexec/cheip/cityman-modem-port
+	install -Dm755 "$srcdir"/cheip-location "$pkgdir"/usr/libexec/cheip/cheip-location
 	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
 	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
 	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf

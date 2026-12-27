@@ -23,7 +23,8 @@ MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-pmi8994-torch drivers/remoteproc
 	drivers/remoteproc/qcom_q6v5_mss drivers/net/ipa2-lite/ipa2-lite
 	drivers/net/wwan/wwan drivers/net/wwan/rpmsg_wwan_ctrl drivers/rpmsg/rpmsg_ctrl drivers/rpmsg/rpmsg_char
 	drivers/i2c/busses/i2c-qcom-cci drivers/media/v4l2-core/v4l2-cci drivers/media/i2c/cityman-cam
-	drivers/media/platform/qcom/camss/qcom-camss"
+	drivers/media/platform/qcom/camss/qcom-camss drivers/video/backlight/cityman-backlight
+	drivers/input/misc/pmi8994-haptics"
 for k in $MODS; do m "$k.ko"; done
 cp -r /k/cityman-charge /tmp/cityman-charge
 m M=/tmp/cityman-charge modules

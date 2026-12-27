@@ -35,8 +35,11 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Cameras | front 5 MP, rear 20 MP, in the Camera app: preview, photo. Checked with the test pictures of the sensors and in a dark room; focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119` |
 | Modem | starts by itself about 30 seconds after the power key, answers for 2G, 3G and 4G and reports a missing SIM. Not tried with a SIM: network, SMS, calls, data. Its settings are only read, never written. Needs the modem firmware, copied from the phone's own Windows | `kernel/0116`, `pkg/cityman-modem.start` |
 | Random numbers | from the chip, ready after 3 seconds | `kernel/0115` |
-| Flashlight | the LED driver takes the setting; no button in the shell yet | `kernel/0113` |
-| Brightness | works, by the color stage of the display controller; "off" is black, the panel itself stays on | `kernel/0107` |
+| Flashlight | the LED driver takes the setting and the shell has the button; the light itself was not looked at yet | `kernel/0113` |
+| Vibration | works, in three strengths (measured with the motion sensor) | `kernel/0121` |
+| GPS | the receiver in the modem runs, with time and satellite predictions loaded, and reports every second. Indoors it heard no satellite; not tried outside yet, so whether its antenna path works is open | `pkg/cheip-location` |
+| Battery use | about 560 mA with the screen on, 260 mA with it off and Wi-Fi on | `kernel/0114`, `kernel/0120` |
+| Brightness | works, by the color stage of the display controller; with the screen off the panel sleeps | `kernel/0107`, `kernel/0120` |
 | Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
 | Power key | works | mainline |
@@ -52,9 +55,9 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: microphone, headphones, calls, SMS, mobile data, vibration, USB
-host, suspend. The GPS receiver in the modem hears satellites; a position was
-not tried.
+Missing: microphone, headphones, calls, SMS, mobile data, USB host, suspend.
+Suspend (s2idle) does work, with the clock as alarm, but is not used: it saves
+only about 10 mA over the screen being off, and Wi-Fi is gone meanwhile.
 
 The drivers ported from Linux 5.7 come from
 [netrotion/lumia950xl-linux](https://github.com/netrotion/lumia950xl-linux)
@@ -153,6 +156,10 @@ The card has a FAT partition that a PC can open. The kernel options are the
 - keep `clk_ignore_unused pd_ignore_unused`: without them the screen and the
   Wi-Fi port lose their clocks, and the first Wi-Fi access hangs the phone.
 
+- waits two minutes now and then: `udevadm settle` in the initramfs misses an
+  answer. In `/usr/share/initramfs/init_functions_2nd.sh` give it
+  `--timeout=10` and rebuild the initramfs (`mkinitfs`).
+
 Once it is up, with the USB cable: `http://172.16.42.1/log.txt`.
 
 Wi-Fi uses the board data of this phone (`bdwlan30.bin`), which `cityman.start`
@@ -165,7 +172,8 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
    memory.
 2. With a SIM: network, SMS, calls and mobile data.
 3. Microphone, earpiece and headphones: the WCD9330 on SLIMbus.
-4. The screen itself: MDSS, DSI and the panel, to switch it off for real.
+4. The screen itself: MDSS, DSI and the panel, to switch off the display
+   controller too. For now the panel sleeps and the controller does not.
 5. Camera: focus (the lens motor of the rear module), optical stabiliser, colour
    tuning for libcamera.
 
