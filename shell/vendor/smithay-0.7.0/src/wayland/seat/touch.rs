@@ -21,6 +21,13 @@ impl<D: SeatHandler> TouchHandle<D> {
         let mut guard = self.known_instances.lock().unwrap();
         guard.push((touch.downgrade(), None));
     }
+
+    // Cheip OS: an app that knows a mouse only gets one from the shell
+    /// Whether the client of this surface asked for touch events at all
+    pub fn used_by(&self, surface: &WlSurface) -> bool {
+        let guard = self.known_instances.lock().unwrap();
+        guard.iter().any(|(t, _)| t.upgrade().map(|t| t.id().same_client_as(&surface.id())).unwrap_or(false))
+    }
 }
 
 impl<D: SeatHandler + 'static> TouchHandle<D> {

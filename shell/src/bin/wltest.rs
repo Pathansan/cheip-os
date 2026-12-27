@@ -7,7 +7,7 @@ use std::time::Duration;
 
 fn main() {
     let (tx, rx) = mpsc::channel::<ToUi>();
-    let h = wl::start(move |e| {
+    let h = wl::start(1, move |e| {
         let _ = tx.send(e);
     })
     .expect("compositor");
@@ -58,7 +58,7 @@ fn main() {
         }
         let Ok(e) = rx.recv_timeout(Duration::from_millis(200)) else { continue };
         match e {
-            ToUi::Opened { id, app_id, title } => {
+            ToUi::Opened { id, app_id, title, .. } => {
                 eprintln!("opened {id} app_id={app_id:?} title={title:?}");
                 id_shown = Some(id);
                 h.tx.send(ToWl::Show(Some(id))).ok();
@@ -90,6 +90,7 @@ fn main() {
             }
             ToUi::Closed { id } => eprintln!("closed {id}"),
             ToUi::Keyboard(on) => eprintln!("keyboard {on}"),
+            ToUi::KnowsText(_) => {}
             ToUi::Scene { id, layers } => {
                 frames += 1;
                 for l in &layers {

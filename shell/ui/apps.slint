@@ -243,6 +243,8 @@ component CheckBox inherits Rectangle {
 component CheckLine inherits Rectangle {
     in property <CheckRow> item;
     in property <bool> editing;
+    // false when the app is left: a line being changed is kept as it is
+    in property <bool> front: true;
     callback toggle();
     callback start-edit();
     callback commit(string);
@@ -276,6 +278,8 @@ component CheckLine inherits Rectangle {
         init => { self.focus(); self.select-all(); }
         accepted => { root.commit(self.text); }
         changed has-focus => { if (!self.has-focus) { root.commit(self.text); } }
+        property <bool> front: root.front;
+        changed front => { if (!self.front) { root.commit(self.text); } }
     }
     RoundButton {
         x: root.width - 44px; y: 2px; size: 44px; icon-size: 20px; icon: Icons.close;
@@ -302,12 +306,31 @@ export component NotesApp inherits Rectangle {
         lt.text = Notes.cur-title;
         root.editing = n.id;
     }
+    // Every letter is kept as it is typed. The app can be left in many ways
+    // (Home, the switcher, a notification) and only the back arrow saved:
+    // with any other the note was gone
+    function keep() {
+        root.editing = Notes.draft(root.editing, t.text, b.text);
+    }
+    // the item being written in a checklist, not entered yet
+    function keep-item() {
+        if (root.list-open && add.text != "") {
+            Notes.add-item(root.editing, add.text);
+            add.text = "";
+        }
+    }
+    property <bool> front: Shell.app-open;
+    changed front => { if (!self.front) { root.keep-item(); } }
     function close-editor() {
         if (root.list-open) {
+            root.keep-item();
             Notes.set-title(root.editing, lt.text);
             Notes.close-list(root.editing);
         } else if (t.text != "" || b.text != "") {
             Notes.save(root.editing, t.text, b.text);
+        } else if (root.editing >= 0) {
+            // all of it erased
+            Notes.remove(root.editing);
         }
         root.edit-idx = -1;
         root.editing = -2;
@@ -424,6 +447,7 @@ export component NotesApp inherits Rectangle {
             visible: !root.list-open;
             color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 28px;
             single-line: true;
+            edited => { root.keep(); }
         }
         if !root.list-open && t.text == "": Text {
             x: 20px; y: 92px; height: 40px; vertical-alignment: center; text: @tr("Title");
@@ -434,6 +458,7 @@ export component NotesApp inherits Rectangle {
             visible: !root.list-open;
             color: Theme.on-surface; font-family: Theme.body; font-size: 16px;
             single-line: false; wrap: word-wrap;
+            edited => { root.keep(); }
         }
         if !root.list-open && b.text == "": Text {
             x: 20px; y: 140px; text: @tr("Note"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px;
@@ -445,6 +470,7 @@ export component NotesApp inherits Rectangle {
             visible: root.list-open;
             color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 28px;
             single-line: true;
+            edited => { Notes.draft-title(root.editing, self.text); }
             accepted => { Notes.set-title(root.editing, self.text); add.focus(); }
         }
         if root.list-open && lt.text == "": Text {
@@ -458,7 +484,7 @@ export component NotesApp inherits Rectangle {
             cl := VerticalLayout {
                 alignment: start; spacing: 0px;
                 for r in Notes.cur-todo: CheckLine {
-                    item: r; editing: root.edit-idx == r.idx;
+                    item: r; editing: root.edit-idx == r.idx; front: root.front;
                     toggle => { root.edit-idx = -1; Notes.toggle-item(root.editing, r.idx); }
                     start-edit => { root.edit-idx = r.idx; }
                     commit(text) => { if (root.edit-idx == r.idx) { root.edit-idx = -1; Notes.edit-item(root.editing, r.idx, text); } }
@@ -493,7 +519,7 @@ export component NotesApp inherits Rectangle {
                     }
                 }
                 for r in Notes.cur-done: CheckLine {
-                    item: r; editing: root.edit-idx == r.idx;
+                    item: r; editing: root.edit-idx == r.idx; front: root.front;
                     toggle => { root.edit-idx = -1; Notes.toggle-item(root.editing, r.idx); }
                     start-edit => { root.edit-idx = r.idx; }
                     commit(text) => { if (root.edit-idx == r.idx) { root.edit-idx = -1; Notes.edit-item(root.editing, r.idx, text); } }
@@ -758,6 +784,7 @@ export component WlView inherits Rectangle {
         }
         moved => { Shell.wl-touch(1, 0, self.mouse-x, self.mouse-y); }
     }
-    // No keyboard button: Linux apps and the browser ask for the keyboard
-    // themselves (text-input), Android shows its own keyboard on a text field
+    // No keyboard button here: most Linux apps and the browser ask for the
+    // keyboard themselves (text-input), Android shows its own on a text field.
+    // For the others there is a key in the navigation bar (main.slint)
 }

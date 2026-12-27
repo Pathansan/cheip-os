@@ -70,7 +70,17 @@ pub fn list() -> Vec<CamInfo> {
             .map(|c| c.rsplit(',').next().unwrap_or("").to_string())
             .unwrap_or_default();
         let max = max_size(&Path::new("/dev").join(&name)).unwrap_or((0, 0));
-        out.push(CamInfo { id, front: orient == 0, rotation: read_u32(&node.join("rotation")).unwrap_or(0) % 360, model, max, dev: None });
+        push_cam(
+            &mut out,
+            CamInfo {
+                id,
+                front: orient == 0,
+                rotation: read_u32(&node.join("rotation")).unwrap_or(0) % 360,
+                model,
+                max,
+                dev: None,
+            },
+        );
     }
     let rank = |c: &CamInfo| (c.front, c.lens_label() != "1×", c.id.clone());
     out.sort_by_key(rank);
@@ -86,6 +96,19 @@ pub fn list() -> Vec<CamInfo> {
         }
     }
     out
+}
+
+/// Multi-subdev sensors (e.g. SMIA++/CCS registering pixel_array, binner and
+/// scaler) share one device tree node: collapse them to a single entry and keep
+/// the largest reported frame size.
+fn push_cam(out: &mut Vec<CamInfo>, cam: CamInfo) {
+    if let Some(existing) = out.iter_mut().find(|c| c.id == cam.id) {
+        if cam.max.0 as u64 * cam.max.1 as u64 > existing.max.0 as u64 * existing.max.1 as u64 {
+            existing.max = cam.max;
+        }
+        return;
+    }
+    out.push(cam);
 }
 
 /// A big-endian u32 device tree property
@@ -123,10 +146,30 @@ fn max_size(dev: &Path) -> Option<(u32, u32)> {
         stream: u32,
         reserved: [u32; 7],
     }
-    // _IOWR('V', 2, struct v4l2_subdev_mbus_code_enum), _IOWR('V', 74, struct v4l2_subdev_frame_size_enum)
+    #[repr(C)]
+    #[derive(Default)]
+    #[allow(dead_code)]
+    struct SubdevSelection {
+        which: u32,
+        pad: u32,
+        target: u32,
+        flags: u32,
+        left: i32,
+        top: i32,
+        width: u32,
+        height: u32,
+        stream: u32,
+        reserved: [u32; 7],
+    }
+    // _IOWR('V', 2, struct v4l2_subdev_mbus_code_enum),
+    // _IOWR('V', 74, struct v4l2_subdev_frame_size_enum),
+    // _IOWR('V', 61, struct v4l2_subdev_selection)
     const ENUM_CODE: u32 = (3 << 30) | ((std::mem::size_of::<CodeEnum>() as u32) << 16) | (0x56 << 8) | 2;
     const ENUM_SIZE: u32 = (3 << 30) | ((std::mem::size_of::<SizeEnum>() as u32) << 16) | (0x56 << 8) | 74;
+    const G_SELECTION: u32 = (3 << 30) | ((std::mem::size_of::<SubdevSelection>() as u32) << 16) | (0x56 << 8) | 61;
     const WHICH_ACTIVE: u32 = 1;
+    const SEL_TGT_CROP_BOUNDS: u32 = 0x0002;
+    const SEL_TGT_NATIVE_SIZE: u32 = 0x0003;
     let f = std::fs::File::open(dev).ok()?;
     let mut best = (0u32, 0u32);
     for ci in 0..16 {
@@ -143,6 +186,19 @@ fn max_size(dev: &Path) -> Option<(u32, u32)> {
             }
             if s.max_width as u64 * s.max_height as u64 > best.0 as u64 * best.1 as u64 {
                 best = (s.max_width, s.max_height);
+            }
+        }
+    }
+    if best.0 == 0 {
+        // SMIA++/CCS sensors advertise full resolution via subdev selection
+        // rather than ENUM_FRAME_SIZE.
+        for target in [SEL_TGT_NATIVE_SIZE, SEL_TGT_CROP_BOUNDS] {
+            let mut sel = SubdevSelection { which: WHICH_ACTIVE, pad: 0, target, ..Default::default() };
+            // SAFETY: the struct matches struct v4l2_subdev_selection
+            if unsafe { libc::ioctl(f.as_raw_fd(), G_SELECTION as _, &mut sel) } == 0
+                && sel.width as u64 * sel.height as u64 > best.0 as u64 * best.1 as u64
+            {
+                best = (sel.width, sel.height);
             }
         }
     }
@@ -563,5 +619,26 @@ mod tests {
     #[test]
     fn turn_leaves_a_bad_frame_alone() {
         assert_eq!(turn(4, 4, vec![1, 2, 3], 90, false), (4, 4, vec![1, 2, 3]));
+    }
+
+    #[test]
+    fn push_cam_deduplicates_multi_subdev_sensors() {
+        use super::{push_cam, CamInfo};
+        let mut cams = Vec::new();
+        let make = |id: &str, max: (u32, u32)| CamInfo {
+            id: id.into(),
+            front: false,
+            rotation: 90,
+            model: "ccs".into(),
+            max,
+            dev: None,
+        };
+        push_cam(&mut cams, make("/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10", (0, 0)));
+        push_cam(&mut cams, make("/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10", (5344, 3752)));
+        push_cam(&mut cams, make("/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10", (1280, 960)));
+        push_cam(&mut cams, make("/base/soc@0/cci@fda0c000/i2c-bus@1/camera@10", (2592, 1944)));
+        assert_eq!(cams.len(), 2);
+        assert_eq!(cams[0].max, (5344, 3752));
+        assert_eq!(cams[1].max, (2592, 1944));
     }
 }

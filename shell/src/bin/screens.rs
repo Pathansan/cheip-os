@@ -4,7 +4,7 @@
 use cheip_shell::controller;
 use cheip_shell::*;
 use chrono::NaiveDate;
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer};
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
 use slint::ComponentHandle;
 use slint::Model;
@@ -51,6 +51,7 @@ impl Ctx {
         let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
         self.window.draw_if_needed(|r| {
             r.render(&mut buf, w_px() as usize);
+            same_in_strips(r, &buf, name);
         });
         let mut img = image::RgbImage::new(w_px(), h_px());
         for (i, p) in buf.iter().enumerate() {
@@ -60,6 +61,30 @@ impl Ctx {
         img.save(&path).expect("salvataggio PNG");
         println!("{path}");
         self.frames.push(img);
+    }
+}
+
+/// Phones without a GPU draw a frame in strips, on every core of the processor
+/// (vendor/i-slint-renderer-software-1.19.1/recorded.rs): it has to be the
+/// picture that `render` draws, to the last pixel
+fn same_in_strips(r: &SoftwareRenderer, drawn: &[PremultipliedRgbaColor], name: &str) {
+    const LINES: usize = 16;
+    let w = w_px() as usize;
+    let frame = r.record(w, h_px() as usize).expect("a frame to draw");
+    let mut buf = vec![PremultipliedRgbaColor::default(); drawn.len()];
+    let strips = std::sync::Mutex::new(buf.chunks_mut(LINES * w).enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| loop {
+                let Some((i, strip)) = strips.lock().unwrap().next() else { return };
+                frame.draw_lines(i * LINES, strip, w);
+            });
+        }
+    });
+    let bytes = |p: &PremultipliedRgbaColor| [p.red, p.green, p.blue, p.alpha];
+    let other: Vec<usize> = (0..drawn.len()).filter(|&i| bytes(&buf[i]) != bytes(&drawn[i])).collect();
+    if let Some(&i) = other.first() {
+        panic!("{name}: {} pixels are different in strips, the first at {}, {}: {:?}, not {:?}", other.len(), i % w, i / w, bytes(&buf[i]), bytes(&drawn[i]));
     }
 }
 
@@ -875,7 +900,7 @@ fn main() {
             id: id.into(), glyph: "".into(), name: name.into(), summary: sum.into(),
             category: (match id { "com.aurora.store" => "Stores", "org.schabi.newpipe" | "org.videolan.vlc" => "Video", "app.organicmaps" => "Maps", "org.telegram.messenger" => "Chat", _ => "Podcasts" }).into(),
             version: "".into(), size: "18 MB".into(),
-            icon: slint::Image::default(), has_icon: false, action: action.into(), busy, progress: p, fixed: false,
+            icon: slint::Image::default(), has_icon: false, action: action.into(), busy, progress: p, fixed: false, big: false,
         };
         g.set_apps(slint::ModelRc::new(slint::VecModel::from(vec![
             mk("com.aurora.store", "Aurora Store", "Apps from Google Play, without a Google account", "Install", false, 0.0),
@@ -1146,6 +1171,47 @@ fn main() {
             ctx.shot("apps-notes-checklist");
             shell.invoke_close_app();
             ctx.advance(600);
+            // left with Home while typing, without the back arrow: a line of
+            // the checklist, then a new note. Both stay
+            let write = |text: &str| {
+                for c in text.chars() {
+                    window.dispatch_event(WindowEvent::KeyPressed { text: c.into() });
+                    window.dispatch_event(WindowEvent::KeyReleased { text: c.into() });
+                }
+            };
+            let (right, bottom) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
+            open("notes");
+            ctx.advance(800);
+            press(100.0, 150.0); release(100.0, 150.0);
+            write("Oat milk");
+            ctx.advance(300);
+            shell.invoke_close_app();
+            ctx.advance(1200);
+            let kept = ui.global::<Notes>().get_notes().iter().any(|n| n.preview.iter().any(|l| l.text == "Oat milk"));
+            assert!(kept, "the line typed before Home is gone");
+            open("notes");
+            ctx.advance(800);
+            press(38.0, 54.0); release(38.0, 54.0);
+            ctx.advance(800);
+            press(right - 60.0, bottom - 52.0); release(right - 60.0, bottom - 52.0);
+            ctx.advance(500);
+            press(right - 60.0, bottom - 180.0); release(right - 60.0, bottom - 180.0);
+            ctx.advance(800);
+            press(100.0, 150.0); release(100.0, 150.0);
+            write("Milk and bread");
+            ctx.advance(300);
+            ctx.shot("apps-notes-typing");
+            shell.invoke_close_app();
+            ctx.advance(1200);
+            let kept = ui.global::<Notes>().get_notes().iter().any(|n| n.body == "Milk and bread");
+            assert!(kept, "the note typed before Home is gone");
+            open("notes");
+            ctx.advance(800);
+            press(38.0, 54.0); release(38.0, 54.0);
+            ctx.advance(800);
+            ctx.shot("apps-notes-kept");
+            shell.invoke_close_app();
+            ctx.advance(600);
         }
         if want("files") {
             open("files");
@@ -1371,6 +1437,10 @@ fn main() {
         shell.set_volume_hud(true);
         ctx.advance(600);
         ctx.shot("volume-two");
+        // all of them, alarms too
+        shell.set_volume_more(true);
+        ctx.advance(600);
+        ctx.shot("volume-all");
         shell.set_volume_hud(false);
         cheip_shell::controller::toast(&ui, "File transfer on: the computer sees the phone");
         ctx.advance(600);

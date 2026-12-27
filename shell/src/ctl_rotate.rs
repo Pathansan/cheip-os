@@ -180,7 +180,11 @@ fn start_sensor() {
             std::thread::sleep(std::time::Duration::from_secs(1));
         };
         let m = mount_matrix(&dir);
-        let mounted = dir.join("in_mount_matrix").exists() && m != [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        // a matrix that changes nothing says how the chip sits too, when it is
+        // the device tree that gives it (the Lumia 950 XL: its axes are the
+        // phone's own); the kernel shows the same one where nobody knows
+        let given = dir.join("of_node/mount-matrix").exists() || dir.join("device/of_node/mount-matrix").exists();
+        let mounted = dir.join("in_mount_matrix").exists() && (given || m != [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
         eprintln!("rotate: accelerometer at {}, mount {:?}", dir.display(), m);
         let (mut last, mut same) = (None, 0);
         let mut logged = 0;

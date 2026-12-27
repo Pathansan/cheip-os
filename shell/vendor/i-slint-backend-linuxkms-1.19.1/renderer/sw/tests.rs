@@ -24,6 +24,12 @@ struct MemoryDisplay {
     format: drm::buffer::DrmFourcc,
     swapped: bool,
     full_repaint: Cell<bool>,
+    /// Offers its first buffer as the one on the screen
+    in_place: bool,
+    /// Frames that asked for the canvas
+    started: Cell<u32>,
+    /// Frames the painter has shown
+    shown: Arc<(Mutex<u32>, std::sync::Condvar)>,
 }
 
 impl MemoryDisplay {
@@ -32,6 +38,16 @@ impl MemoryDisplay {
     }
 
     fn pixels(&self) -> Vec<u8> {
+        let (shown, changed) = &*self.shown;
+        let started = self.started.get();
+        let (shown, timeout) = changed
+            .wait_timeout_while(
+                shown.lock().unwrap(),
+                std::time::Duration::from_secs(20),
+                |shown| *shown < started,
+            )
+            .unwrap();
+        assert!(!timeout.timed_out(), "frame {started} never got on the screen, {shown} did");
         self.buffers.borrow()[self.index.get()].clone()
     }
 
@@ -76,6 +92,27 @@ impl SoftwareBufferDisplay for MemoryDisplay {
 
     fn as_presenter(self: Arc<Self>) -> Arc<dyn Presenter> {
         self
+    }
+
+    fn canvas(&self) -> Option<Canvas> {
+        if !self.in_place || self.full_repaint.get() || !self.initialized.get()[0] {
+            return None;
+        }
+        self.started.set(self.started.get() + 1);
+        let shown = self.shown.clone();
+        let lines = SIZE.height as usize;
+        let buffer = &mut self.buffers.borrow_mut()[0];
+        Some(Canvas {
+            pixels: NonNull::from(buffer.as_mut_slice()).cast(),
+            pitch: buffer.len() / lines,
+            lines,
+            format: self.format,
+            show: Arc::new(move |areas| {
+                assert!(!areas.is_empty());
+                *shown.0.lock().unwrap() += 1;
+                shown.1.notify_all();
+            }),
+        })
     }
 }
 
@@ -142,6 +179,16 @@ fn buffer_offset(
 }
 
 fn cursor_frames(rotation: RenderingRotation, format: drm::buffer::DrmFourcc, swapped: bool) {
+    cursor_frames_with(rotation, format, swapped, 0, false);
+}
+
+fn cursor_frames_with(
+    rotation: RenderingRotation,
+    format: drm::buffer::DrmFourcc,
+    swapped: bool,
+    threads: usize,
+    in_place: bool,
+) {
     let bpp = if format == drm::buffer::DrmFourcc::Rgb565 { 2 } else { 4 };
     let row_bytes = SIZE.width as usize * bpp + PADDING;
     #[expect(
@@ -155,9 +202,13 @@ fn cursor_frames(rotation: RenderingRotation, format: drm::buffer::DrmFourcc, sw
         format,
         swapped,
         full_repaint: Cell::new(true),
+        in_place,
+        started: Default::default(),
+        shown: Default::default(),
     });
     let renderer = SoftwareRendererAdapter {
         renderer: SoftwareRenderer::new(),
+        painter: Painter::new(threads),
         display: display.clone(),
         presenter: display.clone(),
         size: SIZE,
@@ -242,6 +293,9 @@ fn cursor_frames(rotation: RenderingRotation, format: drm::buffer::DrmFourcc, sw
             }
         }
     }
+    // All but the first frame of each scale
+    let in_background = if in_place { 3 * (states.len() as u32 - 1) } else { 0 };
+    assert_eq!(display.started.get(), in_background);
 }
 
 #[test]
@@ -267,4 +321,28 @@ fn rotated_180_argb_cursor_frames() {
 #[test]
 fn rotated_270_xrgb_cursor_frames() {
     cursor_frames(RenderingRotation::Rotate270, drm::buffer::DrmFourcc::Xrgb8888, true);
+}
+
+#[test]
+fn frames_drawn_by_threads() {
+    let format = drm::buffer::DrmFourcc::Xrgb8888;
+    cursor_frames_with(RenderingRotation::NoRotation, format, false, 3, false);
+}
+
+#[test]
+fn swapped_frames_drawn_by_threads() {
+    let format = drm::buffer::DrmFourcc::Rgb565;
+    cursor_frames_with(RenderingRotation::Rotate90, format, true, 2, false);
+}
+
+#[test]
+fn frames_drawn_on_the_screen() {
+    let format = drm::buffer::DrmFourcc::Xrgb8888;
+    cursor_frames_with(RenderingRotation::NoRotation, format, false, 3, true);
+}
+
+#[test]
+fn turned_frames_drawn_on_the_screen() {
+    let format = drm::buffer::DrmFourcc::Bgra8888;
+    cursor_frames_with(RenderingRotation::Rotate270, format, false, 1, true);
 }

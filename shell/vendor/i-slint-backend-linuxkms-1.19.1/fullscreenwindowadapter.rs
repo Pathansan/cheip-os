@@ -155,6 +155,7 @@ impl FullscreenWindowAdapter {
                 let size = self.size().to_logical(self.window.scale_factor());
                 self.window.dispatch_event(WindowEvent::Resized { size });
             }
+            self.pacer.frame_starts();
             let outcome = self.renderer.render_and_present(rotation)?;
             if !matches!(outcome, DrawOutcome::Success) {
                 self.redraw_requested.set(true);
