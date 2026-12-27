@@ -48,11 +48,12 @@ for v in 3.0 4.0; do
 	fi
 done
 
-# The GPU-to-MDP path below is the Lumia's (msm8226/msm8926 on simpledrm).
+# The GPU-to-MDP path below is the Lumias' (msm8226/msm8926 and msm8994 on
+# simpledrm).
 # Other phones' kernels drive the panel themselves (a DSI connector on the
 # DRM card): plain KMS, on the GPU when there is one, the CPU otherwise or
 # after two crashes in a row
-if [ -z "$SLINT_BACKEND" ] && ! grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/compatible 2>/dev/null; then
+if [ -z "$SLINT_BACKEND" ] && ! grep -qaE 'qcom,msm8(226|926|994)' /proc/device-tree/compatible 2>/dev/null; then
 	F="$XDG_RUNTIME_DIR/gpu-ui-fails"; T="$XDG_RUNTIME_DIR/gpu-ui-started"
 	now=$(cut -d. -f1 /proc/uptime)
 	last=$(cat "$T" 2>/dev/null || echo 0)
@@ -70,7 +71,7 @@ fi
 
 if [ -z "$SLINT_BACKEND" ]; then
 	if [ ! -e /var/lib/cheip/gpu-ui-off ] && [ -e /dev/dri/renderD128 ]; then
-		# GPU (Adreno 305B) straight to the display pipe, see mdpdisplay.rs
+		# GPU (Adreno 305B, 430) straight to the display pipe, see mdpdisplay.rs
 		# Skia when the binary has it (lower CPU per frame), FemtoVG otherwise.
 		# /var/lib/cheip/renderer can force one: "femtovg" or "skia"
 		# Starts in a row that ended in a crash: a shell that ran more than two

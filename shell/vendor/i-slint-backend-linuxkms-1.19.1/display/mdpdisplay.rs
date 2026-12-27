@@ -52,14 +52,60 @@ pub fn height() -> u32 {
     size().1
 }
 
-/// MDP5 registers on MSM8226 (lk2nd: platform/msm8226 iomap.h, mdp5.h)
+/// MDP5 registers. The offsets in a pipe are the same on every version
 const MDP_BASE: u64 = 0xfd90_0000;
-const MDP_MAP_LEN: usize = 0x3000;
-const RGB0: usize = 0x1e00;
-const SRC0_ADDR: usize = RGB0 + 0x14;
-const SRC_YSTRIDE: usize = RGB0 + 0x24;
-const CTL0_FLUSH: usize = 0x600 + 0x18;
-const FLUSH_RGB0: u32 = 1 << 3;
+const PIPE_SRC0_ADDR: usize = 0x14;
+const PIPE_SRC_YSTRIDE: usize = 0x24;
+
+/// What the UEFI set up to show its framebuffer
+struct Scanout {
+    map_len: usize,
+    /// Each pipe with the flush register of its control path and its bit there
+    pipes: &'static [(usize, usize, u32)],
+    /// The GPU has an IOMMU and the display pipe does not use one. Buffers
+    /// marked for scanout come from contiguous memory (msm.scanout_vram) and
+    /// the kernel gives them the same address on the GPU as in the memory
+    gpu_iommu: bool,
+}
+/// MSM8226 (lk2nd: platform/msm8226 iomap.h, mdp5.h): RGB_0 on CTL_0
+static MSM8X26: Scanout = Scanout { map_len: 0x3000, pipes: &[(0x1e00, 0x618, 1 << 3)], gpu_iommu: false };
+/// MSM8994, Lumia 950 XL: RGB_0 on CTL_0 is the left half of the panel, RGB_1
+/// on CTL_1 the right one. Both read the same buffer, each from its own column
+static MSM8994: Scanout = Scanout {
+    map_len: 0x18000,
+    pipes: &[(0x15000, 0x2018, 1 << 3), (0x17000, 0x2218, 1 << 4)],
+    gpu_iommu: true,
+};
+
+fn scanout() -> &'static Scanout {
+    static S: std::sync::OnceLock<&'static Scanout> = std::sync::OnceLock::new();
+    S.get_or_init(|| {
+        let c = std::fs::read("/proc/device-tree/compatible").unwrap_or_default();
+        scanout_for(&c)
+    })
+}
+
+fn scanout_for(compatible: &[u8]) -> &'static Scanout {
+    if compatible.split(|b| *b == 0).any(|c| c == b"qcom,msm8994") { &MSM8994 } else { &MSM8X26 }
+}
+
+/// Point every pipe at a buffer. All of them are written before the first
+/// flush, so that the halves of the panel change in the same frame
+fn point_pipes(mdp: usize, addr: u32, stride: u32) {
+    let w = |off: usize, v: u32| unsafe { std::ptr::write_volatile((mdp + off) as *mut u32, v) };
+    let pipes = scanout().pipes;
+    for (pipe, _, _) in pipes {
+        w(pipe + PIPE_SRC_YSTRIDE, stride);
+        w(pipe + PIPE_SRC0_ADDR, addr);
+    }
+    for (_, flush, bit) in pipes {
+        w(*flush, *bit);
+    }
+}
+
+fn pipe_addr(mdp: usize) -> u32 {
+    unsafe { std::ptr::read_volatile((mdp + scanout().pipes[0].0 + PIPE_SRC0_ADDR) as *const u32) }
+}
 /// The UEFI framebuffer simpledrm draws into (cont-splash at 0x400000,
 /// panel width x 4 bytes a row): where the pipe must point when the GPU is not used
 pub const SIMPLEDRM_ADDR: u32 = 0x0040_0000;
@@ -78,17 +124,13 @@ pub fn restore_simpledrm() -> Result<(), String> {
         .map_err(|e| format!("/dev/mem: {e}"))?;
     let mdp = memmap2::MmapOptions::new()
         .offset(MDP_BASE)
-        .len(MDP_MAP_LEN)
+        .len(scanout().map_len)
         .map_raw(&mem)
         .map_err(|e| format!("map MDP registers: {e}"))?;
-    let w = |off: usize, v: u32| unsafe {
-        std::ptr::write_volatile(mdp.as_mut_ptr().add(off) as *mut u32, v)
-    };
-    let addr = unsafe { std::ptr::read_volatile(mdp.as_ptr().add(SRC0_ADDR) as *const u32) };
+    let base = mdp.as_mut_ptr() as usize;
+    let addr = pipe_addr(base);
     if addr != SIMPLEDRM_ADDR {
-        w(SRC_YSTRIDE, simpledrm_stride());
-        w(SRC0_ADDR, SIMPLEDRM_ADDR);
-        w(CTL0_FLUSH, FLUSH_RGB0);
+        point_pipes(base, SIMPLEDRM_ADDR, simpledrm_stride());
         eprintln!("MDP: screen pointed back at simpledrm (was {addr:#x})");
     }
     Ok(())
@@ -152,7 +194,6 @@ pub static GPU_WAIT_US: AtomicU64 = AtomicU64::new(0);
 fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
     type Wait = unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, i32, u64) -> i32;
     type Destroy = unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> u32;
-    let w = |off: usize, v: u32| unsafe { std::ptr::write_volatile((mdp + off) as *mut u32, v) };
     // Shortest time between two flips: one 60 Hz refresh plus a margin, so a
     // vsync always falls between them. CHEIP_FLIP_US overrides it
     let flip_us: u64 = std::env::var("CHEIP_FLIP_US").ok().and_then(|v| v.parse().ok()).unwrap_or(17_000);
@@ -189,9 +230,7 @@ fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
                 std::thread::sleep(min - el);
             }
         }
-        w(SRC_YSTRIDE, job.stride);
-        w(SRC0_ADDR, job.addr);
-        w(CTL0_FLUSH, FLUSH_RGB0);
+        point_pipes(mdp, job.addr, job.stride);
         last_flush = Some(std::time::Instant::now());
         // The pipe takes a new address at the next vsync, so this buffer is
         // not on screen yet and the previous one still is. The previous frame
@@ -213,21 +252,27 @@ impl MdpDisplay {
         let gbm_device =
             gbm::Device::new(node).map_err(|e| format!("MDP display: gbm device: {e}"))?;
 
-        // Linear: the display pipe reads plain rows of pixels
+        // Linear: the display pipe reads plain rows of pixels. Scanout: the
+        // kernel takes these from contiguous memory when the GPU has an IOMMU
+        let usage = if scanout().gpu_iommu {
+            gbm::BufferObjectFlags::RENDERING | gbm::BufferObjectFlags::SCANOUT
+        } else {
+            gbm::BufferObjectFlags::RENDERING
+        };
         let gbm_surface = gbm_device
             .create_surface_with_modifiers2::<u64>(
                 width(),
                 height(),
                 gbm::Format::Xrgb8888,
                 std::iter::once(gbm::Modifier::Linear),
-                gbm::BufferObjectFlags::RENDERING,
+                usage,
             )
             .or_else(|_| {
                 gbm_device.create_surface::<u64>(
                     width(),
                     height(),
                     gbm::Format::Xrgb8888,
-                    gbm::BufferObjectFlags::RENDERING | gbm::BufferObjectFlags::LINEAR,
+                    usage | gbm::BufferObjectFlags::LINEAR,
                 )
             })
             .map_err(|e| format!("MDP display: gbm surface: {e}"))?;
@@ -240,7 +285,7 @@ impl MdpDisplay {
             .map_err(|e| format!("MDP display: /dev/mem: {e}"))?;
         let mdp = memmap2::MmapOptions::new()
             .offset(MDP_BASE)
-            .len(MDP_MAP_LEN)
+            .len(scanout().map_len)
             .map_raw(&mem)
             .map_err(|e| format!("MDP display: map MDP registers: {e}"))?;
 
@@ -260,7 +305,7 @@ impl MdpDisplay {
         };
         // Cheip OS: frame rate choices (the panel runs at 60 Hz)
         crate::display::default_panel_refresh_hz(60);
-        if d.read(SRC0_ADDR) == 0 {
+        if pipe_addr(d.mdp.as_mut_ptr() as usize) == 0 {
             return Err("MDP display: the RGB_0 pipe is not scanning out".into());
         }
         // Not what the pipe shows now: a crashed GPU session may have left
@@ -277,24 +322,15 @@ impl MdpDisplay {
         *d.tx.borrow_mut() = Some(tx);
         *d.thread.borrow_mut() = Some(t);
         eprintln!(
-            "MDP display: GPU frames to RGB_0 (screen was at {:#x}, stride {})",
+            "MDP display: GPU frames to {} pipe(s) (screen was at {:#x}, stride {})",
+            scanout().pipes.len(),
             d.old_addr, d.old_stride
         );
         Ok(d)
     }
 
-    fn read(&self, off: usize) -> u32 {
-        unsafe { std::ptr::read_volatile(self.mdp.as_ptr().add(off) as *const u32) }
-    }
-
-    fn write(&self, off: usize, v: u32) {
-        unsafe { std::ptr::write_volatile(self.mdp.as_mut_ptr().add(off) as *mut u32, v) }
-    }
-
     fn flip(&self, addr: u32, stride: u32) {
-        self.write(SRC_YSTRIDE, stride);
-        self.write(SRC0_ADDR, addr);
-        self.write(CTL0_FLUSH, FLUSH_RGB0);
+        point_pipes(self.mdp.as_mut_ptr() as usize, addr, stride);
     }
 
     fn iova(&self, bo: &gbm::BufferObject<u64>) -> Result<u64, String> {
@@ -425,5 +461,17 @@ impl raw_window_handle::HasDisplayHandle for MdpDisplay {
                 h,
             ))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_pipes_by_soc() {
+        assert_eq!(scanout_for(b"microsoft,cityman\0qcom,msm8994\0").pipes.len(), 2);
+        assert_eq!(scanout_for(b"microsoft,superman-lte\0qcom,msm8926\0").pipes.len(), 1);
+        assert_eq!(scanout_for(b"").pipes.len(), 1);
     }
 }

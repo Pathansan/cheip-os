@@ -27,6 +27,9 @@ depend() {
 # Lumia 735 (msm8226/msm8926): its GPU, display pipe and charger need the
 # steps marked below; other phones skip them
 lumia() { grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/compatible 2>/dev/null; }
+# Phones whose screen is still the UEFI's display pipe (simpledrm) and whose
+# GPU can draw for it: the shell writes the pipe registers (mdpdisplay.rs)
+gpu_to_pipe() { lumia || grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null; }
 
 start_pre() {
 	sysctl -q -p /etc/sysctl.d/90-cheip.conf 2>/dev/null || true
@@ -286,11 +289,13 @@ start_pre() {
 	fi
 	# GPU interface (after the GPU-to-screen test passed once): driver loaded
 	# before the shell, and the shell may write the display pipe registers
-	if ! lumia; then
+	if ! gpu_to_pipe; then
 		# the kernel drives the panel: render node for the shell, no /dev/mem
 		chmod 666 /dev/dri/renderD* 2>/dev/null
 	elif [ ! -e /var/lib/cheip/gpu-ui-off ]; then
-		modprobe msm 2>/dev/null
+		# a phone's own way to start its GPU (it may skip it after a freeze)
+		if [ -x /usr/libexec/cheip/device-gpu ]; then /usr/libexec/cheip/device-gpu
+		else modprobe msm 2>/dev/null; fi
 		for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
 			[ -e /dev/dri/renderD128 ] && break
 			sleep 0.5
