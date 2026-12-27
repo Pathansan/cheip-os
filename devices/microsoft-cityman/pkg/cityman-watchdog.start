@@ -1,5 +1,12 @@
 #!/bin/sh
-# Lumia 950 XL: the phone restarts by itself when it freezes
+# Lumia 950 XL: the phone restarts by itself when it freezes, also in a shutdown
+# that hangs. The feeder ignores the polite signal of the shutdown and never
+# sends the magic "V": when it is killed the watchdog stays armed (30 s).
 [ -c /dev/watchdog0 ] || modprobe qcom_wdt
-pidof watchdog >/dev/null || watchdog -T 30 -t 5 /dev/watchdog0
+[ -c /dev/watchdog0 ] || exit 0
+[ -e /run/cityman-watchdog.pid ] && kill -0 "$(cat /run/cityman-watchdog.pid)" 2>/dev/null && exit 0
+setsid sh -c 'trap "" TERM HUP INT
+	echo $$ > /run/cityman-watchdog.pid
+	exec 3> /dev/watchdog0 || exit 1
+	while :; do printf . >&3; sleep 5; done' </dev/null >/dev/null 2>&1 &
 exit 0
