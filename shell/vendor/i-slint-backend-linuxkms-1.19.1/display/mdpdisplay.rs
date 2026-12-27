@@ -191,6 +191,63 @@ struct FlipJob {
 /// Last wait for a frame's GPU fence in the flip thread, in microseconds
 pub static GPU_WAIT_US: AtomicU64 = AtomicU64::new(0);
 
+/// No new frame for this long: the picture stands still
+const STILL_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// Tells the kernel when nothing moves. A panel with a memory of its own then
+/// needs no more pictures, and the memory bus can slow down. Only where the
+/// kernel offers it (Lumia 950 XL)
+struct Still {
+    file: Option<File>,
+    on: bool,
+}
+
+impl Still {
+    fn new() -> Self {
+        let find = || {
+            std::fs::read_dir("/sys/class/backlight")
+                .ok()?
+                .flatten()
+                .find_map(|e| OpenOptions::new().write(true).open(e.path().join("device/still")).ok())
+        };
+        Self::with(find())
+    }
+
+    fn with(file: Option<File>) -> Self {
+        let mut s = Still { file, on: true };
+        // A shell that crashed may have left it on
+        s.set(false);
+        s
+    }
+
+    fn set(&mut self, on: bool) {
+        use std::os::unix::fs::FileExt;
+        if self.on == on {
+            return;
+        }
+        self.on = on;
+        if let Some(f) = &self.file {
+            let _ = f.write_all_at(if on { b"1" } else { b"0" }, 0);
+        }
+    }
+
+    /// The next frame. `None`: the shell stops
+    fn next<T>(&mut self, rx: &mpsc::Receiver<T>) -> Option<T> {
+        if self.file.is_some() && !self.on {
+            match rx.recv_timeout(STILL_AFTER) {
+                Ok(j) => return Some(j),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                Err(mpsc::RecvTimeoutError::Timeout) => self.set(true),
+            }
+        }
+        let j = rx.recv().ok();
+        // Before the wait for the GPU, which draws faster with it. Also when
+        // the shell stops: whoever draws next knows nothing about this
+        self.set(false);
+        j
+    }
+}
+
 fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
     type Wait = unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void, i32, u64) -> i32;
     type Destroy = unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> u32;
@@ -205,7 +262,8 @@ fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
             unsafe { destroy(e.display as _, j.sync as _) };
         }
     };
-    while let Ok(mut job) = rx.recv() {
+    let mut still = Still::new();
+    while let Some(mut job) = still.next(&rx) {
         // Skip to the newest frame already queued
         while let Ok(next) = rx.try_recv() {
             drop_sync(&job);
@@ -467,6 +525,34 @@ impl raw_window_handle::HasDisplayHandle for MdpDisplay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_without_changes_is_still() {
+        let p = std::env::temp_dir().join(format!("cheip-still-{}", std::process::id()));
+        std::fs::write(&p, "").unwrap();
+        let now = || std::fs::read_to_string(&p).unwrap();
+        let mut s = Still::with(OpenOptions::new().write(true).open(&p).ok());
+        assert_eq!(now(), "0");
+        let (tx, rx) = mpsc::channel();
+        tx.send(1).unwrap();
+        assert_eq!((s.next(&rx), now().as_str()), (Some(1), "0"));
+        let q = p.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(STILL_AFTER * 3);
+            let seen = std::fs::read_to_string(&q).unwrap();
+            tx.send(2).unwrap();
+            seen
+        });
+        assert_eq!(s.next(&rx), Some(2));
+        assert_eq!((t.join().unwrap().as_str(), now().as_str()), ("1", "0"));
+        // the sender is gone: the shell stops
+        assert_eq!((s.next(&rx), now().as_str()), (None, "0"));
+        let _ = std::fs::remove_file(&p);
+        // a phone without it
+        let (tx, rx) = mpsc::channel();
+        tx.send(3).unwrap();
+        assert_eq!(Still::with(None).next(&rx), Some(3));
+    }
 
     #[test]
     fn display_pipes_by_soc() {
