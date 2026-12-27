@@ -1,0 +1,1110 @@
+Lumia 950 XL: big cores at full speed, and a still picture costs less
+
+- cpufreq: the firmware leaves the four Cortex-A57 at 384 MHz, slower than the
+  small cores, and the scheduler took all eight for equal: work that landed
+  there stuttered. They now run from 768 to 1536 MHz like the small ones, and
+  the scheduler knows how strong the cores are and what they cost. Scrolling
+  in Settings and Store: from 45 to 59 frames a second.
+- cpufreq: every chip has the voltages it needs in its fuses. They replace the
+  ceilings, which are for the worst chip.
+- backlight: while the picture stands still the panel shows its own memory,
+  and the memory and the system bus slow down. The shell says when, in the
+  attribute "still". From about 600 mA to 440-500 mA, screen on, idle.
+- backlight: the clocks of the display controller stop with the screen off.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -42,6 +42,13 @@
+ 			polling-delay = <10000>;
+ 
+ 			trips {
++				/* the big cores first, they make the most heat */
++				big_hot: big-hot {
++					temperature = <60000>;
++					hysteresis = <4000>;
++					type = "passive";
++				};
++
+ 				cpu_hot: cpu-hot {
+ 					temperature = <65000>;
+ 					hysteresis = <5000>;
+@@ -54,6 +61,11 @@
+ 					trip = <&cpu_hot>;
+ 					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+ 				};
++
++				map1 {
++					trip = <&big_hot>;
++					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
+ 			};
+ 		};
+ 	};
+@@ -433,8 +445,9 @@
+ 	/* the speed of the four Cortex-A53 cores */
+ 	cpufreq@f900d054 {
+ 		compatible = "microsoft,cityman-cpufreq";
+-		reg = <0xf900d054 0x4>, <0xf9015000 0x100>;
+-		reg-names = "mux", "pll";
++		reg = <0xf900d054 0x4>, <0xf9015000 0x100>, <0xfc4bc000 0x1000>,
++		      <0xf900f054 0x4>, <0xf9016000 0x40>;
++		reg-names = "mux", "pll", "fuses", "mux-big", "pll-big";
+ 	};
+ 
+ 	/*
+@@ -448,6 +461,13 @@
+ 		      <0xfd971000 0x100>, <0xfd998000 0x200>, <0xfd9a0000 0x200>;
+ 		reg-names = "dspp0", "dspp1", "flush0", "flush1",
+ 			    "pingpong0", "dsi0", "dsi1";
++		clocks = <&mmcc MDSS_MDP_CLK>, <&mmcc MDSS_AXI_CLK>,
++			 <&mmcc MDSS_VSYNC_CLK>,
++			 <&mmcc MDSS_PCLK0_CLK>, <&mmcc MDSS_PCLK1_CLK>,
++			 <&mmcc MDSS_BYTE0_CLK>, <&mmcc MDSS_BYTE1_CLK>,
++			 <&mmcc MDSS_ESC0_CLK>, <&mmcc MDSS_ESC1_CLK>;
++		clock-names = "core", "bus", "vsync", "pixel0", "pixel1",
++			      "byte0", "byte1", "escape0", "escape1";
+ 	};
+ 
+ 	/*
+@@ -641,34 +661,43 @@
+ 
+ &cpu0 {
+ 	cpu-idle-states = <&little_sleep>;
++	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu1 {
+ 	cpu-idle-states = <&little_sleep>;
++	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu2 {
+ 	cpu-idle-states = <&little_sleep>;
++	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu3 {
+ 	cpu-idle-states = <&little_sleep>;
++	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu4 {
+ 	cpu-idle-states = <&big_sleep>;
++	capacity-dmips-mhz = <1024>;
++	#cooling-cells = <2>;
+ };
+ 
+ &cpu5 {
+ 	cpu-idle-states = <&big_sleep>;
++	capacity-dmips-mhz = <1024>;
+ };
+ 
+ &cpu6 {
+ 	cpu-idle-states = <&big_sleep>;
++	capacity-dmips-mhz = <1024>;
+ };
+ 
+ &cpu7 {
+ 	cpu-idle-states = <&big_sleep>;
++	capacity-dmips-mhz = <1024>;
+ };
+ 
+ /*
+--- a/drivers/cpufreq/Kconfig.arm
++++ b/drivers/cpufreq/Kconfig.arm
+@@ -165,9 +165,10 @@
+ 	depends on OF
+ 	select REGMAP
+ 	help
+-	  CPU frequency scaling of the four Cortex-A53 cores of the Microsoft
+-	  Lumia 950 XL (MSM8994), between the 768 MHz the firmware leaves and
+-	  1536 MHz, and full speed for a moment at every touch.
++	  CPU frequency scaling of the Cortex-A53 and Cortex-A57 cores of the
++	  Microsoft Lumia 950 XL (MSM8994), between 768 MHz and 1536 MHz, and
++	  full speed for a moment at every touch. The firmware leaves the A57
++	  ones at 384 MHz.
+ 
+ 	  This driver can also be built as a module. If so, the module will be
+ 	  called cityman-cpufreq.
+--- a/drivers/cpufreq/cityman-cpufreq.c
++++ b/drivers/cpufreq/cityman-cpufreq.c
+@@ -1,22 +1,29 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /*
+- * CPU frequency scaling for the Lumia 950 XL (MSM8994) A53 cluster, using the
+- * operating points of the Windows 10 Mobile power engine (QCpep8994.sys, PEP_DCVS_8994):
++ * CPU frequency scaling for the Lumia 950 XL (MSM8994), both clusters, with operating points of
++ * the Windows 10 Mobile power engine (QCpep8994.sys, PEP_DCVS_8994) and of Qualcomm's 3.10 kernel:
+  *
+- *   A53   768.0 MHz  ceiling 1.000 V   (the state the UEFI leaves: PLL0 1536 MHz, main output /2)
+- *   A53  1536.0 MHz  ceiling 1.180 V   (W10M uses the 1.180 V ceiling for 1478.4 and 1555.2 MHz)
++ *   A53   768 MHz  ceiling 1.000 V   (the state the UEFI leaves: PLL 1536 MHz, main output /2)
++ *   A53  1536 MHz  ceiling 1.180 V   (W10M uses it for 1478.4 and 1555.2 MHz)
++ *   A57   768 MHz  ceiling 1.000 V   (the UEFI leaves them at 384 MHz: main output /4)
++ *   A57  1536 MHz  ceiling 1.160 V
+  *
+- * Only these two points are used because neither needs the PLL to be reprogrammed: PLL0 already
+- * runs at 1536 MHz (L=0x50) and the CPU takes either its main output (/2) through the LF mux or
+- * its early output through the HF mux (downstream clock-cpu-8994: mux register 0x54, HF bits
+- * [4:3] 0 = LF mux, 3 = PLL0 early; LF bits [2:1] 2 = PLL0 main).
++ * Only these points are used because none needs a PLL to be reprogrammed: both already run at
++ * 1536 MHz (L=0x50) and the CPU takes either the main output through the LF mux or the early
++ * output through the HF mux (downstream clock-cpu-8994: mux register 0x54, HF bits [4:3]
++ * 0 = LF mux, 3 = PLL early; LF bits [2:1] 2 = PLL main).
+  *
+- * VDD_APC0 is PM8994 S8 (FTS2.5, SPMI SID1 0x2900, 5 mV steps from 80 mV; downstream
+- * msm8994-regulator.dtsi). The CPR loop and the SAW are not running (clocks off, VCTL 0), so the
+- * voltage is written over SPMI, as the downstream spm-regulator does when it bypasses the SPM.
+- * The voltage always goes up (and is read back) before the frequency, and down after it.
++ * VDD_APC0 is PM8994 S8, VDD_APC1 S11 with S9 and S10 (FTS2.5, SPMI SID1, 5 mV steps from 80 mV;
++ * downstream msm8994-regulator.dtsi). The CPR loop and the SAW are not running (clocks off, VCTL
++ * 0), so the voltage is written over SPMI, as the downstream spm-regulator does when it bypasses
++ * the SPM. The voltage always goes up (and is read back) before the frequency, and down after it.
+  * Anything unexpected in the hardware state makes the driver refuse to start without writing.
+  *
++ * The ceilings are for the worst chip. Each one has the voltage it needs burned in at the factory
++ * (CPR fuses, downstream msm8994-regulator.dtsi "cpr-fuse-init-voltage"), which downstream takes as
++ * the ceiling (cpr-scaled-init-voltage-as-ceiling). So does this driver, plus a margin, because no
++ * CPR loop runs here that would correct it.
++ *
+  * From lumia_cpufreq.c in github.com/netrotion/lumia950xl-linux (Linux 5.7). For Linux 6.16 it
+  * became a platform driver, started by the device tree, and a cooling device: the speed goes
+  * down when the thermal zone of the power chip gets hot.
+@@ -26,10 +33,12 @@
+  */
+ #define pr_fmt(fmt) "cityman-cpufreq: " fmt
+ 
++#include <linux/bits.h>
+ #include <linux/cpufreq.h>
+ #include <linux/cpumask.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
++#include <linux/energy_model.h>
+ #include <linux/input.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
+@@ -47,43 +56,81 @@
+ #define HF_LFMUX	0
+ #define HF_PLL0_EARLY	3
+ 
+-#define S8_BASE		0x2900
++#define PLL_USER_CTL	0x10
++#define MAIN_DIV_MASK	GENMASK(9, 8)
++#define MAIN_DIV_2	(1 << 8)
++#define MAIN_DIV_4	(3 << 8)
++
+ #define VREG_RANGE	0x40
+ #define VREG_VSET	0x41
+-#define UV_MIN		900000
+-#define UV_MAX		1180000		/* downstream regulator-max-microvolt of pm8994_s8 */
++#define UV_MARGIN	15000
+ 
+ struct lumia_opp {
+ 	unsigned int khz;
+-	unsigned int uv;
++	unsigned int uv;		/* the ceiling, then what the fuses say */
+ 	unsigned int hfsel;
+ };
+ 
+-static const struct lumia_opp a53_opp[] = {
+-	{  768000, 1000000, HF_LFMUX },
+-	{ 1536000, 1180000, HF_PLL0_EARLY },
++struct lumia_cluster {
++	const char *name, *mux_name, *pll_name;
++	int cpu;			/* the first of four */
++	unsigned int vreg;		/* its supply in the PM8994 */
++	unsigned int boot_uv;		/* the firmware's voltage at the lower speed */
++	unsigned int uv_min, uv_max;
++	unsigned int power;		/* uW per MHz and V^2, one core */
++	struct lumia_opp opp[2];
++	/* fuses: row and bit, reference voltage, correction for revisions 3 and 4 */
++	struct { int row, bit, ref, rev3, rev4; } fuse[2];
++	void __iomem *pll, *mux;
++	u32 user_ctl;			/* as found */
++	bool managed, broken;
++	struct cpufreq_frequency_table table[3];
++	struct freq_qos_request boost;
++	struct cpufreq_policy *boost_policy;
++};
++
++static struct lumia_cluster clusters[] = {
++	{
++		.name = "A53", .mux_name = "mux", .pll_name = "pll",
++		.cpu = 0, .vreg = 0x2900 /* S8 */, .boot_uv = 1000000,
++		.uv_min = 850000, .uv_max = 1180000, .power = 140,
++		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1180000, HF_PLL0_EARLY } },
++		.fuse = { { 138, 6, 1000000, -25000, -25000 }, { 138, 12, 1225000, 20000, 0 } },
++	}, {
++		.name = "A57", .mux_name = "mux-big", .pll_name = "pll-big",
++		.cpu = 4, .vreg = 0x3200 /* S11 leads S9 and S10 */, .boot_uv = 900000,
++		.uv_min = 850000, .uv_max = 1160000, .power = 530,
++		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1160000, HF_PLL0_EARLY } },
++		.fuse = { { 138, 60, 1000000, -25000, -25000 }, { 139, 2, 1225000, -35000, -35000 } },
++	},
+ };
+ 
+ static unsigned int max_khz = 1536000;
+ module_param(max_khz, uint, 0444);
+-MODULE_PARM_DESC(max_khz, "highest A53 frequency offered (768000 or 1536000)");
++MODULE_PARM_DESC(max_khz, "highest frequency offered (768000 or 1536000)");
++
++static bool big = true;
++module_param(big, bool, 0444);
++MODULE_PARM_DESC(big, "manage the A57 cores too, instead of leaving them at 384 MHz");
+ 
+ static unsigned int boost_ms = 300;
+ module_param(boost_ms, uint, 0644);
+ MODULE_PARM_DESC(boost_ms, "full speed for this long after a touch or a key, 0 = off");
+ 
+-static void __iomem *pll, *mux;
+ static struct regmap *pmic;
+ static DEFINE_MUTEX(lock);
+-static bool broken;
+-static struct cpufreq_frequency_table table[ARRAY_SIZE(a53_opp) + 1];
+ 
+-static int vreg_get_uv(unsigned int *uv)
++static struct lumia_cluster *cluster_of(unsigned int cpu)
++{
++	return &clusters[cpu >= 4];
++}
++
++static int vreg_get_uv(struct lumia_cluster *c, unsigned int *uv)
+ {
+ 	unsigned int range, sel;
+ 
+-	if (regmap_read(pmic, S8_BASE + VREG_RANGE, &range) ||
+-	    regmap_read(pmic, S8_BASE + VREG_VSET, &sel))
++	if (regmap_read(pmic, c->vreg + VREG_RANGE, &range) ||
++	    regmap_read(pmic, c->vreg + VREG_VSET, &sel))
+ 		return -EIO;
+ 	if (range != 0)
+ 		return -ERANGE;
+@@ -91,141 +138,226 @@
+ 	return 0;
+ }
+ 
+-static int vreg_set_uv(unsigned int uv)
++static int vreg_set_uv(struct lumia_cluster *c, unsigned int uv)
+ {
+ 	unsigned int cur, now;
+ 	int ret;
+ 
+-	if (uv < UV_MIN || uv > UV_MAX)
++	if (uv < c->uv_min || uv > c->uv_max)
+ 		return -EINVAL;
+-	ret = vreg_get_uv(&cur);
++	ret = vreg_get_uv(c, &cur);
+ 	if (ret)
+ 		return ret;
+ 	if (cur == uv)
+ 		return 0;
+-	ret = regmap_write(pmic, S8_BASE + VREG_VSET, (uv - 80000) / 5000);
++	ret = regmap_write(pmic, c->vreg + VREG_VSET, (uv - 80000) / 5000);
+ 	if (ret)
+ 		return ret;
+ 	/* FTS2.5 ramps ~3 mV/us (STEP_CTRL 0x82): allow 1 us per mV plus settling time */
+ 	udelay(abs((int)uv - (int)cur) / 1000 + 50);
+-	ret = vreg_get_uv(&now);
++	ret = vreg_get_uv(c, &now);
+ 	if (ret)
+ 		return ret;
+ 	if (now != uv) {
+-		pr_err("S8 reads back %u uV, wanted %u uV\n", now, uv);
++		pr_err("%s supply reads back %u uV, wanted %u uV\n", c->name, now, uv);
+ 		return -EIO;
+ 	}
+ 	return 0;
+ }
+ 
+-static unsigned int hf_get(void)
++static unsigned int hf_get(struct lumia_cluster *c)
+ {
+-	return (readl_relaxed(mux) & HF_MASK) >> HF_SHIFT;
++	return (readl_relaxed(c->mux) & HF_MASK) >> HF_SHIFT;
+ }
+ 
+-static void hf_set(unsigned int sel)
++static void hf_set(struct lumia_cluster *c, unsigned int sel)
+ {
+-	u32 v = readl_relaxed(mux);
++	u32 v = readl_relaxed(c->mux);
+ 
+ 	v = (v & ~HF_MASK) | (sel << HF_SHIFT);
+-	writel_relaxed(v, mux);
++	writel_relaxed(v, c->mux);
+ 	mb();
+ 	udelay(5);		/* hardware-mandated delay after a CPU mux switch */
+ }
+ 
+-static const struct lumia_opp *opp_now(void)
++static const struct lumia_opp *opp_now(struct lumia_cluster *c)
+ {
+-	return hf_get() == HF_PLL0_EARLY ? &a53_opp[1] : &a53_opp[0];
++	return &c->opp[hf_get(c) == HF_PLL0_EARLY];
+ }
+ 
+-static int switch_to(const struct lumia_opp *to)
++static int switch_to(struct lumia_cluster *c, const struct lumia_opp *to)
+ {
+-	const struct lumia_opp *from = opp_now();
++	const struct lumia_opp *from = opp_now(c);
+ 	unsigned int uv = 0;
+ 	int ret;
+ 
+ 	if (from == to)
+ 		return 0;
+ 	if (to->uv > from->uv) {
+-		ret = vreg_set_uv(to->uv);
++		ret = vreg_set_uv(c, to->uv);
+ 		if (!ret)
+-			ret = vreg_get_uv(&uv);
++			ret = vreg_get_uv(c, &uv);
+ 		if (ret || uv < to->uv) {
+-			broken = true;
+-			pr_err("voltage step failed (%d), staying at %u kHz\n", ret, from->khz);
++			c->broken = true;
++			pr_err("%s voltage step failed (%d), staying at %u kHz\n", c->name, ret,
++			       from->khz);
+ 			return ret ? ret : -EIO;
+ 		}
+-		hf_set(to->hfsel);
++		hf_set(c, to->hfsel);
+ 	} else {
+-		hf_set(to->hfsel);
+-		ret = vreg_set_uv(to->uv);
++		hf_set(c, to->hfsel);
++		ret = vreg_set_uv(c, to->uv);
+ 		if (ret)	/* a higher voltage than needed is safe: only report it */
+-			pr_warn("could not lower S8 to %u uV (%d)\n", to->uv, ret);
++			pr_warn("could not lower the %s supply to %u uV (%d)\n", c->name, to->uv, ret);
+ 	}
+ 	return 0;
+ }
+ 
++/*
++ * The firmware leaves the A57 PLL with its main output divided by four: 384 MHz. With two, like
++ * the A53 one, it is 768 MHz. The divider changes while the cores run on the early output.
++ */
++static int main_div(struct lumia_cluster *c, u32 user_ctl)
++{
++	int ret;
++
++	if (readl_relaxed(c->pll + PLL_USER_CTL) == user_ctl)
++		return 0;
++	ret = switch_to(c, &c->opp[1]);
++	if (ret)
++		return ret;
++	writel_relaxed(user_ctl, c->pll + PLL_USER_CTL);
++	mb();
++	udelay(5);
++	return switch_to(c, &c->opp[0]);
++}
++
+ static int lc_target_index(struct cpufreq_policy *policy, unsigned int index)
+ {
+-	const struct lumia_opp *to = &a53_opp[table[index].driver_data];
++	struct lumia_cluster *c = cluster_of(policy->cpu);
++	const struct lumia_opp *to = &c->opp[c->table[index].driver_data];
+ 	int ret;
+ 
+ 	mutex_lock(&lock);
+-	ret = (broken && to->uv > opp_now()->uv) ? -EIO : switch_to(to);
++	ret = (c->broken && to->uv > opp_now(c)->uv) ? -EIO : switch_to(c, to);
+ 	mutex_unlock(&lock);
+ 	return ret;
+ }
+ 
+ static unsigned int lc_get(unsigned int cpu)
+ {
+-	return cpu < 4 ? opp_now()->khz : 0;
++	return opp_now(cluster_of(cpu))->khz;
+ }
+ 
+ static int lc_init(struct cpufreq_policy *policy)
+ {
++	struct lumia_cluster *c = cluster_of(policy->cpu);
+ 	int cpu;
+ 
+-	if (policy->cpu >= 4)
+-		return -ENODEV;		/* A57 cluster: not managed */
+-	for (cpu = 0; cpu < 4; cpu++)
+-		cpumask_set_cpu(cpu, policy->cpus);
+-	policy->freq_table = table;
++	if (!c->managed)
++		return -ENODEV;
++	for (cpu = c->cpu; cpu < c->cpu + 4; cpu++)
++		if (cpu_possible(cpu))
++			cpumask_set_cpu(cpu, policy->cpus);
++	policy->freq_table = c->table;
+ 	policy->cpuinfo.transition_latency = 300 * 1000;	/* ns: PMIC ramp + mux */
+-	policy->cur = lc_get(0);
++	policy->cur = lc_get(policy->cpu);
+ 	return 0;
+ }
+ 
++/* All cores of a cluster are off: no reason for the higher voltage */
++static int lc_offline(struct cpufreq_policy *policy)
++{
++	struct lumia_cluster *c = cluster_of(policy->cpu);
++
++	mutex_lock(&lock);
++	switch_to(c, &c->opp[0]);
++	mutex_unlock(&lock);
++	return 0;
++}
++
++static int lc_online(struct cpufreq_policy *policy)
++{
++	return 0;
++}
++
++/* For the energy aware scheduler: what a busy core costs */
++static int lc_power(struct device *dev, unsigned long *uw, unsigned long *khz)
++{
++	struct lumia_cluster *c = cluster_of(dev->id);
++	int i, mv;
++
++	for (i = 0; i < ARRAY_SIZE(c->opp) - 1 && c->opp[i].khz < *khz; i++)
++		;
++	*khz = c->opp[i].khz;
++	mv = c->opp[i].uv / 1000;
++	*uw = (u64)c->power * (*khz / 1000) * mv * mv / 1000000;
++	return 0;
++}
++
++static void lc_register_em(struct cpufreq_policy *policy)
++{
++	struct em_data_callback cb = EM_DATA_CB(lc_power);
++	struct lumia_cluster *c = cluster_of(policy->cpu);
++
++	em_dev_register_perf_domain(get_cpu_device(policy->cpu),
++				    c->table[1].frequency == CPUFREQ_TABLE_END ? 1 : 2, &cb,
++				    policy->related_cpus, true);
++}
++
+ static struct cpufreq_driver lc_driver = {
+ 	.name		= "cityman",
+-	.flags		= CPUFREQ_IS_COOLING_DEV,
++	.flags		= CPUFREQ_IS_COOLING_DEV | CPUFREQ_HAVE_GOVERNOR_PER_POLICY,
+ 	.init		= lc_init,
++	.online		= lc_online,
++	.offline	= lc_offline,
+ 	.verify		= cpufreq_generic_frequency_table_verify,
+ 	.target_index	= lc_target_index,
+ 	.get		= lc_get,
++	.register_em	= lc_register_em,
+ };
+ 
+-static void restore_base(void)
++/* The slower speed, the divider and the voltage as the firmware had them */
++static void restore_boot(bool forever)
+ {
++	struct lumia_cluster *c;
++
+ 	mutex_lock(&lock);
+-	switch_to(&a53_opp[0]);
++	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++) {
++		if (!c->managed)
++			continue;
++		switch_to(c, &c->opp[0]);
++		main_div(c, c->user_ctl);
++		vreg_set_uv(c, c->boot_uv);
++		if (forever)
++			c->broken = true;
++	}
+ 	mutex_unlock(&lock);
+ }
+ 
+ /* ---- full speed at a touch ---- */
+ 
+-static struct freq_qos_request boost_request;
+-static struct cpufreq_policy *boost_policy;
++static bool boosting;
+ static unsigned long boost_asked;
+ 
++static void boost_ask(s32 khz)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(clusters); i++)
++		if (clusters[i].boost_policy)
++			freq_qos_update_request(&clusters[i].boost, khz);
++}
++
+ static void boost_stop(struct work_struct *work)
+ {
+-	freq_qos_update_request(&boost_request, FREQ_QOS_MIN_DEFAULT_VALUE);
++	boost_ask(FREQ_QOS_MIN_DEFAULT_VALUE);
+ }
+ static DECLARE_DELAYED_WORK(boost_stop_work, boost_stop);
+ 
+ static void boost_start(struct work_struct *work)
+ {
+-	freq_qos_update_request(&boost_request, a53_opp[ARRAY_SIZE(a53_opp) - 1].khz);
++	boost_ask(clusters[0].opp[1].khz);
+ 	mod_delayed_work(system_highpri_wq, &boost_stop_work, msecs_to_jiffies(boost_ms));
+ }
+ static DECLARE_WORK(boost_start_work, boost_start);
+@@ -292,33 +424,52 @@
+ 	.id_table = boost_ids,
+ };
+ 
++static void boost_drop(void)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(clusters); i++) {
++		if (!clusters[i].boost_policy)
++			continue;
++		freq_qos_remove_request(&clusters[i].boost);
++		cpufreq_cpu_put(clusters[i].boost_policy);
++		clusters[i].boost_policy = NULL;
++	}
++}
++
+ /* Without it everything else works */
+ static void boost_init(void)
+ {
+-	boost_policy = cpufreq_cpu_get(0);
+-	if (!boost_policy)
+-		return;
+-	if (freq_qos_add_request(&boost_policy->constraints, &boost_request, FREQ_QOS_MIN,
+-				 FREQ_QOS_MIN_DEFAULT_VALUE) < 0 ||
+-	    input_register_handler(&boost_handler)) {
++	struct cpufreq_policy *policy;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(clusters); i++) {
++		policy = clusters[i].managed ? cpufreq_cpu_get(clusters[i].cpu) : NULL;
++		if (!policy)
++			continue;
++		if (freq_qos_add_request(&policy->constraints, &clusters[i].boost, FREQ_QOS_MIN,
++					 FREQ_QOS_MIN_DEFAULT_VALUE) < 0) {
++			cpufreq_cpu_put(policy);
++			continue;
++		}
++		clusters[i].boost_policy = policy;
++	}
++	boosting = !input_register_handler(&boost_handler);
++	if (!boosting) {
+ 		pr_warn("no full speed at a touch\n");
+-		if (freq_qos_request_active(&boost_request))
+-			freq_qos_remove_request(&boost_request);
+-		cpufreq_cpu_put(boost_policy);
+-		boost_policy = NULL;
++		boost_drop();
+ 	}
+ }
+ 
+ static void boost_exit(void)
+ {
+-	if (!boost_policy)
++	if (!boosting)
+ 		return;
+ 	input_unregister_handler(&boost_handler);
+ 	cancel_work_sync(&boost_start_work);
+ 	cancel_delayed_work_sync(&boost_stop_work);
+-	freq_qos_remove_request(&boost_request);
+-	cpufreq_cpu_put(boost_policy);
+-	boost_policy = NULL;
++	boost_drop();
++	boosting = false;
+ }
+ 
+ static int match_sid1(struct device *dev, const void *data)
+@@ -326,27 +477,102 @@
+ 	return !strcmp(dev_name(dev), "0-01");
+ }
+ 
+-static int check_hw(void)
++static u32 fuse(const void __iomem *fuses, int row, int bit, int width)
++{
++	u64 v = readl(fuses + row * 8) | (u64)readl(fuses + row * 8 + 4) << 32;
++
++	v >>= bit;
++	if (bit + width > 64)
++		v |= (u64)readl(fuses + row * 8 + 8) << (64 - bit);
++	return v & GENMASK(width - 1, 0);
++}
++
++/* The voltages this chip needs, never above the ceilings. Without the fuses: the ceilings */
++static void read_fuses(struct platform_device *pdev)
+ {
+-	u32 mode = readl_relaxed(pll + 0x00), l = readl_relaxed(pll + 0x04);
+-	u32 user = readl_relaxed(pll + 0x10), sel = readl_relaxed(mux);
++	struct resource *res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "fuses");
++	void __iomem *fuses = res ? ioremap(res->start, resource_size(res)) : NULL;
++	struct lumia_cluster *c;
++	int i, uv, v, rev;
++
++	if (!fuses)
++		return;
++	rev = fuse(fuses, 62, 48, 3);
++	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++) {
++		/* other revisions, or repaired fuses, have another layout */
++		for (i = 0; i < 2 && (rev == 3 || rev == 4) && fuse(fuses, 140, 61, 3) != 1; i++) {
++			v = fuse(fuses, c->fuse[i].row, c->fuse[i].bit, 6);
++			if (!v)
++				continue;	/* never written */
++			uv = c->fuse[i].ref + (v & BIT(5) ? -1 : 1) * (v & 0x1f) * 10000;
++			uv += (rev == 3 ? c->fuse[i].rev3 : c->fuse[i].rev4) + UV_MARGIN;
++			c->opp[i].uv = clamp(uv, i ? 1000000 : (int)c->uv_min, (int)c->opp[i].uv);
++		}
++		pr_info("%s, fuse revision %d: %u uV at %u kHz, %u uV at %u kHz\n", c->name, rev,
++			c->opp[0].uv, c->opp[0].khz, c->opp[1].uv, c->opp[1].khz);
++	}
++	iounmap(fuses);
++}
++
++static int check_hw(struct lumia_cluster *c)
++{
++	u32 mode = readl_relaxed(c->pll + 0x00), l = readl_relaxed(c->pll + 0x04);
++	u32 user = readl_relaxed(c->pll + PLL_USER_CTL), sel = readl_relaxed(c->mux);
+ 	unsigned int uv;
+ 
+-	pr_info("PLL0 mode %08x L %02x user %08x, mux %08x\n", mode, l, user, sel);
++	pr_info("%s PLL mode %08x L %02x user %08x, mux %08x\n", c->name, mode, l, user, sel);
+ 	if ((mode & 0x80000007) != 0x80000007 || l != 0x50)
+-		return -ENODEV;			/* PLL0 not locked and running at 1536 MHz */
+-	if (((user >> 8) & 0x3) != 1 || !(user & BIT(0)) || !(user & BIT(3)))
+-		return -ENODEV;			/* need main output /2 and early output enabled */
++		return -ENODEV;			/* PLL not locked and running at 1536 MHz */
++	if ((user & MAIN_DIV_MASK) != MAIN_DIV_2 && (user & MAIN_DIV_MASK) != MAIN_DIV_4)
++		return -ENODEV;
++	if (!(user & BIT(0)) || !(user & BIT(3)))
++		return -ENODEV;			/* need main and early output enabled */
+ 	if (((sel >> 1) & 0x3) != 2 || (sel & BIT(5)))
+-		return -ENODEV;			/* LF mux must be PLL0 main with LF div 1 */
+-	if (hf_get() != HF_LFMUX && hf_get() != HF_PLL0_EARLY)
++		return -ENODEV;			/* LF mux must be PLL main with LF div 1 */
++	if (hf_get(c) != HF_LFMUX && hf_get(c) != HF_PLL0_EARLY)
+ 		return -ENODEV;
+-	if (vreg_get_uv(&uv) || uv < 820000 || uv > UV_MAX)
++	if (vreg_get_uv(c, &uv) || uv < 820000 || uv > c->uv_max)
+ 		return -ENODEV;
+-	pr_info("A53 at %u kHz, VDD_APC0 (S8) %u uV\n", opp_now()->khz, uv);
++	c->user_ctl = user;
+ 	return 0;
+ }
+ 
++/* From what the firmware left to the slower speed at its voltage */
++static int take_over(struct lumia_cluster *c)
++{
++	int i, n = 0, ret;
++
++	for (i = 0; i < ARRAY_SIZE(c->opp); i++) {
++		if (c->opp[i].khz > max_khz)
++			continue;
++		c->table[n].driver_data = i;
++		c->table[n++].frequency = c->opp[i].khz;
++	}
++	c->table[n].frequency = CPUFREQ_TABLE_END;
++	c->broken = false;
++	mutex_lock(&lock);
++	ret = main_div(c, (c->user_ctl & ~MAIN_DIV_MASK) | MAIN_DIV_2);
++	if (!ret)
++		ret = switch_to(c, &c->opp[0]);
++	if (!ret && vreg_set_uv(c, c->opp[0].uv))
++		pr_warn("%s still at the voltage of the firmware\n", c->name);
++	mutex_unlock(&lock);
++	return ret;
++}
++
++/* The mux is one register among those of the APCS mailbox, which has claimed them */
++static int map_cluster(struct platform_device *pdev, struct lumia_cluster *c)
++{
++	struct resource *mux = platform_get_resource_byname(pdev, IORESOURCE_MEM, c->mux_name);
++	struct resource *pll = platform_get_resource_byname(pdev, IORESOURCE_MEM, c->pll_name);
++
++	if (!mux || !pll)
++		return -ENODEV;
++	c->mux = devm_ioremap(&pdev->dev, mux->start, resource_size(mux));
++	c->pll = devm_ioremap(&pdev->dev, pll->start, resource_size(pll));
++	return c->mux && c->pll ? 0 : -ENOMEM;
++}
++
+ static void lc_put_device(void *dev)
+ {
+ 	put_device(dev);
+@@ -377,46 +603,39 @@
+ static int lc_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+-	struct resource *res;
+-	int i, n = 0, ret;
++	struct lumia_cluster *c;
++	int ret;
+ 
+ 	if (pmic)
+-		return -EBUSY;			/* there is one such cluster */
+-	/* one register among those of the APCS mailbox, which has claimed them */
+-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "mux");
+-	if (!res)
+-		return -EINVAL;
+-	mux = devm_ioremap(dev, res->start, resource_size(res));
+-	if (!mux)
+-		return -ENOMEM;
+-	pll = devm_platform_ioremap_resource_byname(pdev, "pll");
+-	if (IS_ERR(pll))
+-		return PTR_ERR(pll);
++		return -EBUSY;			/* there is one such chip */
+ 	pmic = find_pmic(dev);
+ 	if (IS_ERR(pmic)) {
+ 		ret = PTR_ERR(pmic);
+ 		pmic = NULL;
+ 		return dev_err_probe(dev, ret, "no PM8994 yet\n");
+ 	}
+-	broken = false;
+-	ret = check_hw();
+-	if (ret) {
+-		pmic = NULL;
+-		return dev_err_probe(dev, ret, "the hardware is not as expected, nothing was changed\n");
+-	}
+-
+-	for (i = 0; i < ARRAY_SIZE(a53_opp); i++) {
+-		if (a53_opp[i].khz > max_khz)
++	/* first look at everything, then change something */
++	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++) {
++		ret = c->cpu && !big ? -ENODEV : map_cluster(pdev, c);
++		if (!ret)
++			ret = check_hw(c);
++		c->managed = !ret;
++		if (!ret)
+ 			continue;
+-		table[n].driver_data = i;
+-		table[n++].frequency = a53_opp[i].khz;
++		if (!c->cpu) {
++			pmic = NULL;
++			return dev_err_probe(dev, ret, "the hardware is not as expected, nothing was changed\n");
++		}
++		dev_info(dev, "the %s cores stay as they are\n", c->name);
+ 	}
+-	table[n].frequency = CPUFREQ_TABLE_END;
+-	if (opp_now()->khz > max_khz)
+-		restore_base();
++	read_fuses(pdev);
++	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++)
++		if (c->managed && take_over(c))
++			c->managed = false;
+ 
+ 	ret = cpufreq_register_driver(&lc_driver);
+ 	if (ret) {
++		restore_boot(false);
+ 		pmic = NULL;
+ 		return ret;
+ 	}
+@@ -428,17 +647,14 @@
+ {
+ 	boost_exit();
+ 	cpufreq_unregister_driver(&lc_driver);
+-	restore_base();
++	restore_boot(false);
+ 	pmic = NULL;
+ }
+ 
+ /* Restart, power off: hand the firmware back the state the UEFI left, and stay there */
+ static void lc_shutdown(struct platform_device *pdev)
+ {
+-	mutex_lock(&lock);
+-	switch_to(&a53_opp[0]);
+-	broken = true;
+-	mutex_unlock(&lock);
++	restore_boot(true);
+ }
+ 
+ static const struct of_device_id lc_of_match[] = {
+@@ -458,5 +674,5 @@
+ };
+ module_platform_driver(lc_platform_driver);
+ 
+-MODULE_DESCRIPTION("Lumia 950 XL A53 CPU frequency scaling with the W10M operating points");
++MODULE_DESCRIPTION("Lumia 950 XL CPU frequency scaling");
+ MODULE_LICENSE("GPL v2");
+--- a/drivers/video/backlight/cityman-backlight.c
++++ b/drivers/video/backlight/cityman-backlight.c
+@@ -16,11 +16,19 @@
+  * the memory and the system bus may run slower: nothing else asks for less
+  * than the maximum on this phone. From about 500 mA to 250 mA (battery, idle).
+  *
+- * The clocks of the display controller stay on: the shell writes the address
+- * of its pictures into the registers whether the screen is on or not.
++ * The register clock of the display controller stays on: the shell writes the
++ * address of its pictures into the registers whether the screen is on or not.
++ *
++ * With the screen on and nothing moving, the panel shows its memory too. The
++ * shell writes 1 into the attribute "still" when it has drawn nothing for a
++ * moment and 0 before the next picture. A still picture is not sent again, and
++ * the memory and the system bus slow down unless the CPU has work: from about
++ * 600 mA to 440-500 mA.
+  */
+ #include <linux/backlight.h>
+ #include <linux/bits.h>
++#include <linux/clk.h>
++#include <linux/cpufreq.h>
+ #include <linux/delay.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/err.h>
+@@ -78,6 +86,12 @@
+ #define BIMC_REST_KHZ		200000	/* memory */
+ #define SNOC_REST_KHZ		100000	/* system bus */
+ 
++/* from this CPU speed on somebody is working and wants fast memory */
++#define CPU_BUSY_KHZ		1000000
++/* not for every little task, and not slow again in every short pause */
++#define BUS_FAST_DELAY		msecs_to_jiffies(40)
++#define BUS_SLOW_DELAY		msecs_to_jiffies(200)
++
+ /* off and on again within this time: the panel does not notice */
+ #define REST_DELAY		msecs_to_jiffies(1000)
+ 
+@@ -86,6 +100,13 @@
+ 	struct mutex lock;		/* the panel's state */
+ 	struct delayed_work rest;
+ 	bool resting;
++	bool still;			/* the shell shows nothing new */
++	unsigned long cpu_busy;		/* a bit for each cluster */
++	bool bus_slow;
++	struct delayed_work bus;
++	struct notifier_block cpu_nb;
++	struct clk_bulk_data *clks;	/* all but the one of the registers */
++	int num_clks;
+ 	/* all of these or none */
+ 	void __iomem *dsi[2];
+ 	void __iomem *pp;
+@@ -171,6 +192,42 @@
+ 		dev_warn(bl->dev, "bus %x/%u: %d\n", type, id, ret);
+ }
+ 
++/* with the lock */
++static void cityman_bus_update(struct cityman_bl *bl)
++{
++	bool slow = bl->resting || (bl->still && !READ_ONCE(bl->cpu_busy));
++
++	if (slow == bl->bus_slow)
++		return;
++	cityman_bus_speed(bl, QCOM_SMD_RPM_BUS_CLK, 1, slow ? SNOC_REST_KHZ : INT_MAX);
++	cityman_bus_speed(bl, QCOM_SMD_RPM_MEM_CLK, 0, slow ? BIMC_REST_KHZ : INT_MAX);
++	bl->bus_slow = slow;
++}
++
++static void cityman_bus_work(struct work_struct *work)
++{
++	struct cityman_bl *bl = container_of(to_delayed_work(work), struct cityman_bl, bus);
++
++	mutex_lock(&bl->lock);
++	cityman_bus_update(bl);
++	mutex_unlock(&bl->lock);
++}
++
++static int cityman_cpu_speed(struct notifier_block *nb, unsigned long event, void *data)
++{
++	struct cityman_bl *bl = container_of(nb, struct cityman_bl, cpu_nb);
++	struct cpufreq_freqs *freqs = data;
++	int cluster = freqs->policy->cpu / 4;
++	bool busy = freqs->new >= CPU_BUSY_KHZ;
++
++	if (event != CPUFREQ_POSTCHANGE || busy == test_bit(cluster, &bl->cpu_busy))
++		return NOTIFY_OK;
++	assign_bit(cluster, &bl->cpu_busy, busy);
++	/* the work looks at the speed of its own moment */
++	queue_delayed_work(system_highpri_wq, &bl->bus, busy ? BUS_FAST_DELAY : BUS_SLOW_DELAY);
++	return NOTIFY_OK;
++}
++
+ static void cityman_bl_rest(struct work_struct *work)
+ {
+ 	struct cityman_bl *bl = container_of(to_delayed_work(work), struct cityman_bl, rest);
+@@ -188,9 +245,9 @@
+ 	}
+ 	if (ret)
+ 		dev_warn(bl->dev, "the panel did not take the sleep command: %d\n", ret);
+-	cityman_bus_speed(bl, QCOM_SMD_RPM_MEM_CLK, 0, BIMC_REST_KHZ);
+-	cityman_bus_speed(bl, QCOM_SMD_RPM_BUS_CLK, 1, SNOC_REST_KHZ);
+ 	bl->resting = true;
++	cityman_bus_update(bl);
++	clk_bulk_disable_unprepare(bl->num_clks, bl->clks);
+ out:
+ 	mutex_unlock(&bl->lock);
+ }
+@@ -203,8 +260,12 @@
+ 	mutex_lock(&bl->lock);
+ 	if (!bl->resting)
+ 		goto out;
+-	cityman_bus_speed(bl, QCOM_SMD_RPM_BUS_CLK, 1, INT_MAX);
+-	cityman_bus_speed(bl, QCOM_SMD_RPM_MEM_CLK, 0, INT_MAX);
++	if (clk_bulk_prepare_enable(bl->num_clks, bl->clks))
++		dev_err(bl->dev, "the clocks of the display do not start\n");
++	/* the shell draws the first picture now, and says so again when it is done */
++	bl->still = false;
++	bl->resting = false;
++	cityman_bus_update(bl);
+ 	ret = cityman_dcs(bl, MIPI_DCS_EXIT_SLEEP_MODE);
+ 	msleep(120);		/* DCS: the panel starts its supplies */
+ 	ret = cityman_dcs(bl, MIPI_DCS_SET_DISPLAY_ON) ?: ret;
+@@ -213,11 +274,69 @@
+ 	writel(AUTOREFRESH_EVERY, bl->pp + PP_AUTOREFRESH);
+ 	if (!cityman_refresh_runs(bl))
+ 		dev_err(bl->dev, "the screen gets no pictures\n");
+-	bl->resting = false;
+ out:
+ 	mutex_unlock(&bl->lock);
+ }
+ 
++static ssize_t still_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct cityman_bl *bl = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", bl->still);
++}
++
++static ssize_t still_store(struct device *dev, struct device_attribute *attr,
++			   const char *buf, size_t count)
++{
++	struct cityman_bl *bl = dev_get_drvdata(dev);
++	bool still;
++	int ret = kstrtobool(buf, &still);
++
++	if (ret)
++		return ret;
++	if (!bl->rpm)
++		return -EOPNOTSUPP;
++	mutex_lock(&bl->lock);
++	if (still != bl->still && !bl->resting) {
++		bl->still = still;
++		if (still) {
++			writel(AUTOREFRESH_PAUSE, bl->pp + PP_AUTOREFRESH);
++			/* the picture under way is read at full speed */
++			mod_delayed_work(system_highpri_wq, &bl->bus, BUS_SLOW_DELAY);
++		} else {
++			cityman_bus_update(bl);
++			writel(AUTOREFRESH_EVERY, bl->pp + PP_AUTOREFRESH);
++		}
++	}
++	mutex_unlock(&bl->lock);
++	return count;
++}
++static DEVICE_ATTR_RW(still);
++
++static struct attribute *cityman_bl_attrs[] = {
++	&dev_attr_still.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(cityman_bl);
++
++/* a still picture gets its new brightness by being sent again */
++static void cityman_bl_resend(struct cityman_bl *bl)
++{
++	if (!bl->rpm)
++		return;
++	mutex_lock(&bl->lock);
++	if (bl->still && !bl->resting) {
++		bl->still = false;
++		cityman_bus_update(bl);
++		writel(AUTOREFRESH_EVERY, bl->pp + PP_AUTOREFRESH);
++		msleep(50);
++		writel(AUTOREFRESH_PAUSE, bl->pp + PP_AUTOREFRESH);
++		bl->still = true;
++		mod_delayed_work(system_highpri_wq, &bl->bus, BUS_SLOW_DELAY);
++	}
++	mutex_unlock(&bl->lock);
++}
++
+ static int cityman_bl_update_status(struct backlight_device *bd)
+ {
+ 	struct cityman_bl *bl = bl_get_data(bd);
+@@ -227,7 +346,9 @@
+ 	if (bl->rpm && !backlight_is_blank(bd))
+ 		cityman_bl_wake(bl);
+ 	/* off: no pixel gives light */
+-	cityman_bl_scale(bl, backlight_is_blank(bd) ? 0 : scale);
++	if (!bl->resting)
++		cityman_bl_scale(bl, backlight_is_blank(bd) ? 0 : scale);
++	cityman_bl_resend(bl);
+ 	if (bl->rpm && backlight_is_blank(bd))
+ 		schedule_delayed_work(&bl->rest, REST_DELAY);
+ 	return 0;
+@@ -244,7 +365,7 @@
+ 	static const char * const dsi[] = { "dsi0", "dsi1" };
+ 	struct device_node *np;
+ 	struct platform_device *rpmcc;
+-	int i;
++	int i, ret;
+ 
+ 	if (!platform_get_resource_byname(pdev, IORESOURCE_MEM, "pingpong0"))
+ 		return 0;
+@@ -268,10 +389,35 @@
+ 	bl->cmd = dmam_alloc_coherent(&pdev->dev, sizeof(*bl->cmd), &bl->cmd_dma, GFP_KERNEL);
+ 	if (!bl->cmd)
+ 		return -ENOMEM;
++	/* the firmware left them on. Now they have a user, who may stop them */
++	bl->num_clks = devm_clk_bulk_get_all(&pdev->dev, &bl->clks);
++	if (bl->num_clks < 0)
++		return bl->num_clks;
++	ret = clk_bulk_prepare_enable(bl->num_clks, bl->clks);
++	if (ret)
++		return ret;
+ 	bl->rpm = dev_get_drvdata(rpmcc->dev.parent);
++	bl->cpu_nb.notifier_call = cityman_cpu_speed;
++	if (cpufreq_register_notifier(&bl->cpu_nb, CPUFREQ_TRANSITION_NOTIFIER))
++		bl->cpu_nb.notifier_call = NULL;
+ 	return 0;
+ }
+ 
++static void cityman_bl_rest_exit(struct cityman_bl *bl)
++{
++	if (!bl->rpm)
++		return;
++	if (bl->cpu_nb.notifier_call)
++		cpufreq_unregister_notifier(&bl->cpu_nb, CPUFREQ_TRANSITION_NOTIFIER);
++	cancel_delayed_work_sync(&bl->bus);
++	cityman_bl_wake(bl);
++	mutex_lock(&bl->lock);
++	bl->still = false;
++	cityman_bus_update(bl);
++	writel(AUTOREFRESH_EVERY, bl->pp + PP_AUTOREFRESH);
++	mutex_unlock(&bl->lock);
++}
++
+ static int cityman_bl_probe(struct platform_device *pdev)
+ {
+ 	static const char * const dspp[] = { "dspp0", "dspp1" }, * const ctl[] = { "flush0", "flush1" };
+@@ -291,6 +437,8 @@
+ 	bl->dev = &pdev->dev;
+ 	mutex_init(&bl->lock);
+ 	INIT_DELAYED_WORK(&bl->rest, cityman_bl_rest);
++	INIT_DELAYED_WORK(&bl->bus, cityman_bus_work);
++	platform_set_drvdata(pdev, bl);
+ 	for (i = 0; i < ARRAY_SIZE(bl->half); i++) {
+ 		bl->half[i].dspp = devm_platform_ioremap_resource_byname(pdev, dspp[i]);
+ 		if (IS_ERR(bl->half[i].dspp))
+@@ -310,9 +458,10 @@
+ 
+ 	bd = devm_backlight_device_register(&pdev->dev, "cityman", &pdev->dev, bl,
+ 					    &cityman_bl_ops, &props);
+-	if (IS_ERR(bd))
++	if (IS_ERR(bd)) {
++		cityman_bl_rest_exit(bl);
+ 		return PTR_ERR(bd);
+-	platform_set_drvdata(pdev, bl);
++	}
+ 	backlight_update_status(bd);
+ 	return 0;
+ }
+@@ -321,8 +470,7 @@
+ {
+ 	struct cityman_bl *bl = platform_get_drvdata(pdev);
+ 
+-	if (bl->rpm)
+-		cityman_bl_wake(bl);
++	cityman_bl_rest_exit(bl);
+ 	cityman_bl_scale(bl, PCC_ONE);
+ }
+ 
+@@ -336,6 +484,7 @@
+ 	.driver = {
+ 		.name = "cityman-backlight",
+ 		.of_match_table = cityman_bl_of_match,
++		.dev_groups = cityman_bl_groups,
+ 	},
+ 	.probe = cityman_bl_probe,
+ 	.remove = cityman_bl_remove,

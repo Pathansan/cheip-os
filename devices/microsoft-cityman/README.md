@@ -40,7 +40,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Flashlight | the white light at the back, from the button in the shell; checked with the rear camera | `kernel/0124` |
 | Vibration | works, in three strengths (measured with the motion sensor) | `kernel/0121` |
 | GPS | the receiver in the modem runs, with time and satellite predictions loaded, and reports every second. Indoors it heard no satellite; not tried outside yet, so whether its antenna path works is open | `pkg/cheip-location` |
-| Battery use | about 560 mA with the screen on, 260 mA with it off and Wi-Fi on | `kernel/0114`, `kernel/0120` |
+| Battery use | about 500 mA with the screen on and nothing moving, 300 mA with it off, Wi-Fi on. A still picture is not sent to the panel again and the memory slows down. USB stays on without a cable (about 22 mA): switching it off twice froze the phone | `kernel/0114`, `kernel/0120`, `kernel/0129`, `pkg/62-cityman-still.rules` |
 | Brightness | works, by the color stage of the display controller; with the screen off the panel sleeps | `kernel/0107`, `kernel/0120` |
 | Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
@@ -53,8 +53,8 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Bluetooth | finds devices nearby, pairing not tried; it needs the address `cityman.start` reads from the DPP partition | mainline |
 | Rotation | works: the motion sensor is not the MPU6500 mainline names, its registers are those of an ICM-20648 | `kernel/0105` |
 | Light, proximity | work, with the DMA of their bus off | `kernel/0108` |
-| CPU speed | small cores from 768 to 1536 MHz with the voltages of Windows 10 Mobile, full speed at a touch, slower above 65 °C | `kernel/0106` |
-| Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
+| CPU speed | all cores from 768 to 1536 MHz, with the voltages from the fuses of each chip; full speed at a touch, slower when hot (big cores above 60 °C, small ones above 65 °C) | `kernel/0106`, `kernel/0129` |
+| Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz; not above 1536 MHz so far | `kernel/0129` |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
 Missing: calls, SMS, mobile data, USB host, suspend.

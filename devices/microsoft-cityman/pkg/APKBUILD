@@ -1,7 +1,7 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=12
+pkgrel=13
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
@@ -19,6 +19,7 @@ source="
 	cityman-wifi.conf
 	60-cityman.conf
 	61-cityman-flash.rules
+	62-cityman-still.rules
 	cityman.start
 	cityman-audio.start
 	cityman-bootok.start
@@ -40,7 +41,7 @@ package() {
 	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
 	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
 	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
-	install -Dm644 "$srcdir"/61-cityman-flash.rules "$pkgdir"/etc/udev/rules.d/61-cityman-flash.rules
+	install -Dm644 -t "$pkgdir"/etc/udev/rules.d "$srcdir"/61-cityman-flash.rules "$srcdir"/62-cityman-still.rules
 	install -Dm755 -t "$pkgdir"/etc/local.d "$srcdir"/cityman*.start "$srcdir"/cityman.stop
 	install -Dm755 "$srcdir"/cityman-devices.initd "$pkgdir"/etc/init.d/cityman-devices
 	mkdir -p "$pkgdir"/etc/runlevels/sysinit
