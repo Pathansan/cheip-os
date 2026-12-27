@@ -1,0 +1,75 @@
+Lumia 950 XL: the SLIMbus controller starts with a running audio DSP
+
+- qcom-ngd-ctrl: start when the QMI service of the DSP shows up. The event of
+  the DSP start has already passed when this driver is loaded after it.
+- regmap-slimbus: the managed variant handed out the address of a pointer on
+  the stack as the bus context; the first access then went anywhere.
+---
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -161,6 +161,7 @@
+ 	struct work_struct ngd_up_work;
+ 	struct workqueue_struct *mwq;
+ 	struct completion qmi_up;
++	bool started;
+ 	spinlock_t tx_buf_lock;
+ 	struct mutex tx_lock;
+ 	struct mutex ssr_lock;
+@@ -1373,6 +1374,8 @@
+ 	qmi->svc_info.sq_port = service->port;
+ 
+ 	complete(&ctrl->qmi_up);
++	/* when the DSP was up before this driver its event has passed */
++	schedule_work(&ctrl->ngd_up_work);
+ 
+ 	return 0;
+ }
+@@ -1460,7 +1463,11 @@
+ 	}
+ 
+ 	mutex_lock(&ctrl->ssr_lock);
+-	qcom_slim_ngd_enable(ctrl, true);
++	/* once for each start of the DSP: more than one event asks for this */
++	if (!ctrl->started) {
++		ctrl->started = true;
++		qcom_slim_ngd_enable(ctrl, true);
++	}
+ 	mutex_unlock(&ctrl->ssr_lock);
+ }
+ 
+@@ -1475,6 +1482,7 @@
+ 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
+ 			pm_runtime_get_noresume(ctrl->ctrl.dev);
+ 			ctrl->state = QCOM_SLIM_NGD_CTRL_DOWN;
++			ctrl->started = false;
+ 			qcom_slim_ngd_down(ctrl);
+ 			qcom_slim_ngd_exit_dma(ctrl);
+ 		}
+@@ -1581,14 +1589,14 @@
+ 	pm_runtime_set_suspended(dev);
+ 	pm_runtime_enable(dev);
+ 	pm_runtime_get_noresume(dev);
++	INIT_WORK(&ctrl->m_work, qcom_slim_ngd_master_worker);
++	INIT_WORK(&ctrl->ngd_up_work, qcom_slim_ngd_up_worker);
+ 	ret = qcom_slim_ngd_qmi_svc_event_init(ctrl);
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "QMI service registration failed:%d", ret);
+ 		return ret;
+ 	}
+ 
+-	INIT_WORK(&ctrl->m_work, qcom_slim_ngd_master_worker);
+-	INIT_WORK(&ctrl->ngd_up_work, qcom_slim_ngd_up_worker);
+ 	ctrl->mwq = create_singlethread_workqueue("ngd_master");
+ 	if (!ctrl->mwq) {
+ 		dev_err(&pdev->dev, "Failed to start master worker\n");
+--- a/drivers/base/regmap/regmap-slimbus.c
++++ b/drivers/base/regmap/regmap-slimbus.c
+@@ -63,7 +63,7 @@
+ 	if (IS_ERR(bus))
+ 		return ERR_CAST(bus);
+ 
+-	return __devm_regmap_init(&slimbus->dev, bus, &slimbus, config,
++	return __devm_regmap_init(&slimbus->dev, bus, &slimbus->dev, config,
+ 				  lock_key, lock_name);
+ }
+ EXPORT_SYMBOL_GPL(__devm_regmap_init_slimbus);

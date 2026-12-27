@@ -6,7 +6,7 @@
 pkgname=libcamera
 _pkgver=0.8.0
 pkgver=9999$_pkgver
-pkgrel=101
+pkgrel=102
 pkgdesc="Linux camera framework (Lumia 950 XL cameras)"
 url="https://libcamera.org/"
 arch="aarch64"
@@ -108,5 +108,5 @@ tools() {
 
 sha512sums="
 21ada092a1944c3476e0a254fe82d2775d2eb833d931dd051bd551a9f12ae596b3cd57f3792335d4ad86479e2247d23056d30e2631aa620897d067002c88e060  libcamera-v0.8.0.tar.gz
-fa80d52b59791b2e22208253a246494e9e499b2e71e8bc6151fb7638b238c0ff2e5a9c3f81e55b6012449b62976d916338498cf78be62aee96c68e7c2b9b7f2e  0001-know-the-cameras-of-the-Lumia-950-XL.patch
+262f1491d501d95cfeed68b3235cce0cf056cc581f1f83a7d4cc903eac0717071b28a00b9cbbe309a07d1f4ca38f403d03300f35850406ca6bd36d5c6cb9970a  0001-know-the-cameras-of-the-Lumia-950-XL.patch
 "

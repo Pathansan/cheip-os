@@ -31,6 +31,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 |---|---|---|
 | Screen | firmware picture at 1080x1920 | simpledrm |
 | GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell draws on it. If it freezes the start, the next one draws on the CPU | `kernel/0109` to `0112` |
+| Microphones, earpiece | work, checked with tones. Four digital microphones; apps get the one at the bottom, two may listen at once. Headphones and headset microphone are wired up but not tried | `kernel/0126`, `kernel/0127`, `pkg/60-cityman.conf` |
 | Loudspeaker | works, heard by the owner of the phone. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117`, `kernel/0122` |
 | Cameras | front 5 MP, rear 20 MP, in the Camera app: preview at 30 a second, photos at full size. The clean picture needs the maker's settings, copied from the phone's own Windows. Focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119`, `kernel/0123`, `kernel/0125`, `libcamera/` |
 | Modem | starts by itself about 30 seconds after the power key, answers for 2G, 3G and 4G and reports a missing SIM. Not tried with a SIM: network, SMS, calls, data. Its settings are only read, never written. Needs the modem firmware, copied from the phone's own Windows | `kernel/0116`, `pkg/cityman-modem.start` |
@@ -56,7 +57,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: microphone, headphones, calls, SMS, mobile data, USB host, suspend.
+Missing: calls, SMS, mobile data, USB host, suspend.
 Suspend (s2idle) does work, with the clock as alarm, but is not used: it saves
 only about 10 mA over the screen being off, and Wi-Fi is gone meanwhile.
 
@@ -172,7 +173,7 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
 1. Deeper sleep: the cores switch off, but not their caches, the buses and the
    memory.
 2. With a SIM: network, SMS, calls and mobile data.
-3. Microphone, earpiece and headphones: the WCD9330 on SLIMbus.
+3. Headphones and headset microphone: try them, and notice the plug.
 4. The screen itself: MDSS, DSI and the panel, to switch off the display
    controller too. For now the panel sleeps and the controller does not.
 5. Camera: focus (the lens motor of the rear module), optical stabiliser, colour

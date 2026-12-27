@@ -1,4 +1,4 @@
-Lumia 950 XL: the cameras need their maker's settings
+Lumia 950 XL: the cameras need their maker's settings, and faster buffers
 
 Out of reset both sensors drop the darker parts of a picture to black, the
 more so the higher the gain: purple blocks at the front, nothing recognisable
@@ -7,9 +7,13 @@ own Windows, one for each sensor and revision. Read them from a copy in
 /lib/firmware/qcom/msm8994/cityman (put there by cityman-firmware.start) and
 write them after each power up. Without the file the camera works as before.
 
-Also follow the picture size with the exposure limit, which stayed at the one
-of the size before, and run the small pictures at 30 a second instead of 70:
-more than twice the light for the preview.
+- the exposure limit follows the picture size, it stayed at the one of the
+  size before;
+- the small pictures come 30 times a second instead of 70: more than twice
+  the light for the preview;
+- a photo starts with the exposure its preview ended with;
+- camss: cached buffers for programs that ask for them. The software ISP reads
+  the pictures with the CPU. Rear 20 MP: 1 picture a second before, 6 now.
 
 Checked on the phone: both cameras give a clean picture in both sizes.
 ---
@@ -101,7 +105,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	.modes = rear_modes,
  	.num_modes = ARRAY_SIZE(rear_modes),
  };
-@@ -194,6 +227,11 @@ struct cityman_cam {
+@@ -194,11 +227,17 @@ struct cityman_cam {
  	struct v4l2_subdev sd;
  	struct media_pad pad;
  	struct regmap *regmap;
@@ -113,15 +117,33 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	struct clk *clk;
  	struct gpio_desc *reset;
  	struct regulator_bulk_data supplies[ARRAY_SIZE(cityman_cam_supplies)];
-@@ -230,6 +268,24 @@ static u32 cityman_cam_gain_code(const s
+ 	struct v4l2_ctrl_handler ctrls;
+ 	struct v4l2_ctrl *exposure;
++	struct v4l2_ctrl *gain;
+ 	struct v4l2_ctrl *vblank;
+ 	struct v4l2_ctrl *hblank;
+ 	struct v4l2_ctrl *hflip;
+@@ -230,6 +269,36 @@ static u32 cityman_cam_gain_code(const s
  	return min(code, m->gain_code_max) / m->gain_code_step * m->gain_code_step;
  }
  
++/*
++ * The default is where the last picture ended, exposure and gain: a photo
++ * follows its preview, and has no time to find them again.
++ */
 +static int cityman_cam_limit_exposure(struct cityman_cam *cam, u32 frame_length)
 +{
 +	s64 max = frame_length - cam->model->exposure_margin;
++	struct v4l2_ctrl *gain = cam->gain;
++	int ret;
 +
-+	return __v4l2_ctrl_modify_range(cam->exposure, 1, max, 1, max / 2);
++	ret = __v4l2_ctrl_modify_range(gain, gain->minimum, gain->maximum,
++				       gain->step, gain->cur.val);
++	if (ret)
++		return ret;
++
++	return __v4l2_ctrl_modify_range(cam->exposure, 1, max, 1,
++					min_t(s64, cam->exposure->cur.val, max));
 +}
 +
 +/*
@@ -138,7 +160,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  static int cityman_cam_set_ctrl(struct v4l2_ctrl *ctrl)
  {
  	struct cityman_cam *cam = container_of(ctrl->handler, struct cityman_cam, ctrls);
-@@ -242,10 +298,7 @@ static int cityman_cam_set_ctrl(struct v
+@@ -242,10 +311,7 @@ static int cityman_cam_set_ctrl(struct v
  	fmt = v4l2_subdev_state_get_format(state, 0);
  
  	if (ctrl->id == V4L2_CID_VBLANK) {
@@ -150,7 +172,20 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  		if (ret)
  			return ret;
  	}
-@@ -374,6 +427,7 @@ static int cityman_cam_set_fmt(struct v4
+@@ -309,9 +375,9 @@ static int cityman_cam_init_ctrls(struct
+ 	cam->vblank = v4l2_ctrl_new_std(h, ops, V4L2_CID_VBLANK, m->min_vblank,
+ 					0xffff - m->height, 1, m->min_vblank);
+ 	cam->exposure = v4l2_ctrl_new_std(h, ops, V4L2_CID_EXPOSURE, 1, max, 1, max / 2);
+-	v4l2_ctrl_new_std(h, ops, V4L2_CID_ANALOGUE_GAIN, GAIN_ONE,
+-			  GAIN_ONE * m->gain_base / (m->gain_base - m->gain_code_max),
+-			  1, GAIN_ONE);
++	cam->gain = v4l2_ctrl_new_std(h, ops, V4L2_CID_ANALOGUE_GAIN, GAIN_ONE,
++				      GAIN_ONE * m->gain_base / (m->gain_base - m->gain_code_max),
++				      1, GAIN_ONE);
+ 	cam->hflip = v4l2_ctrl_new_std(h, ops, V4L2_CID_HFLIP, 0, 1, 1, 0);
+ 	if (cam->hflip)
+ 		cam->hflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
+@@ -374,6 +440,7 @@ static int cityman_cam_set_fmt(struct v4
  	const struct cityman_cam_mode *mode;
  	struct v4l2_mbus_framefmt *fmt = &format->format;
  	struct v4l2_rect *crop;
@@ -158,7 +193,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	int ret;
  
  	if (format->which == V4L2_SUBDEV_FORMAT_ACTIVE && v4l2_subdev_is_streaming(sd))
-@@ -405,12 +459,18 @@ static int cityman_cam_set_fmt(struct v4
+@@ -405,12 +472,18 @@ static int cityman_cam_set_fmt(struct v4
  	if (ret)
  		return ret;
  
@@ -166,20 +201,20 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	ret = __v4l2_ctrl_modify_range(cam->vblank, m->min_vblank,
 -				       0xffff - mode->height, 1, m->min_vblank);
 +				       0xffff - mode->height, 1, vblank);
-+	if (ret)
-+		return ret;
-+
-+	ret = __v4l2_ctrl_s_ctrl(cam->vblank, vblank);
  	if (ret)
  		return ret;
  
 -	return __v4l2_ctrl_s_ctrl(cam->vblank, m->min_vblank);
++	ret = __v4l2_ctrl_s_ctrl(cam->vblank, vblank);
++	if (ret)
++		return ret;
++
 +	/* also when the blanking is the same as before: the height is not */
 +	return cityman_cam_limit_exposure(cam, mode->height + vblank);
  }
  
  static int cityman_cam_get_selection(struct v4l2_subdev *sd,
-@@ -446,6 +506,107 @@ static int cityman_cam_init_state(struct
+@@ -446,6 +519,107 @@ static int cityman_cam_init_state(struct
  	return cityman_cam_set_fmt(sd, state, &format);
  }
  
@@ -287,7 +322,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  static int cityman_cam_enable_streams(struct v4l2_subdev *sd,
  				      struct v4l2_subdev_state *state,
  				      u32 pad, u64 streams)
-@@ -462,6 +623,10 @@ static int cityman_cam_enable_streams(st
+@@ -462,6 +636,10 @@ static int cityman_cam_enable_streams(st
  	if (ret)
  		return ret;
  
@@ -298,7 +333,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	cci_write(cam->regmap, REG_EXTCLK_MHZ, 0x0999, &ret);	/* 9.6 */
  	cci_write(cam->regmap, REG_DATA_FORMAT, 0x0a0a, &ret);
  	cci_write(cam->regmap, REG_LANE_MODE, m->lanes - 1, &ret);
-@@ -579,6 +744,7 @@ static int cityman_cam_power_off(struct
+@@ -579,6 +757,7 @@ static int cityman_cam_power_off(struct
  {
  	struct cityman_cam *cam = to_cam(dev_get_drvdata(dev));
  
@@ -306,7 +341,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	gpiod_set_value_cansleep(cam->reset, 1);
  	clk_disable_unprepare(cam->clk);
  	usleep_range(5000, 6000);
-@@ -617,7 +783,7 @@ static int cityman_cam_probe(struct i2c_
+@@ -617,7 +796,7 @@ static int cityman_cam_probe(struct i2c_
  	struct device *dev = &client->dev;
  	struct cityman_cam *cam;
  	unsigned int i;
@@ -315,7 +350,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	int ret;
  
  	cam = devm_kzalloc(dev, sizeof(*cam), GFP_KERNEL);
-@@ -666,6 +832,7 @@ static int cityman_cam_probe(struct i2c_
+@@ -666,6 +845,7 @@ static int cityman_cam_probe(struct i2c_
  		return dev_err_probe(dev, ret, "failed to power up\n");
  
  	ret = cci_read(cam->regmap, REG_MODEL_ID, &id, NULL);
@@ -323,7 +358,7 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	if (!ret && id != cam->model->id)
  		ret = -ENXIO;
  	if (ret) {
-@@ -673,6 +840,8 @@ static int cityman_cam_probe(struct i2c_
+@@ -673,6 +853,8 @@ static int cityman_cam_probe(struct i2c_
  		goto err_power;
  	}
  
@@ -332,3 +367,14 @@ Checked on the phone: both cameras give a clean picture in both sizes.
  	ret = cityman_cam_init_ctrls(cam);
  	if (ret)
  		goto err_power;
+--- a/drivers/media/platform/qcom/camss/camss-video.c
++++ b/drivers/media/platform/qcom/camss/camss-video.c
+@@ -726,6 +726,8 @@ int msm_video_register(struct camss_vide
+ 	q->ops = &msm_video_vb2_q_ops;
+ 	q->type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+ 	q->io_modes = VB2_DMABUF | VB2_MMAP | VB2_READ;
++	/* cached buffers for those who ask: the software ISP reads them */
++	q->allow_cache_hints = 1;
+ 	q->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
+ 	q->buf_struct_size = sizeof(struct camss_buffer);
+ 	q->dev = video->camss->dev;
