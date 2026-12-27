@@ -56,7 +56,7 @@ same way, nobody has tried them yet.
  obj-$(CONFIG_SND_SOC_WCD937X)	+= snd-soc-wcd937x.o
 --- a/sound/soc/codecs/wcd9330.c
 +++ b/sound/soc/codecs/wcd9330.c
-@@ -0,0 +1,2233 @@
+@@ -0,0 +1,2246 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Qualcomm WCD9330 ("Tomtom") audio codec on SLIMbus.
@@ -204,7 +204,7 @@ same way, nobody has tried them yet.
 +	int adc_users;
 +	int cfilt_users[3];
 +	int micb_users[4];
-+	int dmic_users[3];
++	u8 tx_hpf[6];		/* the chosen corner, while a mic starts */
 +	/* input stages still in the fast mode, see wcd9330_txfe_work */
 +	unsigned long txfe_fast;
 +	struct delayed_work txfe_work;
@@ -1056,33 +1056,32 @@ same way, nobody has tried them yet.
 +	return 0;
 +}
 +
++/*
++ * Two digital mics share one clock line, its number is in w->shift. A supply,
++ * so that the mics run before the decimators do.
++ */
 +static int wcd9330_codec_enable_dmic(struct snd_soc_dapm_widget *w,
 +				     struct snd_kcontrol *kc, int event)
 +{
 +	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
-+	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
 +	static const struct { u16 reg; u8 shift; } rate[] = {
 +		{ WCD9330_A_DMIC_B1_CTL, 5 },
 +		{ WCD9330_A_DMIC_B2_CTL, 1 },
 +		{ WCD9330_A_DMIC_B2_CTL, 4 },
 +	};
-+	/* Two digital mics share one clock line */
-+	int pair = (w->shift - 1) / 2;
++	int pair = w->shift;
 +
 +	switch (event) {
 +	case SND_SOC_DAPM_PRE_PMU:
-+		if (wcd->dmic_users[pair]++ == 0) {
-+			snd_soc_component_update_bits(comp, rate[pair].reg,
-+						      0x07 << rate[pair].shift,
-+						      WCD9330_DMIC_CLK_DIV_4 << rate[pair].shift);
-+			snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
-+						      BIT(pair), BIT(pair));
-+		}
++		snd_soc_component_update_bits(comp, rate[pair].reg,
++					      0x07 << rate[pair].shift,
++					      WCD9330_DMIC_CLK_DIV_4 << rate[pair].shift);
++		snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
++					      BIT(pair), BIT(pair));
 +		break;
 +	case SND_SOC_DAPM_POST_PMD:
-+		if (--wcd->dmic_users[pair] == 0)
-+			snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
-+						      BIT(pair), 0);
++		snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
++					      BIT(pair), 0);
 +		break;
 +	}
 +	return 0;
@@ -1092,6 +1091,7 @@ same way, nobody has tried them yet.
 +				    struct snd_kcontrol *kc, int event)
 +{
 +	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
 +	unsigned int dec = w->shift;
 +	unsigned int vol_cfg = WCD9330_A_CDC_TX_VOL_CTL_CFG(dec);
 +	unsigned int mux_ctl = WCD9330_A_CDC_TX_MUX_CTL(dec);
@@ -1105,11 +1105,18 @@ same way, nobody has tried them yet.
 +					      BIT(dec), BIT(dec));
 +		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_TX_RESET_B1_CTL,
 +					      BIT(dec), 0);
-+		/* High pass filter on, to remove the DC of the mic bias */
-+		snd_soc_component_update_bits(comp, mux_ctl, 0x08, 0x00);
++		/*
++		 * High pass filter on, at first with its highest corner: the
++		 * lowest takes 300 ms to get rid of the DC, a loud thump
++		 */
++		wcd->tx_hpf[dec] = snd_soc_component_read(comp, mux_ctl) & 0x30;
++		snd_soc_component_update_bits(comp, mux_ctl, 0x38, 0x20);
 +		break;
 +	case SND_SOC_DAPM_POST_PMU:
++		/* the filter comes after the mute: open first, then let it settle */
 +		snd_soc_component_update_bits(comp, vol_cfg, 0x01, 0x00);
++		msleep(40);
++		snd_soc_component_update_bits(comp, mux_ctl, 0x30, wcd->tx_hpf[dec]);
 +		/* The digital gain only takes effect once the path runs */
 +		snd_soc_component_write(comp, gain, snd_soc_component_read(comp, gain));
 +		break;
@@ -1269,18 +1276,18 @@ same way, nobody has tried them yet.
 +	SND_SOC_DAPM_INPUT("DMIC4 Pin"),
 +	SND_SOC_DAPM_INPUT("DMIC5 Pin"),
 +	SND_SOC_DAPM_INPUT("DMIC6 Pin"),
-+	SND_SOC_DAPM_ADC_E("DMIC1", NULL, SND_SOC_NOPM, 1, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
-+	SND_SOC_DAPM_ADC_E("DMIC2", NULL, SND_SOC_NOPM, 2, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
-+	SND_SOC_DAPM_ADC_E("DMIC3", NULL, SND_SOC_NOPM, 3, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
-+	SND_SOC_DAPM_ADC_E("DMIC4", NULL, SND_SOC_NOPM, 4, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
-+	SND_SOC_DAPM_ADC_E("DMIC5", NULL, SND_SOC_NOPM, 5, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
-+	SND_SOC_DAPM_ADC_E("DMIC6", NULL, SND_SOC_NOPM, 6, 0, wcd9330_codec_enable_dmic,
-+			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC("DMIC1", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC2", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC3", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC4", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC5", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC6", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK0", SND_SOC_NOPM, 0, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK1", SND_SOC_NOPM, 1, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK2", SND_SOC_NOPM, 2, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
 +
 +	SND_SOC_DAPM_SUPPLY("MIC BIAS1 External", SND_SOC_NOPM, 1, 0,
 +			    wcd9330_codec_enable_micbias,
@@ -1391,11 +1398,17 @@ same way, nobody has tried them yet.
 +	{ "DEC6 MUX", "ADC1", "ADC1" },
 +	{ "DEC6 MUX", NULL, "CDC_CONN" },
 +	{ "DMIC1", NULL, "DMIC1 Pin" },
++	{ "DMIC1", NULL, "DMIC CLK0" },
 +	{ "DMIC2", NULL, "DMIC2 Pin" },
++	{ "DMIC2", NULL, "DMIC CLK0" },
 +	{ "DMIC3", NULL, "DMIC3 Pin" },
++	{ "DMIC3", NULL, "DMIC CLK1" },
 +	{ "DMIC4", NULL, "DMIC4 Pin" },
++	{ "DMIC4", NULL, "DMIC CLK1" },
 +	{ "DMIC5", NULL, "DMIC5 Pin" },
++	{ "DMIC5", NULL, "DMIC CLK2" },
 +	{ "DMIC6", NULL, "DMIC6 Pin" },
++	{ "DMIC6", NULL, "DMIC CLK2" },
 +	{ "ADC1", NULL, "AMIC1" },
 +	{ "ADC2", NULL, "AMIC2" },
 +	{ "ADC3", NULL, "AMIC3" },

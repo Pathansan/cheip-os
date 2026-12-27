@@ -3,7 +3,7 @@
 # To disable: touch /var/lib/cheip/cityman-gpu-off
 # A freeze while the GPU starts, or in the first 90 s of the shell on it, leaves
 # the mark: the next boot skips the GPU and the shell draws on the CPU, the one
-# after tries again. A proper restart removes it (cityman-gpu.stop).
+# after tries again. A proper restart removes it (cityman.stop).
 DIR=/var/lib/cheip
 MARK=$DIR/cityman-gpu-trying
 LOG=/var/log/cityman-gpu.txt
