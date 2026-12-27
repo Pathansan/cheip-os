@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lumia 950 XL: kernel, device tree and the modules that differ from the ones
-# on the phone (GPU, sound, modem, flashlight, charger).
+# on the phone (GPU, sound, modem, camera, flashlight, charger).
 # Runs in the container of ci/Containerfile:
 #   /src  a clean Linux 6.16 without its .git (that would change the version)
 #   /k    this repository's devices/microsoft-cityman/kernel, read only
@@ -21,7 +21,9 @@ m vmlinuz.efi "$DTB"
 MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-pmi8994-torch drivers/remoteproc/qcom_q6v5_pas
 	sound/soc/codecs/snd-soc-tas2552 sound/soc/qcom/snd-soc-apq8096 sound/soc/qcom/qdsp6/q6asm-dai
 	drivers/remoteproc/qcom_q6v5_mss drivers/net/ipa2-lite/ipa2-lite
-	drivers/net/wwan/wwan drivers/net/wwan/rpmsg_wwan_ctrl drivers/rpmsg/rpmsg_ctrl drivers/rpmsg/rpmsg_char"
+	drivers/net/wwan/wwan drivers/net/wwan/rpmsg_wwan_ctrl drivers/rpmsg/rpmsg_ctrl drivers/rpmsg/rpmsg_char
+	drivers/i2c/busses/i2c-qcom-cci drivers/media/v4l2-core/v4l2-cci drivers/media/i2c/cityman-cam
+	drivers/media/platform/qcom/camss/qcom-camss"
 for k in $MODS; do m "$k.ko"; done
 cp -r /k/cityman-charge /tmp/cityman-charge
 m M=/tmp/cityman-charge modules

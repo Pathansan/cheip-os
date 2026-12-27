@@ -2,7 +2,8 @@
 
 Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
 touch, Wi-Fi, USB, brightness, sensors, battery, charging and the GPU work,
-the loudspeaker plays and the modem starts. No calls or camera yet. Do not install it on a phone
+the loudspeaker plays, the cameras take pictures and the modem starts. No calls
+yet. Do not install it on a phone
 you need.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
@@ -30,7 +31,8 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 |---|---|---|
 | Screen | firmware picture at 1080x1920 | simpledrm |
 | GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell draws on it. If it freezes the start, the next one draws on the CPU | `kernel/0109` to `0112` |
-| Loudspeaker | plays without errors at the DSP and the amplifier; how it sounds is still to be judged. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113` |
+| Loudspeaker | plays without errors at the DSP and the amplifier; how it sounds is still to be judged. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117` |
+| Cameras | front 5 MP, rear 20 MP, in the Camera app: preview, photo. Checked with the test pictures of the sensors and in a dark room; focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119` |
 | Modem | starts by itself about 30 seconds after the power key, answers for 2G, 3G and 4G and reports a missing SIM. Not tried with a SIM: network, SMS, calls, data. Its settings are only read, never written. Needs the modem firmware, copied from the phone's own Windows | `kernel/0116`, `pkg/cityman-modem.start` |
 | Random numbers | from the chip, ready after 3 seconds | `kernel/0115` |
 | Flashlight | the LED driver takes the setting; no button in the shell yet | `kernel/0113` |
@@ -50,7 +52,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: microphone, headphones, calls, SMS, mobile data, camera, vibration, USB
+Missing: microphone, headphones, calls, SMS, mobile data, vibration, USB
 host, suspend. The GPS receiver in the modem hears satellites; a position was
 not tried.
 
@@ -164,11 +166,10 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
 2. With a SIM: network, SMS, calls and mobile data.
 3. Microphone, earpiece and headphones: the WCD9330 on SLIMbus.
 4. The screen itself: MDSS, DSI and the panel, to switch it off for real.
-5. Camera: mainline has the clocks, the I2C controller and a driver for
-   sensors of the SMIA++ kind. Missing: the MSM8994 in `camss` (its VFE is a
-   4.6) and how the sensors are powered.
+5. Camera: focus (the lens motor of the rear module), optical stabiliser, colour
+   tuning for libcamera.
 
 **For work on the audio DSP or the modem:** the secure firmware decides which
-memory they may read. A forbidden read resets the phone at once, without a
-message. The audio DSP may read the shared memory (SMEM) and nothing else that
+memory they may read. A forbidden read used to reset the phone at once,
+without a message; since `kernel/0117` it is refused and counted. The audio DSP may read the shared memory (SMEM) and nothing else that
 was tried, so its sound buffers are there.
