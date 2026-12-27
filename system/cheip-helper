@@ -1107,7 +1107,16 @@ PY
 		# Battery Saver: the clock may rest low with the screen on too
 		[ -e /var/lib/cheip/saver ] && min=300000
 		for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_min_freq; do
-			[ -w "$f" ] && echo "$min" > "$f" 2>/dev/null
+			[ -w "$f" ] || continue
+			# the kernel rounds a floor up to the next step: on a CPU with
+			# only 768 and 1536 MHz, 787 meant full speed all the time.
+			# Take the highest step that is not above the floor
+			m=0
+			for s in $(cat "${f%/*}/scaling_available_frequencies" 2>/dev/null); do
+				[ "$s" -le "$min" ] && [ "$s" -gt "$m" ] && m=$s
+			done
+			[ "$m" -gt 0 ] || m=$min
+			echo "$m" > "$f" 2>/dev/null
 		done
 		for f in /sys/devices/system/cpu/cpufreq/policy*/schedutil/rate_limit_us; do
 			[ -w "$f" ] && echo 1000 > "$f" 2>/dev/null
