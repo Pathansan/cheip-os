@@ -200,6 +200,8 @@ const STILL_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
 struct Still {
     file: Option<File>,
     on: bool,
+    /// Frames shown since the last pause
+    frames: u32,
 }
 
 impl Still {
@@ -214,7 +216,7 @@ impl Still {
     }
 
     fn with(file: Option<File>) -> Self {
-        let mut s = Still { file, on: true };
+        let mut s = Still { file, on: true, frames: 0 };
         // A shell that crashed may have left it on
         s.set(false);
         s
@@ -226,9 +228,19 @@ impl Still {
             return;
         }
         self.on = on;
+        self.frames = 0;
         if let Some(f) = &self.file {
             let _ = f.write_all_at(if on { b"1" } else { b"0" }, 0);
         }
+    }
+
+    /// Which buffer is certainly on screen once a new frame is handed over:
+    /// the previous one (false), or for sure only the one before it (true).
+    /// After a pause the first refresh comes up to two refreshes late, so the
+    /// frame before may still be waiting for it
+    fn late(&mut self) -> bool {
+        self.frames = self.frames.saturating_add(1);
+        self.file.is_some() && self.frames <= 3
     }
 
     /// The next frame. `None`: the shell stops
@@ -256,6 +268,7 @@ fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
     let flip_us: u64 = std::env::var("CHEIP_FLIP_US").ok().and_then(|v| v.parse().ok()).unwrap_or(17_000);
     let mut last_flush: Option<std::time::Instant> = None;
     let mut prev_seq: u64 = 0;
+    let mut older_seq: u64 = 0;
     let drop_sync = |j: &FlipJob| {
         if let (Some(e), true) = (j.egl, j.sync != 0) {
             let destroy: Destroy = unsafe { std::mem::transmute(e.destroy) };
@@ -295,7 +308,8 @@ fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
         // was flushed at least one refresh ago (pacing above): it is on screen
         // now, and every buffer older than it is free. Never the one shown
         // (garbage when apps opened quickly, 0.4.6x)
-        shown.store(prev_seq, Ordering::Release);
+        shown.store(if still.late() { older_seq } else { prev_seq }, Ordering::Release);
+        older_seq = prev_seq;
         prev_seq = job.seq;
     }
 }
@@ -545,6 +559,8 @@ mod tests {
         });
         assert_eq!(s.next(&rx), Some(2));
         assert_eq!((t.join().unwrap().as_str(), now().as_str()), ("1", "0"));
+        // the first refreshes after a pause may come late
+        assert_eq!([(); 5].map(|_| s.late()), [true, true, true, false, false]);
         // the sender is gone: the shell stops
         assert_eq!((s.next(&rx), now().as_str()), (None, "0"));
         let _ = std::fs::remove_file(&p);
@@ -552,6 +568,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         tx.send(3).unwrap();
         assert_eq!(Still::with(None).next(&rx), Some(3));
+        assert!(!Still::with(None).late());
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::with;
 use crate::*;
 use chrono::{Local, Timelike};
 use slint::{ComponentHandle, Model};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 fn now_ts() -> i64 {
     Local::now().timestamp()
@@ -379,6 +380,7 @@ fn end_call(ui: &AppWindow, st: &mut State) {
 
 fn store_incoming(ui: &AppWindow, st: &mut State, list: Vec<modem::Sms>) {
     let mut fresh = 0;
+    let mut paths = Vec::new();
     for sms in list {
         let ts = chrono::DateTime::parse_from_rfc3339(&sms.timestamp).map(|d| d.timestamp()).unwrap_or_else(|_| now_ts());
         let is_open = crate::store::same_number(&sms.number, &st.open_thread);
@@ -389,8 +391,7 @@ fn store_incoming(ui: &AppWindow, st: &mut State, list: Vec<modem::Sms>) {
             let who = name_or_number(st, &sms.number);
             crate::controller::post(ui, st, "messages", &who, &sms.text, crate::feedback::Sound::Message);
         }
-        // Salvato in locale: lo togliamo dalla SIM/modem che ha poco spazio
-        modem::delete_sms(&sms.path);
+        paths.push(sms.path);
         if added && blocked {
             st.store.save();
         }
@@ -401,6 +402,10 @@ fn store_incoming(ui: &AppWindow, st: &mut State, list: Vec<modem::Sms>) {
         push_conversation(ui, st);
         push_notifs(ui, st);
         push_apps(ui, st);
+    }
+    // Salvato in locale: lo togliamo dalla SIM/modem che ha poco spazio
+    if !paths.is_empty() {
+        crate::bg(move || paths.iter().for_each(|p| modem::delete_sms(p)));
     }
 }
 
@@ -887,6 +892,73 @@ thread_local! {
     static REJECTED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
+static CALLS_BUSY: AtomicBool = AtomicBool::new(false);
+static SMS_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Asks the modem on a background thread and hands the answer to the UI
+/// thread. mmcli takes 25 to 50 ms: asked on the UI thread, every second, it
+/// made moving pictures stutter. One question at a time
+fn poll<T: Send + 'static>(
+    busy: &'static AtomicBool,
+    ask: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce(&AppWindow, &mut State, T) + Send + 'static,
+) {
+    if busy.swap(true, Relaxed) {
+        return;
+    }
+    crate::bg(move || {
+        let answer = ask();
+        busy.store(false, Relaxed);
+        let _ = slint::invoke_from_event_loop(move || {
+            let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+            // Busy: the next round asks again
+            if let Ok(mut s) = st.try_borrow_mut() {
+                then(&ui, &mut s, answer);
+            };
+        });
+    });
+}
+
+/// A modem that failed (no SIM) has no calls and no messages to ask for
+fn modem_usable() -> bool {
+    crate::controller::hw_snapshot().and_then(|h| h.modem).is_some_and(|m| m.state != "failed")
+}
+
+/// The calls the modem has now
+fn calls_changed(ui: &AppWindow, s: &mut State, list: Vec<modem::Call>) {
+    let active = list.into_iter().find(|c| c.state != "terminated" && c.state != "unknown");
+    match (s.call.is_some(), active) {
+        (false, Some(c)) if c.incoming && c.state == "ringing-in" && s.store.is_blocked(&c.number) => {
+            // rejected once: the modem may still list it for a second
+            if REJECTED.with(|r| r.replace(c.path.clone())) != c.path {
+                let path = c.path.clone();
+                std::thread::spawn(move || modem::hangup(&path));
+                log_blocked(ui, s, &c.number);
+            }
+            return;
+        }
+        (false, Some(c)) if c.incoming && c.state == "ringing-in" => {
+            s.call = Some(CallState { path: c.path, number: c.number, incoming: true, answered_at: None, started_at: now_ts() });
+        }
+        (true, Some(c)) => {
+            if let Some(cs) = s.call.as_mut() {
+                if cs.path.is_empty() {
+                    cs.path = c.path.clone();
+                }
+                if c.state == "active" && cs.answered_at.is_none() {
+                    cs.answered_at = Some(now_ts());
+                }
+            }
+        }
+        (true, None) => {
+            end_call(ui, s);
+            return;
+        }
+        _ => return,
+    }
+    show_call(ui, s);
+}
+
 /// Polling del modem: stato ogni 5 s, chiamate ogni secondo, SMS ogni 15 s
 pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     if !st.borrow().live {
@@ -930,52 +1002,26 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     calls.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(1),
-        with!(ui, st, |ui, s| {
-            if !s.modem_ok {
+        with!(ui, st, |_ui, s| {
+            if !s.modem_ok || !modem_usable() {
                 return;
             }
-            let list = modem::calls();
-            let active = list.into_iter().find(|c| c.state != "terminated" && c.state != "unknown");
-            match (s.call.is_some(), active) {
-                (false, Some(c)) if c.incoming && c.state == "ringing-in" && s.store.is_blocked(&c.number) => {
-                    // rejected once: the modem may still list it for a second
-                    if REJECTED.with(|r| r.replace(c.path.clone())) != c.path {
-                        let path = c.path.clone();
-                        std::thread::spawn(move || modem::hangup(&path));
-                        log_blocked(&ui, &mut s, &c.number);
-                    }
-                    return;
+            let before = s.call.as_ref().map(|c| c.path.clone());
+            poll(&CALLS_BUSY, modem::calls, move |ui, s, list| {
+                // A call started or ended meanwhile: the list is older than that
+                if s.call.as_ref().map(|c| c.path.clone()) == before {
+                    calls_changed(ui, s, list);
                 }
-                (false, Some(c)) if c.incoming && c.state == "ringing-in" => {
-                    s.call = Some(CallState { path: c.path, number: c.number, incoming: true, answered_at: None, started_at: now_ts() });
-                }
-                (true, Some(c)) => {
-                    if let Some(cs) = s.call.as_mut() {
-                        if cs.path.is_empty() {
-                            cs.path = c.path.clone();
-                        }
-                        if c.state == "active" && cs.answered_at.is_none() {
-                            cs.answered_at = Some(now_ts());
-                        }
-                    }
-                }
-                (true, None) => {
-                    end_call(&ui, &mut s);
-                    return;
-                }
-                _ => return,
-            }
-            show_call(&ui, &mut s);
+            });
         }),
     );
     let sms = slint::Timer::default();
     sms.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(15),
-        with!(ui, st, |ui, s| {
-            if s.modem_ok {
-                let list = modem::received_sms();
-                store_incoming(&ui, &mut s, list);
+        with!(ui, st, |_ui, s| {
+            if s.modem_ok && modem_usable() {
+                poll(&SMS_BUSY, modem::received_sms, store_incoming);
             }
         }),
     );
