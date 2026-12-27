@@ -1,5 +1,6 @@
 #!/bin/bash
-# Lumia 950 XL: kernel, device tree and GPU driver, for trying on the phone.
+# Lumia 950 XL: kernel, device tree and the modules that differ from the ones
+# on the phone (GPU, sound, flashlight, charger).
 # Runs in the container of ci/Containerfile:
 #   /src  a clean Linux 6.16 without its .git (that would change the version)
 #   /k    this repository's devices/microsoft-cityman/kernel, read only
@@ -17,11 +18,15 @@ ccache -z >/dev/null
 m olddefconfig
 DTB=qcom/msm8994-msft-lumia-octagon-cityman.dtb
 m vmlinuz.efi "$DTB"
-m drivers/gpu/drm/msm/msm.ko
+MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-pmi8994-torch drivers/remoteproc/qcom_q6v5_pas
+	sound/soc/codecs/snd-soc-tas2552 sound/soc/qcom/snd-soc-apq8096 sound/soc/qcom/qdsp6/q6asm-dai"
+for k in $MODS; do m "$k.ko"; done
+cp -r /k/cityman-charge /tmp/cityman-charge
+m M=/tmp/cityman-charge modules
 [ "$(cat include/config/kernel.release)" = 6.16.0 ] || { echo "wrong kernel version, the phone's modules would not load"; exit 1; }
 mkdir -p /out
 cp arch/arm64/boot/vmlinuz.efi "arch/arm64/boot/dts/$DTB" .config /out/
 mv /out/.config /out/config
-llvm-strip --strip-debug -o /out/msm.ko drivers/gpu/drm/msm/msm.ko
-(cd /out && sha256sum vmlinuz.efi ./*.dtb msm.ko config > SHA256SUMS && cat SHA256SUMS)
+for k in $MODS /tmp/cityman-charge/cityman-charge; do llvm-strip --strip-debug -o "/out/${k##*/}.ko" "$k.ko"; done
+(cd /out && sha256sum vmlinuz.efi ./*.dtb ./*.ko config > SHA256SUMS && cat SHA256SUMS)
 ccache -s

@@ -1,8 +1,9 @@
 # Lumia 950 XL (`microsoft-cityman`)
 
 Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
-touch, Wi-Fi, USB, brightness, sensors and battery level work. No sound,
-calls, camera or GPU yet. Do not install it on a phone you need.
+touch, Wi-Fi, USB, brightness, sensors, battery, charging and the GPU work,
+and the loudspeaker plays. No calls or camera yet. Do not install it on a phone
+you need.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
 32 GB eMMC, microSD, 5.7" AMOLED, aarch64. Cheip OS goes on the microSD card
@@ -27,7 +28,10 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 
 | Part | State | From |
 |---|---|---|
-| Screen | firmware picture at 1080x1920, drawn by the CPU, all four small cores | simpledrm |
+| Screen | firmware picture at 1080x1920 | simpledrm |
+| GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell draws on it. If it freezes the start, the next one draws on the CPU | `kernel/0109` to `0112` |
+| Loudspeaker | plays without errors at the DSP and the amplifier; how it sounds is still to be judged. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113` |
+| Flashlight | the LED driver takes the setting; no button in the shell yet | `kernel/0113` |
 | Brightness | works, by the color stage of the display controller; "off" is black, the panel itself stays on | `kernel/0107` |
 | Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
@@ -42,9 +46,9 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Light, proximity | work, with the DMA of their bus off | `kernel/0108` |
 | CPU speed | small cores from 768 to 1536 MHz with the voltages of Windows 10 Mobile, full speed at a touch, slower above 65 °C | `kernel/0106` |
 | Big cores (4x Cortex-A57) | all 8 cores (`0-7`) online from boot with `maxcpus=8` | mainline |
-| Charging | on its own, at the 500 mA the firmware sets: slower than the phone uses it | firmware |
+| Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: GPU, sound, calls, SMS, mobile data, GPS, camera, vibration, USB
+Missing: microphone, headphones, calls, SMS, mobile data, GPS, camera, vibration, USB
 host, suspend.
 
 The drivers ported from Linux 5.7 come from
@@ -152,13 +156,15 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
 
 ## Open work, in this order
 
-1. The big cores, and why `bam-dma-engine` fails with error -22: with the DMA
-   off, the I2C buses work with plain interrupts.
-2. Charging above 500 mA: `work/charger` in lumia950xl-linux, with its
-   temperature limits.
-3. Screen and GPU: MDSS, DSI and the panel, then the Adreno 430. None of it is
-   in mainline for the MSM8994.
-4. Camera: mainline has the clocks, the I2C controller and a driver for
+1. Idle states of the cores and suspend: the phone uses too much power at rest.
+2. The modem remote processor, then calls, SMS and mobile data.
+3. Microphone, earpiece and headphones: the WCD9330 on SLIMbus.
+4. The screen itself: MDSS, DSI and the panel, to switch it off for real.
+5. Camera: mainline has the clocks, the I2C controller and a driver for
    sensors of the SMIA++ kind. Missing: the MSM8994 in `camss` (its VFE is a
    4.6) and how the sensors are powered.
-5. Sound, modem: the ADSP and modem remote processors.
+
+**For work on the audio DSP or the modem:** the secure firmware decides which
+memory they may read. A forbidden read resets the phone at once, without a
+message. The audio DSP may read the shared memory (SMEM) and nothing else that
+was tried, so its sound buffers are there.

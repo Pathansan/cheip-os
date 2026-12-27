@@ -1,0 +1,943 @@
+Lumia 950 XL: loudspeaker, flashlight, and the bus errors of the unused SPI port
+
+ - q6asm-dai: the secure firmware lets the audio DSP read none of the normal
+   memory: the first buffer resets the whole phone at once. What the DSP may
+   read is the shared memory (SMEM). Take the PCM buffers from its free part,
+   on this phone only.
+ - apq8096: the DSP of the MSM8994 accepts the newer clock request but starts
+   no clock, and the playback stalls. Use the older bit clock request.
+ - qcom_q6v5_pas: resources of the MSM8994 audio DSP.
+ - leds-pmi8994-torch: the flashlight at torch strength.
+ - bam_dma: a controller that is off at the start gets its number of channels
+   and execution environments from the device tree.
+ - device tree: audio DSP, sound card with the TAS2552 amplifier, flashlight;
+   blsp2_spi4 is not for Linux and stays off.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -8,6 +8,9 @@
+ 
+ #include "msm8994.dtsi"
+ #include "msm8994-msft-lumia-octagon.dtsi"
++#include <dt-bindings/soc/qcom,apr.h>
++#include <dt-bindings/sound/qcom,q6afe.h>
++#include <dt-bindings/sound/qcom,q6asm.h>
+ #include <dt-bindings/thermal/thermal.h>
+ 
+ / {
+@@ -52,12 +55,66 @@
+ 			};
+ 		};
+ 	};
++
++	/*
++	 * Loudspeaker via PRIMARY_MI2S_RX -> TAS2553 (digital I2S, GPIOs 65-67),
++	 * independent of WCD9330. Confirmed via DSDT.asl AUDD.HPAM & PEP0 APCC.
++	 */
++	sound {
++		compatible = "qcom,msm8994-sndcard";
++		model = "Lumia950XL";
++		pinctrl-names = "default", "sleep";
++		pinctrl-0 = <&pri_mi2s_active>;
++		pinctrl-1 = <&pri_mi2s_sleep>;
++
++		widgets = "Speaker", "Speaker";
++		audio-routing = "Speaker", "OUT";
++
++		status = "okay";
++
++		mm1-dai-link {
++			link-name = "MultiMedia1";
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
++			};
++		};
++
++		pri-mi2s-rx-dai-link {
++			link-name = "Primary MI2S Playback";
++			cpu {
++				sound-dai = <&q6afedai PRIMARY_MI2S_RX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&tas2553>;
++			};
++		};
++	};
+ };
+ 
+ &cpu0 {
+ 	#cooling-cells = <2>;
+ };
+ 
++/*
++ * MSM8994 uses the BAM v1.4.0 register layout (pipe 0 at +0x1000,
++ * BAM_REVISION at +0x0004, window 0x19000 = 1 + 24 pipes). Mainline
++ * msm8994.dtsi declares qcom,bam-v1.7.0, which reads BAM_REVISION at
++ * +0x1000 (pipe 0 ctrl = 0) and fails probe with -EINVAL (-22).
++ * Confirmed against DSDT.asl, Lumia950XLPkg bam.h, and qckmbam8994.sys.
++ */
++&blsp1_dma {
++	compatible = "qcom,bam-v1.4.0";
++};
++
++&blsp2_dma {
++	compatible = "qcom,bam-v1.4.0";
++};
++
+ /* The DMA controller does not start on this phone: touch waited for it. */
+ &blsp1_i2c1 {
+ 	/delete-property/ dmas;
+@@ -70,6 +127,12 @@
+ 	/delete-property/ dma-names;
+ };
+ 
++/* The bus of the TAS2553 loudspeaker amplifier, without DMA like the others */
++&blsp1_i2c2 {
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
++};
++
+ /* Same for the light and proximity sensor. */
+ &blsp2_i2c1 {
+ 	/delete-property/ dmas;
+@@ -92,6 +155,27 @@
+ 	status = "okay";
+ };
+ 
++&tas2553 {
++	#sound-dai-cells = <0>;
++};
++
++&tlmm {
++	/* PRIMARY_MI2S (SCK=65, WS=66, SD0=67) -> TAS2553 loudspeaker */
++	pri_mi2s_active: pri-mi2s-active-state {
++		pins = "gpio65", "gpio66", "gpio67";
++		function = "pri_mi2s";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	pri_mi2s_sleep: pri-mi2s-sleep-state {
++		pins = "gpio65", "gpio66", "gpio67";
++		function = "pri_mi2s";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++};
++
+ &pm8994_gpios {
+ 	/* the firmware leaves this one pulled down */
+ 	camfocus_default: camfocus-default-state {
+@@ -104,6 +188,132 @@
+ };
+ 
+ &soc {
++	/*
++	 * SLIMbus BAM (BAM v1.4.0, EE 1 per qckmbam8994.sys) and NGD controller
++	 * for WCD9330 (EA 00 01 30 01 17 02). Not tried yet.
++	 */
++	slimbam: dma-controller@fe104000 {
++		compatible = "qcom,bam-v1.4.0";
++		reg = <0xfe104000 0x20000>;
++		interrupts = <GIC_SPI 164 IRQ_TYPE_LEVEL_HIGH>;
++		#dma-cells = <1>;
++		num-channels = <31>;
++		qcom,ee = <1>;
++		qcom,num-ees = <2>;
++		qcom,controlled-remotely;
++		status = "disabled";
++	};
++
++	slim_msm: slim-ngd@fe12f000 {
++		compatible = "qcom,slim-ngd-v1.5.0";
++		reg = <0xfe12f000 0x2c000>;
++		interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
++		dmas = <&slimbam 3>, <&slimbam 4>;
++		dma-names = "rx", "tx";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "disabled";
++	};
++
++	/*
++	 * The audio DSP. Needs qcadsp8994.mbn, which cityman-firmware.start
++	 * copies from the phone's own MainOS partition.
++	 * MSM8994 has no LPASS SMMU (DSDT ADCM.SMMU = {0,0,0}); q6asm-dai
++	 * works without iommus (sid = -1), with its buffers in SMEM.
++	 */
++	adsp_pil: remoteproc@fe200000 {
++		compatible = "qcom,msm8994-adsp-pil";
++		reg = <0xfe200000 0x100>;
++
++		interrupts-extended = <&intc GIC_SPI 162 IRQ_TYPE_EDGE_RISING>,
++				      <&adsp_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
++				      <&adsp_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
++				      <&adsp_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
++				      <&adsp_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "wdog", "fatal", "ready",
++				  "handover", "stop-ack";
++
++		clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>;
++		clock-names = "xo";
++
++		firmware-name = "qcom/msm8994/cityman/qcadsp8994.mbn";
++		memory-region = <&adsp_mem>;
++
++		power-domains = <&rpmpd MSM8994_VDDCX>;
++		power-domain-names = "cx";
++
++		qcom,smem-states = <&adsp_smp2p_out 0>;
++		qcom,smem-state-names = "stop";
++
++		status = "okay";
++
++		smd-edge {
++			interrupts = <GIC_SPI 156 IRQ_TYPE_EDGE_RISING>;
++
++			label = "lpass";
++			mboxes = <&apcs 8>;
++			qcom,smd-edge = <1>;
++			qcom,remote-pid = <2>;
++
++			apr {
++				compatible = "qcom,apr-v2";
++				qcom,smd-channels = "apr_audio_svc";
++				qcom,domain = <APR_DOMAIN_ADSP>;
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				service@3 {
++					compatible = "qcom,q6core";
++					reg = <APR_SVC_ADSP_CORE>;
++				};
++
++				q6afe: service@4 {
++					compatible = "qcom,q6afe";
++					reg = <APR_SVC_AFE>;
++
++					q6afedai: dais {
++						compatible = "qcom,q6afe-dais";
++						#address-cells = <1>;
++						#size-cells = <0>;
++						#sound-dai-cells = <1>;
++
++						dai@16 {
++							reg = <PRIMARY_MI2S_RX>;
++							qcom,sd-lines = <0>;
++						};
++					};
++				};
++
++				q6asm: service@7 {
++					compatible = "qcom,q6asm";
++					reg = <APR_SVC_ASM>;
++
++					q6asmdai: dais {
++						compatible = "qcom,q6asm-dais";
++						#address-cells = <1>;
++						#size-cells = <0>;
++						#sound-dai-cells = <1>;
++
++						dai@0 {
++							reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
++							direction = <Q6ASM_DAI_RX>;
++						};
++					};
++				};
++
++				q6adm: service@8 {
++					compatible = "qcom,q6adm";
++					reg = <APR_SVC_ADM>;
++
++					q6routing: routing {
++						compatible = "qcom,q6adm-routing";
++						#sound-dai-cells = <0>;
++					};
++				};
++			};
++		};
++	};
++
+ 	/* the speed of the four Cortex-A53 cores */
+ 	cpufreq@f900d054 {
+ 		compatible = "microsoft,cityman-cpufreq";
+@@ -231,6 +441,24 @@
+ 	};
+ };
+ 
++/*
++ * PMI8994 dual flash LED block (SPMI slave 3, 0xd300), confirmed via
++ * DSDT.asl FLHT and qcpmic8994.sys. Capped at 100 mA/channel for torch.
++ */
++&spmi_bus {
++	pmic@3 {
++		led-controller@d300 {
++			compatible = "qcom,pmi8994-flash-led";
++			reg = <0xd300>;
++
++			led {
++				label = "white:torch";
++				led-max-microamp = <100000>;
++			};
++		};
++	};
++};
++
+ /* the rail of the GPU: its power switch needs it */
+ &mmcc {
+ 	VDD_GFX-supply = <&vdd_gfx>;
+@@ -244,3 +472,11 @@
+ 		snps,usb2-gadget-lpm-disable;
+ 	};
+ };
++
++/*
++ * The bus of the USB-C controller, which has no driver. Its default chip
++ * select, GPIO 67, is the data line of the loudspeaker on this phone.
++ */
++&blsp2_spi4 {
++	status = "disabled";
++};
+--- a/drivers/dma/qcom/bam_dma.c
++++ b/drivers/dma/qcom/bam_dma.c
+@@ -1195,6 +1195,9 @@
+ 	if (!bdev->num_ees) {
+ 		val = readl_relaxed(bam_addr(bdev, 0, BAM_REVISION));
+ 		bdev->num_ees = (val >> NUM_EES_SHIFT) & NUM_EES_MASK;
++		if (!bdev->num_ees && bdev->controlled_remotely)
++			of_property_read_u32(bdev->dev->of_node,
++					     "qcom,num-ees", &bdev->num_ees);
+ 	}
+ 
+ 	/* check that configured EE is within range */
+@@ -1204,6 +1207,9 @@
+ 	if (!bdev->num_channels) {
+ 		val = readl_relaxed(bam_addr(bdev, 0, BAM_NUM_PIPES));
+ 		bdev->num_channels = val & BAM_NUM_PIPES_MASK;
++		if (!bdev->num_channels && bdev->controlled_remotely)
++			of_property_read_u32(bdev->dev->of_node,
++					     "num-channels", &bdev->num_channels);
+ 	}
+ 
+ 	/* Reset BAM now if fully controlled locally */
+--- a/drivers/leds/Kconfig
++++ b/drivers/leds/Kconfig
+@@ -903,6 +903,18 @@
+ 	  devices. This will only work with device tree enabled
+ 	  devices.
+ 
++config LEDS_PMI8994_TORCH
++	tristate "Torch LED support for the Qualcomm PMI8994 PMIC"
++	depends on MFD_SPMI_PMIC || COMPILE_TEST
++	depends on LEDS_CLASS && OF
++	select REGMAP
++	help
++	  The flash LED block of the PMI8994 as a torch. The flash mode is not
++	  supported.
++
++	  This driver can also be built as a module. If so, the module will be
++	  called leds-pmi8994-torch.
++
+ config LEDS_PM8058
+ 	tristate "LED Support for the Qualcomm PM8058 PMIC"
+ 	depends on MFD_PM8XXX
+--- a/drivers/leds/Makefile
++++ b/drivers/leds/Makefile
+@@ -80,6 +80,7 @@
+ obj-$(CONFIG_LEDS_PCA963X)		+= leds-pca963x.o
+ obj-$(CONFIG_LEDS_PCA995X)		+= leds-pca995x.o
+ obj-$(CONFIG_LEDS_PM8058)		+= leds-pm8058.o
++obj-$(CONFIG_LEDS_PMI8994_TORCH)	+= leds-pmi8994-torch.o
+ obj-$(CONFIG_LEDS_POWERNV)		+= leds-powernv.o
+ obj-$(CONFIG_LEDS_PWM)			+= leds-pwm.o
+ obj-$(CONFIG_LEDS_QNAP_MCU)		+= leds-qnap-mcu.o
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -1438,6 +1438,7 @@
+ 	{ .compatible = "qcom,msm8226-adsp-pil", .data = &msm8996_adsp_resource},
+ 	{ .compatible = "qcom,msm8953-adsp-pil", .data = &msm8996_adsp_resource},
+ 	{ .compatible = "qcom,msm8974-adsp-pil", .data = &adsp_resource_init},
++	{ .compatible = "qcom,msm8994-adsp-pil", .data = &msm8996_adsp_resource},
+ 	{ .compatible = "qcom,msm8996-adsp-pil", .data = &msm8996_adsp_resource},
+ 	{ .compatible = "qcom,msm8996-slpi-pil", .data = &msm8996_slpi_resource_init},
+ 	{ .compatible = "qcom,msm8998-adsp-pas", .data = &msm8996_adsp_resource},
+--- a/sound/soc/qcom/apq8096.c
++++ b/sound/soc/qcom/apq8096.c
+@@ -1,17 +1,36 @@
+ // SPDX-License-Identifier: GPL-2.0
+ // Copyright (c) 2018, Linaro Limited
+ 
++#include <dt-bindings/sound/qcom,q6afe.h>
++#include <dt-bindings/sound/tas2552.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dapm.h>
+ #include <sound/pcm.h>
++#include <sound/pcm_params.h>
+ #include "common.h"
++#include "qdsp6/q6afe.h"
+ 
+ #define SLIM_MAX_TX_PORTS 16
+ #define SLIM_MAX_RX_PORTS 16
+ #define WCD9335_DEFAULT_MCLK_RATE	9600000
++#define MI2S_BCLK_RATE			1536000
++
++struct apq8096_snd_data {
++	struct snd_soc_card card;
++	struct mutex lock;
++	unsigned int pri_mi2s_clk_count;
++	int pri_mi2s_clk;
++};
++
++static bool apq8096_is_mi2s(unsigned int id)
++{
++	return id >= PRIMARY_MI2S_RX && id <= QUATERNARY_MI2S_TX;
++}
+ 
+ static int apq8096_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				      struct snd_pcm_hw_params *params)
+@@ -20,9 +39,16 @@
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
++	struct snd_mask *fmt = hw_param_mask(params,
++					SNDRV_PCM_HW_PARAM_FORMAT);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	rate->min = rate->max = 48000;
+ 	channels->min = channels->max = 2;
++	if (apq8096_is_mi2s(cpu_dai->id)) {
++		snd_mask_none(fmt);
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	}
+ 
+ 	return 0;
+ }
+@@ -37,6 +63,9 @@
+ 	u32 rx_ch_cnt = 0, tx_ch_cnt = 0;
+ 	int ret = 0;
+ 
++	if (apq8096_is_mi2s(cpu_dai->id))
++		return 0;
++
+ 	ret = snd_soc_dai_get_channel_map(codec_dai,
+ 				&tx_ch_cnt, tx_ch, &rx_ch_cnt, rx_ch);
+ 	if (ret != 0 && ret != -ENOTSUPP) {
+@@ -60,14 +89,87 @@
+ 	return ret;
+ }
+ 
++static int apq8096_snd_startup(struct snd_pcm_substream *substream)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct apq8096_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	int ret = 0;
++
++	if (cpu_dai->id != PRIMARY_MI2S_RX && cpu_dai->id != PRIMARY_MI2S_TX)
++		return 0;
++
++	mutex_lock(&data->lock);
++	if (data->pri_mi2s_clk_count == 0) {
++		ret = snd_soc_dai_set_sysclk(cpu_dai,
++					     data->pri_mi2s_clk,
++					     MI2S_BCLK_RATE,
++					     SNDRV_PCM_STREAM_PLAYBACK);
++		if (ret < 0) {
++			dev_err(rtd->dev, "PRI_MI2S bit clock enable failed: %d\n", ret);
++			goto out;
++		}
++	}
++	data->pri_mi2s_clk_count++;
++out:
++	mutex_unlock(&data->lock);
++	return ret;
++}
++
++static void apq8096_snd_shutdown(struct snd_pcm_substream *substream)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct apq8096_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++
++	if (cpu_dai->id != PRIMARY_MI2S_RX && cpu_dai->id != PRIMARY_MI2S_TX)
++		return;
++
++	mutex_lock(&data->lock);
++	if (data->pri_mi2s_clk_count && --data->pri_mi2s_clk_count == 0)
++		snd_soc_dai_set_sysclk(cpu_dai,
++				       data->pri_mi2s_clk,
++				       0, SNDRV_PCM_STREAM_PLAYBACK);
++	mutex_unlock(&data->lock);
++}
++
+ static const struct snd_soc_ops apq8096_ops = {
++	.startup = apq8096_snd_startup,
++	.shutdown = apq8096_snd_shutdown,
+ 	.hw_params = msm_snd_hw_params,
+ };
+ 
+ static int apq8096_init(struct snd_soc_pcm_runtime *rtd)
+ {
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+ 
++	if (apq8096_is_mi2s(cpu_dai->id)) {
++		int ret;
++
++		ret = snd_soc_dai_set_fmt(cpu_dai,
++					  SND_SOC_DAIFMT_CBP_CFP |
++					  SND_SOC_DAIFMT_NB_NF |
++					  SND_SOC_DAIFMT_I2S);
++		if (ret && ret != -ENOTSUPP)
++			return ret;
++
++		ret = snd_soc_dai_set_fmt(codec_dai,
++					  SND_SOC_DAIFMT_CBC_CFC |
++					  SND_SOC_DAIFMT_NB_NF |
++					  SND_SOC_DAIFMT_I2S);
++		if (ret && ret != -ENOTSUPP)
++			return ret;
++
++		/* TAS2552/TAS2553 derives its PLL from BCLK (freq = 0 -> auto) */
++		ret = snd_soc_dai_set_sysclk(codec_dai, TAS2552_PLL_CLKIN_BCLK,
++					     0, SND_SOC_CLOCK_IN);
++		if (ret && ret != -ENOTSUPP)
++			return ret;
++
++		return 0;
++	}
++
+ 	/*
+ 	 * Codec SLIMBUS configuration
+ 	 * RX1, RX2, RX3, RX4, RX5, RX6, RX7, RX8, RX9, RX10, RX11, RX12, RX13
+@@ -105,17 +207,26 @@
+ 
+ static int apq8096_platform_probe(struct platform_device *pdev)
+ {
++	struct apq8096_snd_data *data;
+ 	struct snd_soc_card *card;
+ 	struct device *dev = &pdev->dev;
+ 	int ret;
+ 
+-	card = devm_kzalloc(dev, sizeof(*card), GFP_KERNEL);
+-	if (!card)
++	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
+ 		return -ENOMEM;
+ 
++	mutex_init(&data->lock);
++	/* The MSM8994 DSP takes the newer clock call, but starts no clock for it */
++	if (of_device_is_compatible(dev->of_node, "qcom,msm8994-sndcard"))
++		data->pri_mi2s_clk = LPAIF_BIT_CLK;
++	else
++		data->pri_mi2s_clk = Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT;
++	card = &data->card;
+ 	card->driver_name = "apq8096";
+ 	card->dev = dev;
+ 	card->owner = THIS_MODULE;
++	snd_soc_card_set_drvdata(card, data);
+ 	dev_set_drvdata(dev, card);
+ 	ret = qcom_snd_parse_of(card);
+ 	if (ret)
+@@ -127,6 +238,7 @@
+ 
+ static const struct of_device_id msm_snd_apq8096_dt_match[] = {
+ 	{.compatible = "qcom,apq8096-sndcard"},
++	{.compatible = "qcom,msm8994-sndcard"},
+ 	{}
+ };
+ 
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -7,6 +7,7 @@
+ #include <linux/err.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/soc/qcom/smem.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
+ #include <sound/soc.h>
+@@ -79,6 +80,7 @@
+ 	struct snd_soc_dai_driver *dais;
+ 	int num_dais;
+ 	long long int sid;
++	unsigned int smem_used;
+ };
+ 
+ static const struct snd_pcm_hardware q6asm_dai_hardware_capture = {
+@@ -173,6 +175,20 @@
+ 	.descriptor[0].formats = 0,
+ };
+ 
++/*
++ * The secure firmware of the Lumia 950 XL lets the audio DSP read shared
++ * memory (SMEM), but no normal memory: a read there resets the whole phone.
++ * Sound buffers therefore come from the free part of SMEM on this phone.
++ */
++#define Q6ASM_SMEM_ITEM		500
++#define Q6ASM_SMEM_BUF		SZ_128K
++#define Q6ASM_SMEM_BUFS		2
++
++static bool q6asm_dai_uses_smem(void)
++{
++	return of_machine_is_compatible("microsoft,cityman");
++}
++
+ static void event_handler(uint32_t opcode, uint32_t token,
+ 			  void *payload, void *priv)
+ {
+@@ -419,6 +435,8 @@
+ 	snd_soc_set_runtime_hwparams(substream, &q6asm_dai_hardware_playback);
+ 
+ 	runtime->dma_bytes = q6asm_dai_hardware_playback.buffer_bytes_max;
++	if (q6asm_dai_uses_smem())
++		runtime->dma_bytes = substream->dma_buffer.bytes;
+ 
+ 
+ 	if (pdata->sid < 0)
+@@ -1172,12 +1190,91 @@
+ 	.copy		= q6asm_compr_copy,
+ };
+ 
++static int q6asm_dai_smem_pcm_new(struct snd_soc_component *component,
++				  struct snd_pcm *pcm)
++{
++	struct q6asm_dai_data *pdata = snd_soc_component_get_drvdata(component);
++	struct snd_pcm_substream *substream;
++	size_t size = Q6ASM_SMEM_BUFS * Q6ASM_SMEM_BUF + SZ_4K, got;
++	phys_addr_t phys;
++	void *area;
++	int ret, dir;
++
++	/* An item stays until the next start, also when this driver goes away */
++	ret = qcom_smem_alloc(QCOM_SMEM_HOST_ANY, Q6ASM_SMEM_ITEM, size);
++	if (ret && ret != -EEXIST)
++		return dev_err_probe(component->dev, ret, "no SMEM for sound\n");
++
++	area = qcom_smem_get(QCOM_SMEM_HOST_ANY, Q6ASM_SMEM_ITEM, &got);
++	if (IS_ERR(area))
++		return PTR_ERR(area);
++	if (got < size)
++		return -ENOMEM;
++
++	phys = qcom_smem_virt_to_phys(area);
++	area += ALIGN(phys, SZ_4K) - phys;
++	phys = ALIGN(phys, SZ_4K);
++
++	for_each_pcm_streams(dir) {
++		substream = pcm->streams[dir].substream;
++		if (!substream)
++			continue;
++		if (pdata->smem_used >= Q6ASM_SMEM_BUFS)
++			return -ENOMEM;
++
++		substream->dma_buffer.dev.type = SNDRV_DMA_TYPE_DEV;
++		substream->dma_buffer.dev.dev = component->dev;
++		substream->dma_buffer.area = area + pdata->smem_used * Q6ASM_SMEM_BUF;
++		substream->dma_buffer.addr = phys + pdata->smem_used * Q6ASM_SMEM_BUF;
++		substream->dma_buffer.bytes = Q6ASM_SMEM_BUF;
++		substream->buffer_bytes_max = Q6ASM_SMEM_BUF;
++		substream->dma_max = Q6ASM_SMEM_BUF;
++		substream->managed_buffer_alloc = 1;
++		pdata->smem_used++;
++	}
++
++	return 0;
++}
++
++static void q6asm_dai_pcm_free(struct snd_soc_component *component,
++			       struct snd_pcm *pcm)
++{
++	struct q6asm_dai_data *pdata = snd_soc_component_get_drvdata(component);
++	int dir;
++
++	if (!q6asm_dai_uses_smem())
++		return;
++
++	/* The PCM core must not give these to the DMA allocator */
++	for_each_pcm_streams(dir)
++		if (pcm->streams[dir].substream &&
++		    pcm->streams[dir].substream->dma_buffer.area) {
++			pcm->streams[dir].substream->dma_buffer.area = NULL;
++			pdata->smem_used--;
++		}
++}
++
++static int q6asm_dai_mmap(struct snd_soc_component *component,
++			  struct snd_pcm_substream *substream,
++			  struct vm_area_struct *vma)
++{
++	if (!q6asm_dai_uses_smem())
++		return snd_pcm_lib_default_mmap(substream, vma);
++
++	vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
++	return vm_iomap_memory(vma, substream->dma_buffer.addr,
++			       substream->dma_buffer.bytes);
++}
++
+ static int q6asm_dai_pcm_new(struct snd_soc_component *component,
+ 			     struct snd_soc_pcm_runtime *rtd)
+ {
+ 	struct snd_pcm *pcm = rtd->pcm;
+ 	size_t size = q6asm_dai_hardware_playback.buffer_bytes_max;
+ 
++	if (q6asm_dai_uses_smem())
++		return q6asm_dai_smem_pcm_new(component, pcm);
++
+ 	return snd_pcm_set_fixed_buffer_all(pcm, SNDRV_DMA_TYPE_DEV,
+ 					    component->dev, size);
+ }
+@@ -1210,6 +1307,8 @@
+ 	.trigger		= q6asm_dai_trigger,
+ 	.pointer		= q6asm_dai_pointer,
+ 	.pcm_construct		= q6asm_dai_pcm_new,
++	.pcm_destruct		= q6asm_dai_pcm_free,
++	.mmap			= q6asm_dai_mmap,
+ 	.compress_ops		= &q6asm_dai_compress_ops,
+ 	.dapm_widgets		= q6asm_dapm_widgets,
+ 	.num_dapm_widgets	= ARRAY_SIZE(q6asm_dapm_widgets),
+--- a/drivers/leds/leds-pmi8994-torch.c
++++ b/drivers/leds/leds-pmi8994-torch.c
+@@ -0,0 +1,232 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Torch mode of the flash LED block in the Qualcomm PMI8994.
++ *
++ * DRAFT, never run on hardware. Both channels are driven together, at torch
++ * currents only: the flash (strobe) mode is left out on purpose.
++ *
++ * Registers and their order: leds-qpnp-flash.c of the msm-3.10 kernel of the
++ * Nexus 6P (GPL-2.0), which has the same PMI8994. leds-qcom-flash.c is for later blocks
++ * (subtypes 3, 4 and 7) with another register layout.
++ */
++#include <linux/delay.h>
++#include <linux/leds.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++
++#define REG_TYPE		0x04
++#define  TYPE_FLASH		0x18
++#define REG_SUBTYPE		0x05
++#define  SUBTYPE_DUAL		0x01
++#define REG_MAX_CURRENT		0x41
++#define REG_LED0_CURRENT	0x42
++#define REG_LED1_CURRENT	0x43
++#define  CURRENT_MASK		0x7f
++#define REG_CLAMP_CURRENT	0x44
++#define REG_MODULE_ENABLE	0x46
++#define  MODULE_MASK		0xe0
++#define  MODULE_ON		0x80
++#define  MODULE_IDLE		0x60
++#define REG_STROBE		0x47
++#define  STROBE_BOTH		0xc0
++#define REG_TIMER_CTRL		0x48
++#define REG_HEADROOM		0x4a
++#define  HEADROOM_500MV		3
++#define REG_STARTUP_DELAY	0x4b
++#define  STARTUP_128US		3
++#define REG_MASK_ENABLE		0x4c
++#define REG_VREG_OK_FORCE	0x4f
++#define REG_FAULT_DETECT	0x51
++#define REG_THERMAL_DERATE	0x52
++#define  DERATE_100C_5PCT	(0x80 | (4 << 3) | 2)
++#define REG_UNLOCK_SECURE	0xd0
++#define  UNLOCK_SECURE		0xa5
++#define REG_TORCH		0xe4
++#define  TORCH_ENABLE		0
++#define  TORCH_DISABLE		3
++
++/* 15 steps up to 200 mA per channel */
++#define TORCH_LEVELS		15
++#define TORCH_MAX_UA		200000
++
++struct pmi8994_torch {
++	struct led_classdev cdev;
++	struct regmap *map;
++	struct mutex lock;	/* one register sequence at a time */
++	u32 base;
++};
++
++static int torch_write(struct pmi8994_torch *t, u32 reg, u32 mask, u32 val)
++{
++	return regmap_update_bits(t->map, t->base + reg, mask, val);
++}
++
++/* The unlock counts for the next write only, so nothing may come in between */
++static int torch_mode(struct pmi8994_torch *t, u32 mode)
++{
++	int ret = regmap_write(t->map, t->base + REG_UNLOCK_SECURE, UNLOCK_SECURE);
++
++	return ret ?: regmap_write(t->map, t->base + REG_TORCH, mode);
++}
++
++static int torch_off(struct pmi8994_torch *t)
++{
++	int ret, err;
++
++	/* go through all of it even when one write fails */
++	ret = torch_write(t, REG_STROBE, STROBE_BOTH, 0);
++	usleep_range(2160, 2500);
++	err = torch_mode(t, TORCH_DISABLE);
++	ret = ret ?: err;
++	err = torch_write(t, REG_MODULE_ENABLE, MODULE_MASK, MODULE_IDLE);
++	ret = ret ?: err;
++	err = torch_write(t, REG_LED0_CURRENT, CURRENT_MASK, 0);
++	ret = ret ?: err;
++	err = torch_write(t, REG_LED1_CURRENT, CURRENT_MASK, 0);
++	return ret ?: err;
++}
++
++static int torch_on(struct pmi8994_torch *t, u32 level)
++{
++	int ret;
++
++	ret = torch_mode(t, TORCH_ENABLE);
++	if (!ret)
++		ret = torch_write(t, REG_LED0_CURRENT, CURRENT_MASK, level);
++	if (!ret)
++		ret = torch_write(t, REG_LED1_CURRENT, CURRENT_MASK, level);
++	if (!ret)
++		ret = torch_write(t, REG_MAX_CURRENT, CURRENT_MASK, TORCH_LEVELS);
++	if (!ret)
++		ret = torch_write(t, REG_MODULE_ENABLE, MODULE_MASK, MODULE_ON);
++	if (!ret)
++		ret = torch_write(t, REG_STROBE, STROBE_BOTH, STROBE_BOTH);
++	if (ret)
++		torch_off(t);
++	return ret;
++}
++
++static int torch_set(struct led_classdev *cdev, enum led_brightness level)
++{
++	struct pmi8994_torch *t = container_of(cdev, struct pmi8994_torch, cdev);
++
++	guard(mutex)(&t->lock);
++	return level ? torch_on(t, level) : torch_off(t);
++}
++
++static int torch_init(struct pmi8994_torch *t)
++{
++	static const struct { u8 reg, mask, val; } setup[] = {
++		{ REG_MODULE_ENABLE, MODULE_MASK, MODULE_IDLE },
++		{ REG_STROBE, STROBE_BOTH, 0 },
++		{ REG_TIMER_CTRL, 0x03, 0 },
++		{ REG_HEADROOM, 0x03, HEADROOM_500MV },
++		{ REG_STARTUP_DELAY, 0x03, STARTUP_128US },
++		{ REG_CLAMP_CURRENT, CURRENT_MASK, 15 },	/* 200 mA */
++		{ REG_VREG_OK_FORCE, 0xc0, 0x40 },	/* the charger tells */
++		{ REG_FAULT_DETECT, 0x80, 0x80 },
++		{ REG_MASK_ENABLE, 0xe0, 0x20 },
++		{ REG_THERMAL_DERATE, 0xbf, DERATE_100C_5PCT },
++	};
++	int i, ret;
++
++	for (i = 0; i < ARRAY_SIZE(setup); i++) {
++		ret = torch_write(t, setup[i].reg, setup[i].mask, setup[i].val);
++		if (ret)
++			return ret;
++	}
++	return 0;
++}
++
++static int torch_probe(struct platform_device *pdev)
++{
++	struct led_init_data init_data = {};
++	struct device *dev = &pdev->dev;
++	unsigned int type, subtype;
++	struct fwnode_handle *led;
++	struct pmi8994_torch *t;
++	u32 ua;
++	int ret;
++
++	t = devm_kzalloc(dev, sizeof(*t), GFP_KERNEL);
++	if (!t)
++		return -ENOMEM;
++	t->map = dev_get_regmap(dev->parent, NULL);
++	if (!t->map)
++		return dev_err_probe(dev, -ENODEV, "no regmap of the PMIC\n");
++	ret = device_property_read_u32(dev, "reg", &t->base);
++	if (ret)
++		return dev_err_probe(dev, ret, "no register base\n");
++	ret = devm_mutex_init(dev, &t->lock);
++	if (ret)
++		return ret;
++
++	/* only reads up to here: another block means nothing gets written */
++	ret = regmap_read(t->map, t->base + REG_TYPE, &type);
++	if (!ret)
++		ret = regmap_read(t->map, t->base + REG_SUBTYPE, &subtype);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot read the type\n");
++	if (type != TYPE_FLASH || subtype != SUBTYPE_DUAL)
++		return dev_err_probe(dev, -ENODEV, "unknown block, type %#x subtype %#x\n",
++				     type, subtype);
++
++	led = device_get_next_child_node(dev, NULL);
++	if (!led)
++		return dev_err_probe(dev, -EINVAL, "no LED described\n");
++	ret = fwnode_property_read_u32(led, "led-max-microamp", &ua);
++	if (ret) {
++		dev_err_probe(dev, ret, "no led-max-microamp\n");
++		goto put;
++	}
++	t->cdev.max_brightness = min(ua, TORCH_MAX_UA) / (TORCH_MAX_UA / TORCH_LEVELS);
++	if (!t->cdev.max_brightness) {
++		ret = dev_err_probe(dev, -EINVAL, "led-max-microamp is too low\n");
++		goto put;
++	}
++	t->cdev.brightness_set_blocking = torch_set;
++	t->cdev.flags = LED_CORE_SUSPENDRESUME;
++
++	ret = torch_init(t);
++	if (ret) {
++		dev_err_probe(dev, ret, "cannot set up\n");
++		goto put;
++	}
++	platform_set_drvdata(pdev, t);
++	init_data.fwnode = led;
++	/* unregistering the LED switches it off */
++	ret = devm_led_classdev_register_ext(dev, &t->cdev, &init_data);
++put:
++	fwnode_handle_put(led);
++	return ret;
++}
++
++static void torch_shutdown(struct platform_device *pdev)
++{
++	struct pmi8994_torch *t = platform_get_drvdata(pdev);
++
++	guard(mutex)(&t->lock);
++	torch_off(t);
++}
++
++static const struct of_device_id torch_of_match[] = {
++	{ .compatible = "qcom,pmi8994-flash-led" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, torch_of_match);
++
++static struct platform_driver torch_driver = {
++	.driver = {
++		.name = "leds-pmi8994-torch",
++		.of_match_table = torch_of_match,
++	},
++	.probe = torch_probe,
++	.shutdown = torch_shutdown,
++};
++module_platform_driver(torch_driver);
++
++MODULE_DESCRIPTION("Torch mode of the PMI8994 flash LED block");
++MODULE_LICENSE("GPL");

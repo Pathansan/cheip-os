@@ -1,23 +1,38 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=2
-pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, cores and Wi-Fi settings"
+pkgrel=3
+pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
 license="GPL-3.0-or-later"
-depends="bluez bluez-btmgmt cheip-shell kmod openrc"
+depends="alsa-utils bluez bluez-btmgmt cheip-shell kmod openrc"
 options="!check"
 source="
 	shell.env
+	renderer
+	device-gpu
+	cityman-adsp.conf
 	cityman-ath10k.conf
+	cityman-gpu.conf
+	60-cityman.conf
+	61-cityman-flash.rules
 	cityman.start
+	cityman-audio.start
+	cityman-bootok.start
+	cityman-charge.start
+	cityman-firmware.start
+	cityman-watchdog.start
+	cityman-wifi.start
 "
 
 package() {
-	install -Dm644 "$srcdir"/shell.env "$pkgdir"/var/lib/cheip/shell.env
-	install -Dm644 "$srcdir"/cityman-ath10k.conf "$pkgdir"/etc/modprobe.d/cityman-ath10k.conf
-	install -Dm755 "$srcdir"/cityman.start "$pkgdir"/etc/local.d/cityman.start
+	install -Dm644 -t "$pkgdir"/var/lib/cheip "$srcdir"/shell.env "$srcdir"/renderer
+	install -Dm755 "$srcdir"/device-gpu "$pkgdir"/usr/libexec/cheip/device-gpu
+	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-*.conf
+	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
+	install -Dm644 "$srcdir"/61-cityman-flash.rules "$pkgdir"/etc/udev/rules.d/61-cityman-flash.rules
+	install -Dm755 -t "$pkgdir"/etc/local.d "$srcdir"/cityman*.start
 }
 
 sha512sums="SKIP"

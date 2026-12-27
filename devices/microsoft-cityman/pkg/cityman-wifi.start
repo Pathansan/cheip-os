@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lumia 950 XL: on some starts nothing loads the Wi-Fi driver although the chip is there
+[ -e /sys/class/net/wlan0 ] || modprobe ath10k_pci
+exit 0

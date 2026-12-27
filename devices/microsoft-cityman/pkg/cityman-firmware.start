@@ -1,0 +1,57 @@
+#!/bin/sh
+# Lumia 950 XL: copy ADSP and modem firmware from the phone's own Windows
+# MainOS partition once, read-only. Zero vendor blobs live in the repository.
+#
+# Verified Windows System32 filenames (from qcsubsys_ffu8994.inf and ELF headers):
+#   qcadsp8994.mbn   - ADSP unified ELF32 (relocatable, 24 MiB -> adsp_mem)
+#   qcdsp1v28994.mbn - MBA single-PT_LOAD ELF32 wrapping signed MBN v3 MBA
+#   qcdsp28994.mbn   - MPSS unified ELF32 (relocatable, 90 MiB -> mpss_mem)
+#   qccpe8994.mbn    - optional WCD9330 CPE firmware (copied if present)
+
+FW=/lib/firmware/qcom/msm8994/cityman
+DONE=/var/lib/cheip/cityman-subsys-fw
+
+[ -e "$DONE" ] && exit 0
+
+part() {
+	for u in /sys/class/block/mmcblk*p*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2>/dev/null; then
+			echo "/dev/$(basename "$(dirname "$u")")"
+			return
+		fi
+	done
+}
+
+DEV=$(part MainOS)
+[ -b "$DEV" ] || exit 0
+
+M=$(mktemp -d) || exit 0
+modprobe ntfs3 2>/dev/null
+if mount -t ntfs3 -o ro "$DEV" "$M"; then
+	mkdir -p "$FW"
+	ok=1
+	for name in qcadsp8994.mbn qcdsp1v28994.mbn qcdsp28994.mbn; do
+		if [ ! -s "$FW/$name" ]; then
+			src=$(find "$M/Windows/System32" -maxdepth 3 -iname "$name" -type f 2>/dev/null | head -n 1)
+			if [ -n "$src" ] && cp "$src" "$FW/$name.new" && mv "$FW/$name.new" "$FW/$name"; then
+				:
+			else
+				rm -f "$FW/$name.new"
+				ok=0
+			fi
+		fi
+	done
+	# Optional WCD9330 CPE firmware for future voice/codec work
+	if [ ! -s "$FW/qccpe8994.mbn" ]; then
+		src=$(find "$M/Windows/System32" -maxdepth 3 -iname qccpe8994.mbn -type f 2>/dev/null | head -n 1)
+		[ -n "$src" ] && cp "$src" "$FW/qccpe8994.mbn.new" && mv "$FW/qccpe8994.mbn.new" "$FW/qccpe8994.mbn"
+		rm -f "$FW/qccpe8994.mbn.new"
+	fi
+	umount "$M"
+	if [ "$ok" -eq 1 ]; then
+		mkdir -p /var/lib/cheip
+		touch "$DONE"
+	fi
+fi
+rmdir "$M" 2>/dev/null
+exit 0
