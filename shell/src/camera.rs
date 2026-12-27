@@ -316,6 +316,16 @@ pub fn set_torch(on: bool) {
     }
 }
 
+/// The brightness of the last frames no longer moves. The software ISP looks
+/// at one frame in four, so it takes more than four to be sure.
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn steady(seen: &[f32]) -> bool {
+    let Some(last) = seen.len().checked_sub(6).map(|i| &seen[i..]) else { return false };
+    let hi = last.iter().cloned().fold(f32::MIN, f32::max);
+    let lo = last.iter().cloned().fold(f32::MAX, f32::min);
+    hi - lo <= 1.0 + hi * 0.03
+}
+
 /// The middle of a frame at 16:9 (the sensor gives 4:3): the long side
 /// stays, the short one is cut
 pub fn crop_16_9(w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
@@ -522,8 +532,20 @@ mod real {
         }
     }
 
-    /// One full-size frame, after `settle` frames for the exposure
+    /// One full-size frame, after `settle` frames and once the exposure is still
     pub struct Still;
+
+    /// Mean brightness of an RGBA frame, from a few thousand of its pixels
+    fn brightness(sample: &gst::Sample) -> Option<f32> {
+        let map = sample.buffer()?.map_readable().ok()?;
+        let step = (map.len() / 4 / 4096).max(1) | 1;
+        let (mut sum, mut n) = (0u64, 0u64);
+        for px in map.chunks_exact(4).step_by(step) {
+            sum += px[0] as u64 + 2 * px[1] as u64 + px[2] as u64;
+            n += 4;
+        }
+        (n > 0).then(|| sum as f32 / n as f32)
+    }
 
     impl Still {
         pub fn grab(cam: &CamInfo, settle: u32) -> Result<(u32, u32, Vec<u8>), String> {
@@ -562,10 +584,12 @@ mod real {
                 stop(&pipe);
                 return Err(format!("{w}x{h}: did not start"));
             }
-            let t0 = Instant::now();
+            let mut t0 = Instant::now();
             let mut n = 0;
             let mut got = None;
-            while t0.elapsed() < Duration::from_secs(4) {
+            let mut seen = Vec::new();
+            // 4 s for the first frame, then 6 s for the exposure
+            while t0.elapsed() < Duration::from_secs(if n == 0 { 4 } else { 6 }) {
                 if let Some(bus) = pipe.bus() {
                     while let Some(msg) = bus.pop() {
                         if let gst::MessageView::Error(e) = msg.view() {
@@ -575,9 +599,13 @@ mod real {
                     }
                 }
                 if let Some(s) = sink.try_pull_sample(gst::ClockTime::from_mseconds(200)) {
+                    if n == 0 {
+                        t0 = Instant::now();
+                    }
                     n += 1;
+                    seen.push(brightness(&s).unwrap_or(0.0));
                     got = Some(s);
-                    if n > settle {
+                    if n > settle && super::steady(&seen) {
                         break;
                     }
                 }
@@ -614,6 +642,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn steady_waits_for_the_exposure() {
+        assert!(!super::steady(&[40.0; 5]));
+        assert!(super::steady(&[40.0; 6]));
+        // one step every four frames is still a climb
+        assert!(!super::steady(&[40.0, 40.0, 40.0, 40.0, 44.0, 44.0, 44.0, 44.0]));
+        assert!(super::steady(&[10.0, 90.0, 90.5, 91.0, 90.0, 90.0, 91.0]));
+        // a dark room: noise does not hold the photo up
+        assert!(super::steady(&[2.0, 2.6, 2.1, 2.9, 2.3, 2.0]));
     }
 
     #[test]
