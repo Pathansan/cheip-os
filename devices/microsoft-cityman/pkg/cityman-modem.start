@@ -29,6 +29,13 @@ FW=/lib/firmware/qcom/msm8994/cityman
 		start-stop-daemon -K -p /run/cityman-rmtfs.pid
 		rm -f "$TRY"; log "the modem did not start"; exit 1
 	fi
+	# ModemManager sees the data interface first, finds no modem behind it and
+	# leaves the ports that come later alone: it has to look again
+	n=0
+	until [ -c /dev/wwan0qmi0 ] && [ -c /dev/wwan0at1 ] || [ "$n" -gt 20 ]; do n=$((n + 1)); sleep 1; done
+	udevadm settle --timeout=5
+	pkill -x ModemManager; sleep 1
+	pidof ModemManager >/dev/null || { rc-service modemmanager zap; rc-service modemmanager start; }
 	sleep 60; rm -f "$TRY"
 ) >/dev/null 2>&1 &
 exit 0
