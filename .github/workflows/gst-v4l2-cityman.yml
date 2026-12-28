@@ -29,7 +29,7 @@ jobs:
             su b -c "abuild-keygen -an" && cp /home/b/.config/abuild/*.pub /etc/apk/keys/
             cd /home/b/p
             su b -c "abuild checksum"
-            . ./APKBUILD; apk add -q $makedepends $depends
+            set +u; . ./APKBUILD; apk add -q $makedepends $depends
             su b -c "abuild -d -P /home/b/out"
             find /home/b/out -name "cheip-gst*.apk" -exec cp {} /out/ \;'
           ls -la out && mkdir so && tar -xzf out/cheip-gst*.apk -C so && cp so/usr/lib/cheip/gstreamer-1.0/*.so out/
