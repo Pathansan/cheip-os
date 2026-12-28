@@ -13,7 +13,7 @@ cp /k/ci/config .config
 export CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G CCACHE_COMPILERCHECK=content
 export KBUILD_BUILD_USER=cheip KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION="${BUILD_TAG:-ci}"
 # only the modules listed below are linked, so symbols of the others are missing
-m() { make -j"$(nproc)" ARCH=arm64 LLVM=1 CC="ccache clang" HOSTLDFLAGS=-fuse-ld=lld KBUILD_MODPOST_WARN=1 "$@"; }
+m() { make -j"$(nproc)" ARCH=arm64 LLVM=1 CC="ccache clang" HOSTLDFLAGS=-fuse-ld=lld KBUILD_MODPOST_WARN=1 LOCALVERSION=-a "$@"; }
 ccache -z >/dev/null
 m olddefconfig
 DTB=qcom/msm8994-msft-lumia-octagon-cityman.dtb
@@ -29,7 +29,9 @@ MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-cityman-torch drivers/remoteproc
 for k in $MODS; do m "$k.ko"; done
 cp -r /k/cityman-charge /tmp/cityman-charge
 m M=/tmp/cityman-charge modules
-[ "$(cat include/config/kernel.release)" = 6.16.0 ] || { echo "wrong kernel version, the phone's modules would not load"; exit 1; }
+# Android's options change the layout of kernel structures: the version says so (-a), and every
+# module has to come from this build. The phone has those of the first one.
+[ "$(cat include/config/kernel.release)" = 6.16.0-a ] || { echo "wrong kernel version, the phone's modules would not load"; exit 1; }
 mkdir -p /out
 cp arch/arm64/boot/vmlinuz.efi "arch/arm64/boot/dts/$DTB" .config /out/
 mv /out/.config /out/config
