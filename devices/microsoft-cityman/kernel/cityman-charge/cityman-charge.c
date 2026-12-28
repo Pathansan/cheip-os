@@ -2,10 +2,11 @@
 /*
  * Charger set-up of the Microsoft Lumia 950 XL (PMI8994 SMBCHG).
  *
- * The firmware leaves the charger at 3.60 V, 300 mA and 500 mA from USB: a
- * battery above 3.6 V is never charged. This sets careful limits while a
- * charger is there and puts the firmware's values back when the battery is
- * hot, its temperature is unknown, or the module goes.
+ * The firmware leaves the charger at one of two extremes: 3.60 V and 300 mA (a
+ * battery above 3.6 V is never charged), or 4.42 V with no useful current limit.
+ * This sets careful limits while a charger is there. When the battery is hot or
+ * cold, its temperature is unknown, or the module goes, it sets 3.60 V and
+ * 300 mA itself: the firmware's values may charge a hot battery at full speed.
  *
  * Register map and tables: qpnp-smbcharger.c of Qualcomm's 3.10 kernel.
  */
@@ -30,6 +31,8 @@
 #define SEC_VALUE	0xa5
 
 #define FV_4200MV	0x23
+#define FV_3600MV	0x05	/* below any battery in use: no charge */
+#define IDX_300MA	0x00
 #define IDX_1000MA	0x0b
 #define IDX_1500MA	0x10
 #define HOT		480	/* 0.1 degC */
@@ -38,7 +41,7 @@
 
 static struct device *batt;
 static struct regmap *map;
-static unsigned int old_fv, old_fcc, old_il, old_cmd, old_pth;
+static unsigned int old_il, old_cmd, old_pth;
 static bool hot;
 static int state = -1;
 static struct delayed_work work;
@@ -66,13 +69,14 @@ static int put_sec(unsigned int reg, unsigned int mask, unsigned int val)
 	return ret;
 }
 
-static int restore(void)
+/* No charge; the USB side as the firmware had it, so that it feeds the phone. */
+static int stop_charge(void)
 {
-	int ret = regmap_update_bits(map, CMD_IL, CMD_IL_HC, old_cmd);
+	int ret = put_sec(FV_CFG, 0x3f, FV_3600MV);
 
+	ret = put_sec(FCC_CFG, 0x1f, IDX_300MA) ?: ret;
+	ret = regmap_update_bits(map, CMD_IL, CMD_IL_HC, old_cmd) ?: ret;
 	ret = put_sec(CHGPTH_CFG, USB51_PIN, old_pth) ?: ret;
-	ret = put_sec(FV_CFG, 0x3f, old_fv) ?: ret;
-	ret = put_sec(FCC_CFG, 0x1f, old_fcc) ?: ret;
 	return put_sec(IL_CFG, 0x1f, old_il) ?: ret;
 }
 
@@ -95,7 +99,7 @@ static bool temp_ok(void)
 	return !hot && v.intval >= COLD;
 }
 
-/* 0: firmware's values, 1: charging from a PC, 2: from a charger */
+/* 0: no charge, 1: charging from a PC, 2: from a charger */
 static void tick(struct work_struct *w)
 {
 	unsigned int rt = 0, id = 0;
@@ -119,9 +123,9 @@ static void tick(struct work_struct *w)
 		ret = ret ?: put_sec(FCC_CFG, 0x1f, IDX_1000MA);
 		ret = ret ?: put_sec(FV_CFG, 0x3f, FV_4200MV);
 		if (ret)
-			restore();
+			stop_charge();
 	} else {
-		ret = restore() ?: ret;
+		ret = stop_charge() ?: ret;
 	}
 	if (want != state || ret)
 		dev_info(batt, "charge set-up %d (source 0x%02x): %d\n", want, id, ret);
@@ -131,6 +135,7 @@ static void tick(struct work_struct *w)
 
 static int __init charge_init(void)
 {
+	unsigned int old_fv, old_fcc;
 	int ret;
 
 	batt = bus_find_device_by_name(&platform_bus_type, NULL,
@@ -158,8 +163,8 @@ static int __init charge_init(void)
 static void __exit charge_exit(void)
 {
 	cancel_delayed_work_sync(&work);
-	if (restore())
-		dev_err(batt, "the firmware's charger values are not back\n");
+	if (stop_charge())
+		dev_err(batt, "the charge is not stopped\n");
 	put_device(batt);
 }
 
