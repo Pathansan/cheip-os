@@ -14,4 +14,5 @@ and the authors named in its `.github/README.md`. GPL-2.0.
 - `chip.config`: drivers of the chip, from the LineageOS device tree
 - `lumia.config`: what the phone and the start from UEFI need
 - `video-encoder-buffers.patch`: the video encoder takes no buffers after it started, its firmware stops then
+- `video-decoder-seek.patch`: the video decoder gives pictures again after a jump, whichever queue starts first
 - `charger-force-discharge.patch`: runs the phone from the battery with the cable in, to measure what it uses
