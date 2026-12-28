@@ -480,7 +480,68 @@ fn stop_player(ui: &AppWindow, st: &mut State) {
     f.set_audio_full(false);
 }
 
+thread_local! {
+    /// What plays a video for another app: set once the app is wired
+    static PLAY_URL: std::cell::RefCell<Option<std::rc::Rc<dyn Fn(&str, &str)>>> = const { std::cell::RefCell::new(None) };
+    /// The app the video was opened from: closing it goes back there
+    static CAME_FROM: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A video in the viewer of Files, for the apps that have one to show (Pipe)
+pub fn play_url(url: &str, title: &str) -> bool {
+    let Some(f) = PLAY_URL.with(|p| p.borrow().clone()) else { return false };
+    f(url, title);
+    true
+}
+
+fn open_soon(ui: &AppWindow, app: String) {
+    let w = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+        if let Some(ui) = w.upgrade() {
+            let sz = ui.window().size().to_logical(ui.window().scale_factor());
+            ui.global::<Shell>().invoke_open_app(app.into(), sz.width / 2.0 - 28.0, sz.height / 2.0, 56.0);
+        }
+    });
+}
+
+fn show_url(ui: &AppWindow, st: &mut State, url: &str, title: &str) {
+    if !ensure_player(ui, st) {
+        return;
+    }
+    let sh = ui.global::<Shell>();
+    if sh.get_app_open() && sh.get_app_id() != "files" {
+        CAME_FROM.with(|c| *c.borrow_mut() = Some(sh.get_app_id().to_string()));
+    }
+    let f = ui.global::<Files>();
+    f.set_audio_active(false);
+    f.set_audio_full(false);
+    st.fx.video = true;
+    let ok = match st.fx.player.as_mut().map(|p| p.load_uri(url)) {
+        Some(Err(e)) => {
+            f.set_status(e.into());
+            false
+        }
+        _ => true,
+    };
+    f.set_viewer_image(Image::default());
+    f.set_viewer_title(title.into());
+    f.set_viewer_pos("".into());
+    f.set_playing(ok);
+    f.set_viewer("video".into());
+    open_soon(ui, "files".into());
+}
+
 pub fn wire(ui: &AppWindow, st: &Shared) {
+    {
+        let (w, st) = (ui.as_weak(), st.clone());
+        PLAY_URL.with(|p| {
+            *p.borrow_mut() = Some(std::rc::Rc::new(move |url: &str, title: &str| {
+                if let (Some(ui), Ok(mut s)) = (w.upgrade(), st.try_borrow_mut()) {
+                    show_url(&ui, &mut s, url, title);
+                }
+            }))
+        });
+    }
     let live = st.borrow().live;
     if live {
         index(ui, st, true);
@@ -533,6 +594,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 f.set_viewer_title(e.name.into());
                 f.set_viewer_pos("".into());
                 f.set_playing(true);
+                CAME_FROM.with(|c| c.borrow_mut().take());
                 f.set_viewer("video".into());
             }
             Kind::Audio => {
@@ -611,6 +673,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 p.stop();
             }
             f.set_playing(false);
+            if let Some(app) = CAME_FROM.with(|c| c.borrow_mut().take()) {
+                open_soon(&ui, app);
+            }
         }
         f.set_viewer("".into());
         f.set_viewer_image(Image::default());
