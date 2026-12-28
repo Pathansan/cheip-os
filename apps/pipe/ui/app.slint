@@ -422,7 +422,11 @@ component SettingsPage inherits Flickable {
     // the sizes scroll by themselves, the page stays; the chosen one is in sight
     Flickable {
         x: 0; y: 34px; width: parent.width; height: 36px; content-width: qs.preferred-width; content-height: 36px;
-        init => { if (PipeG.quality > 480) { self.content-x = min(0px, self.width - self.content-width); } }
+        function show-chosen() { if (PipeG.quality > 480) { self.content-x = min(0px, self.width - self.content-width); } }
+        init => { self.show-chosen(); }
+        // the sizes come in after the row itself
+        changed content-width => { self.show-chosen(); }
+        changed width => { self.show-chosen(); }
         qs := HorizontalLayout {
             padding-left: 20px; padding-right: 20px; spacing: 8px;
             for q in PipeG.best > 480 ? [240, 360, 480, 720, 1080] : [144, 240, 360, 480]: Chip { label: q + "p"; selected: PipeG.quality == q; clicked => { PipeG.setting("quality", q); } }
