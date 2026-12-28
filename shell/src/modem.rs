@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 fn mmcli(args: &[&str]) -> Option<String> {
     let out = Command::new("mmcli").args(args).output().ok()?;
@@ -167,8 +167,16 @@ pub fn unlock_puk(sim: &str, puk: &str, new_pin: &str) -> bool {
     mmcli(&["-i", sim, &format!("--puk={puk}"), &format!("--pin={new_pin}")]).is_some()
 }
 
-/// GPS through the modem (QMI location): on or off
-pub fn set_location(on: bool) -> bool {
+/// Location is allowed (the switch in the quick settings)
+static GPS_ALLOWED: AtomicBool = AtomicBool::new(false);
+static GPS_RUNS: AtomicBool = AtomicBool::new(false);
+/// When a position was asked for last, `mono_secs`
+static GPS_WANTED: AtomicU64 = AtomicU64::new(0);
+/// The receiver rests this long after the last question
+const GPS_REST_SECS: u64 = 60;
+
+/// The satellite receiver in the modem (QMI location)
+fn receiver(on: bool) -> bool {
     if on {
         mmcli(&["-m", "any", "--location-enable-gps-nmea", "--location-enable-gps-raw"]).is_some()
     } else {
@@ -176,10 +184,38 @@ pub fn set_location(on: bool) -> bool {
     }
 }
 
+/// Location allowed or not. The receiver itself runs only while somebody asks
+/// where the phone is (`location`): left on, it takes power all day and its
+/// reports, five a second, wake a sleeping phone. False: no modem yet
+pub fn set_location(on: bool) -> bool {
+    GPS_ALLOWED.store(on, Ordering::Relaxed);
+    GPS_RUNS.store(false, Ordering::Relaxed);
+    receiver(false)
+}
+
+/// Stops the receiver when nobody has asked for a while; called now and then
+pub fn rest_location() {
+    let idle = crate::keys::mono_secs().saturating_sub(GPS_WANTED.load(Ordering::Relaxed));
+    if idle > GPS_REST_SECS && GPS_RUNS.swap(false, Ordering::Relaxed) {
+        receiver(false);
+    }
+}
+
+fn want_location() {
+    if !GPS_ALLOWED.load(Ordering::Relaxed) {
+        return;
+    }
+    GPS_WANTED.store(crate::keys::mono_secs(), Ordering::Relaxed);
+    if !GPS_RUNS.swap(true, Ordering::Relaxed) && !receiver(true) {
+        GPS_RUNS.store(false, Ordering::Relaxed);
+    }
+}
+
 /// The last fix, if the GPS has one: (latitude, longitude). Through
 /// ModemManager when it runs the modem; without a SIM it gives up on the
 /// modem, and the GPS is asked directly (cheip-helper modem gps-on)
 pub fn location() -> Option<(f64, f64)> {
+    want_location();
     let mm = || -> Option<(f64, f64)> {
         let kv = parse_kv(&mmcli(&["-m", "any", "--location-get", "-K"])?);
         let lat: f64 = kv.get("modem.location.gps.latitude")?.parse().ok()?;

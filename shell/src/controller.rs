@@ -1472,6 +1472,7 @@ pub fn start_hw_thread() {
         // lets the CPU sleep, and the screen gets a fresh one when it is back
         for _ in 0..5 {
             std::thread::sleep(std::time::Duration::from_secs(6));
+            let _ = std::panic::catch_unwind(crate::modem::rest_location);
             if !crate::ctl_wl::standby() {
                 break;
             }
