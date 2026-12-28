@@ -303,7 +303,10 @@ fn tick() {
     let Some(ui) = ui_handle() else { return };
     let sh = ui.global::<Shell>();
     let c = ui.global::<Cam>();
-    let want = c.get_available() && sh.get_app_open() && sh.get_app_id() == "camera" && !sh.get_screen_off();
+    let want = c.get_available() && sh.get_app_open() && sh.get_app_id() == "camera" && !sh.get_screen_off()
+        // left open and locked: behind the lock screen it ran on unseen, a
+        // whole ampere of the battery
+        && sh.get_screen() != crate::ScreenId::Lock;
     ST.with(|st| {
         let mut s = st.borrow_mut();
         if !want {
