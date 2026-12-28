@@ -1,0 +1,36 @@
+# ModemManager for the Lumia 950 / 950 XL: mobile data on a modem whose control port has no DPM service
+name: ModemManager for the Lumia 950 XL
+
+on:
+  push:
+    branches: ["packages/cityman-modemmanager"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modemmanager-cityman
+  cancel-in-progress: true
+
+env:
+  COMMIT: 2c0ecd73fc024f3f906a38b4490f31bee65b437e
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ModemManager source
+        run: |
+          mkdir src out && cd src && git init -q .
+          for i in 1 2 3; do git fetch -q --depth 1 https://gitlab.freedesktop.org/mobile-broadband/ModemManager.git "$COMMIT" && break; sleep 10; done
+          git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$COMMIT"
+      - name: Build
+        run: docker run --rm -v "$PWD/src:/src" -v "$PWD/out:/out" -v "$PWD/devices/microsoft-cityman/modemmanager:/k:ro" docker.io/library/alpine:edge sh /k/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modemmanager-cityman-${{ github.run_number }}
+          path: out/
+          retention-days: 30
