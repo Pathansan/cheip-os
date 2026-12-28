@@ -1,12 +1,13 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=15
+pkgrel=16
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
-arch="noarch"
+arch="aarch64"
 license="GPL-3.0-or-later"
 depends="alsa-utils bluez bluez-btmgmt cheip-shell kmod libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc python3 rmtfs"
+makedepends="alsa-lib-dev linux-headers"
 options="!check"
 source="
 	shell.env
@@ -22,6 +23,11 @@ source="
 	60-cityman.conf
 	61-cityman-flash.rules
 	62-cityman-still.rules
+	63-cityman-cpp.rules
+	cityman-acdbtool.c
+	cityman-sound.c
+	cityman-sound.conf
+	cityman-sound.initd
 	cityman.start
 	cityman-audio.start
 	cityman-bootok.start
@@ -35,7 +41,15 @@ source="
 	cityman.stop
 "
 
+build() {
+	${CC:-cc} $CPPFLAGS $CFLAGS -o cityman-acdbtool "$srcdir"/cityman-acdbtool.c $LDFLAGS -lm
+	${CC:-cc} $CPPFLAGS $CFLAGS -o cityman-sound "$srcdir"/cityman-sound.c $LDFLAGS -lasound -lpthread
+}
+
 package() {
+	install -Dm755 -t "$pkgdir"/usr/libexec/cheip cityman-acdbtool cityman-sound
+	install -Dm644 -t "$pkgdir"/usr/share/cheip "$srcdir"/cityman-sound.conf
+	install -Dm755 "$srcdir"/cityman-sound.initd "$pkgdir"/etc/init.d/cityman-sound
 	install -Dm644 -t "$pkgdir"/var/lib/cheip "$srcdir"/shell.env "$srcdir"/renderer
 	install -Dm755 "$srcdir"/device-gpu "$pkgdir"/usr/libexec/cheip/device-gpu
 	install -Dm755 "$srcdir"/device-android "$pkgdir"/usr/libexec/cheip/device-android
@@ -45,7 +59,7 @@ package() {
 	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
 	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
 	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
-	install -Dm644 -t "$pkgdir"/etc/udev/rules.d "$srcdir"/61-cityman-flash.rules "$srcdir"/62-cityman-still.rules
+	install -Dm644 -t "$pkgdir"/etc/udev/rules.d "$srcdir"/61-cityman-flash.rules "$srcdir"/62-cityman-still.rules "$srcdir"/63-cityman-cpp.rules
 	install -Dm755 -t "$pkgdir"/etc/local.d "$srcdir"/cityman*.start "$srcdir"/cityman.stop
 	install -Dm755 "$srcdir"/cityman-devices.initd "$pkgdir"/etc/init.d/cityman-devices
 	mkdir -p "$pkgdir"/etc/runlevels/sysinit
