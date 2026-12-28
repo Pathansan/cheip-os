@@ -36,6 +36,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 |---|---|---|
 | Screen | real display driver at 1440x2560; brightness | `kernel73/`, `display-handover.patch` |
 | GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell and the pictures of apps go through it (web page scrolling 36 to 43 pictures a second, 12 before) | giannoccarol/linux |
+| Android apps (Waydroid) | start, with touch and internet, drawn by the GPU in its own tile memory: F-Droid scrolls at 44 to 56 pictures a second (the home screen at 60), shown at the screen's exact size | `pkg/device-android`, giannoccarol/linux |
 | Microphones, earpiece | work, checked with tones. Four digital microphones; apps get the one at the bottom, two may listen at once. Headphones and headset microphone are wired up but not tried | `kernel/0126`, `kernel/0127`, `pkg/60-cityman.conf` |
 | Loudspeaker | works, heard by the owner of the phone. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117`, `kernel/0122` |
 | Cameras | front 5 MP, rear 20 MP, through the image processor of the chip; video 960x1280 at 15 to 30 a second with sound, coded by the video chip. The focus motor of the rear camera is driven; focus and colours have not been checked in daylight | giannoccarol/linux, `libcamera/`, `kernel73/video-encoder-buffers.patch` |
@@ -45,9 +46,9 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Flashlight | the white light at the back, from the button in the shell; checked with the rear camera | `kernel/0124` |
 | Vibration | works, in three strengths (measured with the motion sensor) | `kernel/0121` |
 | GPS | the receiver in the modem runs, with time and satellite predictions loaded, and reports every second. Indoors it heard no satellite; not tried outside yet, so whether its antenna path works is open | `pkg/cheip-location` |
-| Battery use | about 4 mA asleep, 180 to 300 mA awake with the screen off, 350 to 500 mA with it on and nothing moving (measured on the battery) | `cpuidle-msm8994` of giannoccarol/linux, `pkg/cheip-sleep` |
+| Battery use | about 4 mA asleep, 140 to 200 mA awake with the screen off, 350 to 500 mA with it on and nothing moving (measured on the battery) | `cpuidle-msm8994` of giannoccarol/linux, `pkg/cheip-sleep` |
 | Brightness | works, by the color stage of the display controller; with the screen off the panel sleeps | `kernel/0107`, `kernel/0120` |
-| Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
+| Touch | works with 6.16; with 7.3 the controller answers and its interrupts arrive, a finger has not tried it yet. Double tap to wake: Settings > Display & touch. 6.16: with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
 | Power key | works | mainline |
 | Volume down key | works: described in mainline, but left off there | `kernel/0108` |
