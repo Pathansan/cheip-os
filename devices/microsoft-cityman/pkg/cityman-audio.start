@@ -4,7 +4,6 @@
 # mark stays and the next start is without sound (delete it to try again).
 TRY=/var/lib/cheip/cityman-audio-trying
 CARD=Lumia950XL
-SOUND=/usr/libexec/cheip/cityman-sound
 [ -e /lib/firmware/qcom/msm8994/cityman/qcadsp8994.mbn ] || exit 0
 [ -e "$TRY" ] && { logger -t cityman-audio "skipped: the last start with sound did not finish"; exit 0; }
 (
@@ -20,7 +19,7 @@ SOUND=/usr/libexec/cheip/cityman-sound
 	# the card of kernel 7.3 has call streams: cityman-sound looks after its
 	# paths, the headphones and the calls
 	if grep -q CS-Voice /proc/asound/pcm; then
-		supervise-daemon cityman-sound --start --pidfile /run/cityman-sound.pid --respawn-delay 3 "$SOUND"
+		rc-service cityman-sound start
 		sleep 2
 	else
 	set_ctl "QUAT_MI2S_RX Audio Mixer MultiMedia1" 1

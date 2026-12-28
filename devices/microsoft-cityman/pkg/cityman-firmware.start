@@ -19,21 +19,23 @@ CAMDONE=/var/lib/cheip/cityman-camera-fw
 CAL=/var/lib/cheip/cityman-cal
 [ -e "$DONE" ] && [ -e "$CAMDONE" ] && [ -e "$CAL/done" ] && exit 0
 
-# what cityman-sound loads: the device numbers are the ones of Windows, from
-# the LineageOS port (giannoccarol, acdb.rc)
+# what cityman-sound loads, after acdb.rc of the LineageOS port (giannoccarol).
+# The devices and apps are the ones in the databases of Windows: play 0x11134,
+# record 0x11135; earpiece 7, loudspeaker 14, headphones 10; the microphone for
+# the ear 4, for the loudspeaker 11, of the headset 8
 tuning() {
 	t() { /usr/libexec/cheip/cityman-acdbtool "$1" "$2" $3 "$CAL/$4.new" && mv "$CAL/$4.new" "$CAL/$4"; }
 	mkdir -p "$CAL"
 	t "$1" adm-topologies "" adm-topologies.bin
 	t "$1" asm-topologies "" asm-topologies.bin
-	t "$1" asm-cal "0 0x11130" asm-playback.bin
-	t "$1" asm-cal "1 0x11132" asm-record.bin
-	t "$1" adm-cal "22 14 48000 0x11130" speaker.bin
-	t "$1" adm-cal "2 10 48000 0x11130" headphones.bin
-	t "$1" adm-cal "3 4 48000 0x11132" mic.bin
-	t "$1" adm-cal "3 8 48000 0x11132" headset-mic.bin
-	t "$1" voice-cal "41 7 0" voice-handset.bin
-	t "$1" voice-cal "43 14 0" voice-speaker.bin
+	t "$1" asm-cal "0 0x11134" asm-playback.bin
+	t "$1" asm-cal "1 0x11135" asm-record.bin
+	t "$1" adm-cal "22 14 48000 0x11134" speaker.bin
+	t "$1" adm-cal "2 10 48000 0x11134" headphones.bin
+	t "$1" adm-cal "3 4 48000 0x11135" mic.bin
+	t "$1" adm-cal "3 8 48000 0x11135" headset-mic.bin
+	t "$1" voice-cal "4 7 0" voice-earpiece.bin
+	t "$1" voice-cal "11 14 0" voice-speaker.bin
 	t "$1" voice-cal "8 10 0" voice-headset.bin
 	t "$1" voice-cal "4 10 0" voice-headphones.bin
 	rm -f "$CAL"/*.new; touch "$CAL/done"
