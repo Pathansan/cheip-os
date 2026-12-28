@@ -1427,11 +1427,6 @@ impl State {
         }
         self.taken.store(true, Ordering::Release);
         self.awaiting = None;
-        self.next_frame(id);
-    }
-
-    /// "Draw your next frame", to a window and its menus
-    fn next_frame(&self, id: u32) {
         let t = self.start.elapsed().as_millis() as u32;
         send_frames(w_surface(&self.wins, id).as_ref(), t);
         for (p, pid) in &self.popups {
@@ -1451,14 +1446,6 @@ impl State {
         w.dirty = false;
         if self.gpu {
             let sent = self.compose_scene(id);
-            // A browser hands a picture through three processes and needs more
-            // than one refresh for it: told only once the last one was drawn,
-            // it showed every second refresh. Told as soon as the shell has the
-            // picture it draws the next one meanwhile; no faster than the
-            // display, for that one waits here until this one is drawn
-            if sent && early_frames() {
-                self.next_frame(id);
-            }
             self.awaiting = Some((id, Instant::now(), sent));
             return;
         }
@@ -1919,12 +1906,6 @@ impl State {
             k.input::<(), _>(self, (SHIFT + 8).into(), KeyState::Released, SERIAL_COUNTER.next_serial(), t, |_, _, _| FilterResult::Forward);
         }
     }
-}
-
-/// CHEIP_WL_EARLY=1: see compose()
-fn early_frames() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("CHEIP_WL_EARLY").is_ok_and(|v| v == "1"))
 }
 
 fn w_surface(wins: &[Win], id: u32) -> Option<WlSurface> {
