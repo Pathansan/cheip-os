@@ -272,6 +272,8 @@ case "${1:-}" in
 				# on the GPU, it goes back to the CPU by itself (android-soft)
 				C=/var/lib/waydroid/waydroid.cfg
 				mkdir -p /var/lib/cheip
+				# what this phone needs for Android, from its device package
+				[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android
 				# 0.6.30: the GPU no longer runs out of memory (buffers that do
 				# not fit in the carveout come from CMA, kernel 0011), so an
 				# Android that fell back to the CPU gets one more try on the GPU.
