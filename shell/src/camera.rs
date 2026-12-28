@@ -42,6 +42,12 @@ impl CamInfo {
             _ => "1×",
         }
     }
+    /// The chip's own image processor makes the pictures of these two (Lumia
+    /// 950 XL, camss pipeline of libcamera): NV12 only, in widths of 16, and
+    /// the lens focuses by itself
+    pub fn isp(&self) -> bool {
+        self.dev.is_none() && matches!(self.model.as_str(), "imx230" | "vs6955")
+    }
     /// Megapixels of a photo
     pub fn mp(&self) -> u32 {
         ((self.max.0 as u64 * self.max.1 as u64 + 500_000) / 1_000_000) as u32
@@ -385,7 +391,45 @@ mod real {
         }
         let src = make("libcamerasrc")?;
         src.set_property("camera-name", &cam.id);
+        if cam.isp() {
+            // NV12 in, RGBA out: the size asked for goes through to the camera
+            let bin = gst::Bin::new();
+            let conv = make("videoconvert")?;
+            conv.set_property("n-threads", 4u32);
+            bin.add_many([&src, &conv]).map_err(|e| e.to_string())?;
+            src.link(&conv).map_err(|e| e.to_string())?;
+            let pad = conv.static_pad("src").ok_or("no pad")?;
+            bin.add_pad(&gst::GhostPad::with_target(&pad).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            return Ok(bin.upcast());
+        }
         Ok(src)
+    }
+
+    fn camera(cam: &CamInfo) -> Result<gst::Element, String> {
+        let src = make("libcamerasrc")?;
+        src.set_property("camera-name", &cam.id);
+        Ok(src)
+    }
+
+    fn software_encoder() -> Result<gst::Element, String> {
+        let enc = make("openh264enc")?;
+        enc.set_property("bitrate", 8_000_000u32);
+        enc.set_property_from_str("complexity", "low");
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
+        enc.set_property("multi-thread", cores as u32);
+        enc.set_property_from_str("slice-mode", "auto");
+        Ok(enc)
+    }
+
+    /// Venus of the Lumia 950 XL; the encoders of other chips are not tried yet
+    fn hardware_encoder() -> Option<gst::Element> {
+        let venus = std::fs::read_dir("/sys/class/video4linux").ok()?.flatten().any(|e| std::fs::read_to_string(e.path().join("name")).is_ok_and(|n| n.trim() == "qcom-venus-encoder"));
+        if !venus {
+            return None;
+        }
+        let enc = make("v4l2h264enc").ok()?;
+        enc.set_property("extra-controls", gst::Structure::builder("controls").field("video_bitrate", 12_000_000i32).field("video_gop_size", 30i32).build());
+        Some(enc)
     }
 
     fn rgba_caps(w: u32, h: u32) -> gst::Caps {
@@ -463,23 +507,26 @@ mod real {
                 vflip.set_property_from_str("method", flip_method(r.rot, false));
                 let conv = make("videoconvert")?;
                 let i420 = make("capsfilter")?;
-                i420.set_property("caps", gst::Caps::builder("video/x-raw").field("format", "I420").build());
-                let enc = make("openh264enc")?;
-                enc.set_property("bitrate", 8_000_000u32);
-                enc.set_property_from_str("complexity", "low");
-                let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
-                enc.set_property("multi-thread", cores as u32);
-                enc.set_property_from_str("slice-mode", "auto");
+                // the video encoder of the chip where there is one
+                let (enc, format) = match hardware_encoder() {
+                    Some(e) => (e, "NV12"),
+                    None => (software_encoder()?, "I420"),
+                };
+                i420.set_property("caps", gst::Caps::builder("video/x-raw").field("format", format).build());
+                let after = make("capsfilter")?;
+                if format == "NV12" {
+                    after.set_property("caps", gst::Caps::builder("video/x-h264").field("profile", "high").field("level", "4").build());
+                }
                 let parse = make("h264parse")?;
                 let mux = make("mp4mux")?;
                 let file = make("filesink")?;
                 file.set_property("location", r.path.to_string_lossy().to_string());
-                pipe.add_many([&tee, &q1, &q2, &vflip, &conv, &i420, &enc, &parse, &mux, &file]).map_err(|e| e.to_string())?;
+                pipe.add_many([&tee, &q1, &q2, &vflip, &conv, &i420, &enc, &after, &parse, &mux, &file]).map_err(|e| e.to_string())?;
                 gst::Element::link_many([&src, &caps, &tee]).map_err(|e| e.to_string())?;
                 gst::Element::link_many([&tee, &q1, sink.upcast_ref()]).map_err(|e| e.to_string())?;
                 // turned after the conversion: videoflip is several times
                 // faster on I420 planes than on RGBA
-                gst::Element::link_many([&tee, &q2, &conv, &i420, &vflip, &enc, &parse, &mux]).map_err(|e| e.to_string())?;
+                gst::Element::link_many([&tee, &q2, &conv, &i420, &vflip, &enc, &after, &parse, &mux]).map_err(|e| e.to_string())?;
                 mux.link(&file).map_err(|e| e.to_string())?;
                 if r.audio {
                     let asrc = make("alsasrc")?;
@@ -547,6 +594,15 @@ mod real {
         (n > 0).then(|| sum as f32 / n as f32)
     }
 
+    /// The same of an NV12 frame: its first plane is the brightness
+    fn luma(sample: &gst::Sample) -> Option<f32> {
+        let map = sample.buffer()?.map_readable().ok()?;
+        let y = &map[..map.len() / 3 * 2];
+        let step = (y.len() / 4096).max(1) | 1;
+        let (sum, n) = y.iter().step_by(step).fold((0u64, 0u64), |(s, n), p| (s + *p as u64, n + 1));
+        (n > 0).then(|| sum as f32 / n as f32)
+    }
+
     impl Still {
         pub fn grab(cam: &CamInfo, settle: u32) -> Result<(u32, u32, Vec<u8>), String> {
             if !media::gst_ready() {
@@ -556,6 +612,9 @@ mod real {
             if cam.dev.is_some() {
                 // a camera with its own ISP gives its full size as it is
                 return Self::try_size(cam, mw, mh, settle);
+            }
+            if cam.isp() {
+                return Self::full_isp(cam, mw & !15, mh & !1);
             }
             // the software ISP leaves a few columns out at the edge: try the
             // sensor's size less 8, then smaller steps
@@ -567,6 +626,54 @@ mod real {
                 }
             }
             Err(last_err)
+        }
+
+        /// The camera's own NV12 at full size, and only the last frame turned
+        /// into RGBA: at 20 megapixels that is most of the work. It waits for
+        /// the exposure, and for the lens to run through its range once.
+        fn full_isp(cam: &CamInfo, w: u32, h: u32) -> Result<(u32, u32, Vec<u8>), String> {
+            let pipe = gst::Pipeline::new();
+            let src = camera(cam)?;
+            let sink = gst_app::AppSink::builder()
+                .caps(&gst::Caps::builder("video/x-raw").field("format", "NV12").field("width", w as i32).field("height", h as i32).build())
+                .max_buffers(1)
+                .drop(true)
+                .sync(false)
+                .build();
+            pipe.add_many([&src, sink.upcast_ref()]).map_err(|e| e.to_string())?;
+            src.link(&sink).map_err(|e| e.to_string())?;
+            let res = Self::last_steady(&pipe, &sink, if cam.front { 6 } else { 20 });
+            let frame = res.and_then(|s| {
+                let rgba = gst::Caps::builder("video/x-raw").field("format", "RGBA").build();
+                gstreamer_video::convert_sample(&s, &rgba, Some(gst::ClockTime::from_seconds(10))).map_err(|e| e.to_string())
+            });
+            let _ = pipe.set_state(gst::State::Null);
+            frame.and_then(|s| media::sample_rgba(&s).ok_or_else(|| "bad frame".into()))
+        }
+
+        fn last_steady(pipe: &gst::Pipeline, sink: &gst_app::AppSink, settle: usize) -> Result<gst::Sample, String> {
+            pipe.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
+            let mut seen = Vec::new();
+            let mut last = None;
+            let mut t0 = Instant::now();
+            while t0.elapsed() < Duration::from_secs(5) {
+                if let Some(m) = pipe.bus().and_then(|b| b.pop_filtered(&[gst::MessageType::Error])) {
+                    if let gst::MessageView::Error(e) = m.view() {
+                        return Err(e.error().to_string());
+                    }
+                }
+                if let Some(s) = sink.try_pull_sample(gst::ClockTime::from_mseconds(200)) {
+                    if seen.is_empty() {
+                        t0 = Instant::now();
+                    }
+                    seen.push(luma(&s).unwrap_or(0.0));
+                    last = Some(s);
+                    if seen.len() > settle && super::steady(&seen) {
+                        break;
+                    }
+                }
+            }
+            last.ok_or_else(|| "no frame".into())
         }
 
         fn try_size(cam: &CamInfo, w: u32, h: u32, settle: u32) -> Result<(u32, u32, Vec<u8>), String> {

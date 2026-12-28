@@ -1799,6 +1799,9 @@ mod gpu {
             attrs.push(0x3038); // EGL_NONE
             let image = (f.create)(dpy, 0, 0x3270, 0, attrs.as_ptr()); // EGL_LINUX_DMA_BUF_EXT
             if image == 0 {
+                let get = sym(c"libEGL.so.1", c"eglGetError");
+                let code = if get != 0 { std::mem::transmute::<usize, unsafe extern "C" fn() -> i32>(get)() } else { 0 };
+                eprintln!("wayland: EGL refused a {w}x{h} picture, {stride} bytes a row from {offset}: error {code:#x}");
                 return None;
             }
             // keep the renderer's GL state as it was (Skia caches bindings)
