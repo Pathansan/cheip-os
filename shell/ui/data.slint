@@ -566,6 +566,8 @@ export global Phone {
     in property <[ContactRow]> contacts;
     in property <bool> in-call: false;
     in property <bool> incoming: false;
+    // the phone is held to the ear: black, no touch
+    in-out property <bool> at-ear: false;
     in property <string> call-name: "";
     in property <string> call-initial: "";
     in property <string> call-number: "";

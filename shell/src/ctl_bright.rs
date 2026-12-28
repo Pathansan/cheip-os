@@ -13,15 +13,18 @@ thread_local! {
     static QUICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Drivers with one light channel number it or not (tsl2772: illuminance0)
+const LUX_FILES: [&str; 4] = ["in_illuminance_input", "in_illuminance0_input", "in_illuminance_raw", "in_illuminance0_raw"];
+
 fn iio_dir() -> Option<std::path::PathBuf> {
-    std::fs::read_dir("/sys/bus/iio/devices").ok()?.flatten().map(|e| e.path()).find(|p| p.join("in_illuminance_input").exists() || p.join("in_illuminance_raw").exists())
+    std::fs::read_dir("/sys/bus/iio/devices").ok()?.flatten().map(|e| e.path()).find(|p| LUX_FILES.iter().any(|f| p.join(f).exists()))
 }
 
 /// Lux from IIO, else from iio-sensor-proxy (a DSP's light sensor)
 fn lux() -> Option<f32> {
     let Some(dir) = iio_dir() else { return crate::sensorproxy::light_lux() };
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok().and_then(|v| v.trim().parse::<f32>().ok());
-    read("in_illuminance_input").or_else(|| read("in_illuminance_raw"))
+    LUX_FILES.iter().find_map(|f| read(f))
 }
 
 /// 0..1 from the light (lux) or the clock

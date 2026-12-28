@@ -22,6 +22,7 @@ pub mod ctl_web;
 pub mod ctl_mem;
 pub mod ctl_rotate;
 pub mod ctl_bright;
+pub mod ctl_near;
 pub mod ctl_battery;
 #[cfg(feature = "native")]
 pub mod ctl_wl;

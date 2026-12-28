@@ -320,6 +320,9 @@ fn show_call(ui: &AppWindow, st: &mut State) {
             let ringing = c.incoming && c.answered_at.is_none();
             p.set_incoming(ringing);
             p.set_in_call(!ringing);
+            if st.live {
+                crate::ctl_near::call(!ringing);
+            }
             match c.answered_at {
                 Some(t) => {
                     let secs = (now_ts() - t).max(0);
@@ -336,6 +339,7 @@ fn show_call(ui: &AppWindow, st: &mut State) {
         None => {
             p.set_incoming(false);
             p.set_in_call(false);
+            crate::ctl_near::call(false);
         }
     }
 }
@@ -343,6 +347,7 @@ fn show_call(ui: &AppWindow, st: &mut State) {
 /// Fine chiamata: registro, eventuale notifica di chiamata persa
 fn end_call(ui: &AppWindow, st: &mut State) {
     let Some(c) = st.call.take() else { return };
+    crate::ctl_near::call(false);
     if st.voice_on {
         st.voice_on = false;
         ui.global::<Sys>().set_in_voice(false);
