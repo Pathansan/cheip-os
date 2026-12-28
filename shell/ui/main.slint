@@ -169,6 +169,9 @@ export component AppWindow inherits Window {
     // clock and battery updates cost almost nothing (0.6.0 kept redrawing
     // the whole interface behind it: battery drain while locked)
     property <bool> awake: !Shell.screen-off;
+    // 1: black, 0: lit; what is in between is drawn further down
+    property <float> dark: Shell.going-dark || Shell.screen-off ? 1 : 0;
+    animate dark { duration: Shell.going-dark ? 240ms : 420ms; easing: Shell.going-dark ? ease-in : ease-out; }
     property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "phone" || Shell.app-id == "messages" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "detox" || Shell.app-id == "2048" || Shell.app-id == "tower" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "novagram" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "remote";
 
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
@@ -1072,6 +1075,23 @@ export component AppWindow inherits Window {
             y: parent.height / 2 + 130px; width: parent.width;
             text: Sys.has-battery ? @tr("Charging · ") + Sys.battery + "%" : @tr("Charging");
             color: white; font-family: Theme.display; font-size: 24px; font-weight: 500; horizontal-alignment: center;
+        }
+        TouchArea { }
+    }
+
+    // Going off and coming on: the dark closes towards the power key and the
+    // light opens from there (a circle with a soft edge, one rectangle)
+    if root.dark > 0.001 && !Shell.screen-off: Rectangle {
+        clip: true;
+        property <length> side: 2.1 * max(root.width, root.height);
+        Rectangle {
+            width: parent.side; height: parent.side;
+            x: root.width - self.width / 2; y: root.height * 0.38 - self.height / 2;
+            property <color> inner: #000000.with-alpha(root.dark * root.dark * root.dark);
+            property <color> outer: #000000.with-alpha(min(1, root.dark * 3));
+            property <float> edge: (1 - root.dark) * 62;
+            property <float> far: self.edge + 16;
+            background: @radial-gradient(circle, self.inner 0%, self.inner self.edge * 1%, self.outer self.far * 1%);
         }
         TouchArea { }
     }

@@ -528,11 +528,13 @@ pub fn wake_screen() {
     let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
     let Ok(mut s) = st.try_borrow_mut() else { return };
     if !s.screen_off {
+        // it was just going dark: not now
+        stay_lit(&ui);
         return;
     }
     s.screen_off = false;
     crate::keys::touch_activity();
-    ui.global::<Shell>().set_screen_off(false);
+    light_up(&ui);
     if s.live {
         sys::set_screen(true);
         std::thread::spawn(|| {
@@ -545,6 +547,109 @@ pub fn wake_screen() {
     #[cfg(feature = "native")]
     crate::ctl_wl::screen(&ui, true);
     STANDBY.with(|x| *x.borrow_mut() = None);
+}
+
+thread_local! {
+    static GOING_DARK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+}
+/// How long the dark takes to close over the screen (`dark` in main.slint)
+const DARK_MS: u64 = 260;
+
+/// The screen goes dark in front of what is on it, then it is switched off
+fn go_dark(ui: &AppWindow) {
+    ui.global::<Shell>().set_going_dark(true);
+    // the lock tick when the screen goes off; the unlock tick plays on
+    // the real unlock (swipe or PIN), not when the screen wakes
+    if ui.global::<Sys>().get_snd_lock() && ui.global::<Sys>().get_ringer() == 0 {
+        play_system(crate::feedback::Sound::Lock, 0.4);
+    }
+    let t = slint::Timer::default();
+    t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(DARK_MS), || {
+        let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
+        let Ok(mut s) = st.try_borrow_mut() else {
+            stay_lit(&ui);
+            return;
+        };
+        // someone calls meanwhile: it stays on
+        if s.screen_off || s.ring_timer.is_some() {
+            stay_lit(&ui);
+            return;
+        }
+        GOING_DARK.with(|g| g.take());
+        toggle_screen(&ui, &mut s);
+    });
+    GOING_DARK.with(|g| *g.borrow_mut() = Some(t));
+}
+
+/// Not dark after all. True when it was on its way
+fn stay_lit(ui: &AppWindow) -> bool {
+    let was = GOING_DARK.with(|g| g.take()).is_some();
+    if was {
+        ui.global::<Shell>().set_going_dark(false);
+    }
+    was
+}
+
+/// The screen is on again: the light opens over it. A moment later, for
+/// switching the display on holds the interface up and would eat the start
+fn light_up(ui: &AppWindow) {
+    let g = ui.global::<Shell>();
+    g.set_going_dark(true);
+    g.set_screen_off(false);
+    slint::Timer::single_shot(std::time::Duration::from_millis(40), || {
+        if let Some(ui) = ui_handle() {
+            if GOING_DARK.with(|g| g.borrow().is_none()) {
+                ui.global::<Shell>().set_going_dark(false);
+            }
+        }
+    });
+}
+
+/// The screen off when it is on, and the other way round
+fn toggle_screen(ui: &AppWindow, s: &mut State) {
+    s.screen_off = !s.screen_off;
+    if !s.screen_off {
+        crate::keys::touch_activity();
+    }
+    let g = ui.global::<Shell>();
+    if s.screen_off {
+        g.set_controls_open(false);
+        g.set_screen(ScreenId::Lock);
+    }
+    if s.screen_off || !s.live {
+        g.set_screen_off(s.screen_off);
+        g.set_going_dark(false);
+    } else {
+        light_up(ui);
+    }
+    g.set_power_menu(false);
+    if s.live {
+        sys::set_screen(!s.screen_off);
+    }
+    // CPU floor: responsive while the screen is on, idle when it is off
+    let on = !s.screen_off;
+    std::thread::spawn(move || {
+        sys::helper(&["ui", if on { "on" } else { "off" }]);
+    });
+    // outside apps stop drawing while the screen is off
+    #[cfg(feature = "native")]
+    crate::ctl_wl::screen(ui, !s.screen_off);
+    #[cfg(feature = "native")]
+    if s.screen_off && s.live {
+        let keep = standby_keep(s);
+        let keep_android = s.recents.iter().any(|r| r.android && keep.contains(&r.id));
+        crate::ctl_wl::standby_enter(&keep, keep_android);
+    } else {
+        crate::ctl_wl::standby_leave();
+    }
+    // standby: a minute later, close every app but the two kept
+    if s.screen_off && s.live {
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(60), standby_clean);
+        STANDBY.with(|x| *x.borrow_mut() = Some(t));
+    } else {
+        STANDBY.with(|x| *x.borrow_mut() = None);
+    }
 }
 
 /// The same from where the state is borrowed: as soon as that is over
@@ -851,9 +956,10 @@ pub fn on_key(k: crate::keys::Key) {
                 stop_ring(&mut s);
                 return;
             }
+            stay_lit(&ui);
             if s.screen_off {
                 s.screen_off = false;
-                ui.global::<Shell>().set_screen_off(false);
+                light_up(&ui);
                 crate::ctl_bright::screen_on();
                 if s.live { sys::set_screen(true); }
             }
@@ -891,7 +997,11 @@ pub fn on_key(k: crate::keys::Key) {
                 s.screen_off = false;
                 crate::keys::touch_activity();
                 let g = ui.global::<Shell>();
-                g.set_screen_off(false);
+                if stay_lit(&ui) {
+                    // pressed again while it went dark
+                } else {
+                    light_up(&ui);
+                }
                 crate::ctl_bright::screen_on();
                 g.set_controls_open(false);
                 if s.live {
@@ -922,49 +1032,16 @@ pub fn on_key(k: crate::keys::Key) {
             if !s.screen_off && crate::ctl_near::power_key(&ui) {
                 return;
             }
-            s.screen_off = !s.screen_off;
-            if !s.screen_off {
+            // pressed again while it goes dark: it stays on
+            if stay_lit(&ui) {
                 crate::keys::touch_activity();
+                return;
             }
-            let g = ui.global::<Shell>();
-            if s.screen_off {
-                g.set_controls_open(false);
-                g.set_screen(ScreenId::Lock);
+            if s.live && !s.screen_off {
+                go_dark(&ui);
+                return;
             }
-            g.set_screen_off(s.screen_off);
-            g.set_power_menu(false);
-            // the lock tick when the screen goes off; the unlock tick plays on
-            // the real unlock (swipe or PIN), not when the screen wakes
-            if s.screen_off && ui.global::<Sys>().get_snd_lock() && ui.global::<Sys>().get_ringer() == 0 {
-                play_system(crate::feedback::Sound::Lock, 0.4);
-            }
-            if s.live {
-                sys::set_screen(!s.screen_off);
-            }
-            // CPU floor: responsive while the screen is on, idle when it is off
-            let on = !s.screen_off;
-            std::thread::spawn(move || {
-                sys::helper(&["ui", if on { "on" } else { "off" }]);
-            });
-            // outside apps stop drawing while the screen is off
-            #[cfg(feature = "native")]
-            crate::ctl_wl::screen(&ui, !s.screen_off);
-            #[cfg(feature = "native")]
-            if s.screen_off && s.live {
-                let keep = standby_keep(&s);
-                let keep_android = s.recents.iter().any(|r| r.android && keep.contains(&r.id));
-                crate::ctl_wl::standby_enter(&keep, keep_android);
-            } else {
-                crate::ctl_wl::standby_leave();
-            }
-            // standby: a minute later, close every app but the two kept
-            if s.screen_off && s.live {
-                let t = slint::Timer::default();
-                t.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(60), standby_clean);
-                STANDBY.with(|x| *x.borrow_mut() = Some(t));
-            } else {
-                STANDBY.with(|x| *x.borrow_mut() = None);
-            }
+            toggle_screen(&ui, &mut s);
         }
     }
 }
@@ -2956,7 +3033,7 @@ fn screen_timeout_tick(ui: &AppWindow) {
     let last = crate::keys::LAST_ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
     let busy = {
         let s = st.borrow();
-        s.screen_off || s.ring_timer.is_some() || s.call.is_some()
+        s.screen_off || s.ring_timer.is_some() || s.call.is_some() || GOING_DARK.with(|g| g.borrow().is_some())
     };
     // the screen stays on while an Android app opens (Android starting)
     #[cfg(feature = "native")]
