@@ -20,6 +20,9 @@ concurrency:
   group: package-cityman-73
   cancel-in-progress: true
 
+env:
+  COMMIT: 83df1b296e95b42865ecbc305696b67cc04062ba
+
 jobs:
   packages:
     runs-on: ubuntu-24.04
@@ -49,13 +52,30 @@ jobs:
         run: |
           if [ -f ccache.tar ]; then sudo tar -C "$WORK" -xpf ccache.tar; fi
           sudo ls "$WORK"
+      # GitHub refuses the archive of the source when asked for it often (429): fetched
+      # with git, once, and kept
+      - uses: actions/cache@v4
+        with:
+          path: source
+          key: cityman-73-source-${{ env.COMMIT }}
+      - name: Linux source
+        shell: bash
+        run: |
+          grep -q "^_commit=\"$COMMIT\"" devices/microsoft-cityman/linux-microsoft-cityman/APKBUILD
+          T="source/linux-$COMMIT.tar.gz"
+          if [ ! -s "$T" ]; then
+            mkdir -p source && git init -q /tmp/src
+            git -C /tmp/src fetch -q --depth 1 https://github.com/giannoccarol/linux "$COMMIT"
+            git -C /tmp/src archive --format=tar --prefix="linux-$COMMIT/" "$COMMIT" | gzip -1 > "$T.new" && gzip -t "$T.new" && mv "$T.new" "$T"
+          fi
+          ls -la source
+          sudo mkdir -p "$WORK/cache_distfiles" && sudo cp "$T" "$WORK/cache_distfiles/" && sudo chmod 644 "$WORK/cache_distfiles/linux-$COMMIT.tar.gz"
       - name: Kernel and device package
         run: |
           sh devices/microsoft-cityman/build/prepare-aports.sh "$APORTS" "$PWD"
           pmbootstrap config device microsoft-cityman
           for p in linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman; do
-            # a download that fails is tried again
-            for i in 1 2; do pmbootstrap checksum "$p" && break; tail -n 120 "$WORK/log.txt" | cut -c1-300; df -h "$WORK"; sudo ls -la "$WORK"/cache_distfiles; [ $i = 2 ] && exit 1; sleep 30; done
+            pmbootstrap checksum "$p" || { grep -vE "^ +File" "$WORK/log.txt" | tail -n 60 | cut -c1-300; exit 1; }
           done
           pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
           mkdir -p out && find "$WORK/packages" -name '*cityman*.apk' -exec cp {} out/ \;
