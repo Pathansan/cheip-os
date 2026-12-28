@@ -53,7 +53,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Bluetooth | finds devices nearby, pairing not tried; it needs the address `cityman.start` reads from the DPP partition | mainline |
 | Rotation | works: the motion sensor is not the MPU6500 mainline names, its registers are those of an ICM-20648 | `kernel/0105` |
 | Light, proximity | work, with the DMA of their bus off | `kernel/0108` |
-| CPU speed | all cores from 768 to 1536 MHz (the big ones up to 1958 MHz as a trial, off by default: `max_khz` of the module; it froze the phone when the big cores went off and on), with the voltages from the fuses of each chip; full speed at a touch, slower when hot: cores and GPU by their own sensors (78 to 80 °C), and by the power chip (66 °C big, 72 °C small cores) | `kernel/0106`, `kernel/0129`, `kernel/0130`, `kernel/0131`, `kernel/0132` |
+| CPU speed | all cores at 768, 1248, 1344, 1440 and 1536 MHz (the big ones up to 1958 MHz as a trial, off by default: `max_khz` of the module; it froze the phone when the big cores went off and on), with the voltages from the fuses of each chip; full speed at a touch, slower when hot: cores and GPU by their own sensors (78 to 80 °C), and by the power chip (66 °C big, 72 °C small cores) | `kernel/0106`, `kernel/0129`, `kernel/0130`, `kernel/0131`, `kernel/0132`, `kernel/0133`, `kernel/0134` (memory timing of the big cores, without it the phone froze under load; from [msm8994-mainline](https://github.com/msm8994-mainline/linux)) |
 | Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz | `kernel/0129`, `kernel/0130` |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
