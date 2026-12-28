@@ -26,9 +26,9 @@ jobs:
             apk add -q alpine-sdk
             adduser -D b && addgroup b abuild
             cp -r /in /home/b/p && chown -R b /home/b /var/cache/distfiles
-            su b -c "abuild-keygen -an" && cp /home/b/.abuild/*.pub /etc/apk/keys/
+            su b -c "abuild-keygen -an" && cp /home/b/.config/abuild/*.pub /etc/apk/keys/
             cd /home/b/p
-            su b -c "abuild checksum && abuild -d deps" || su b -c "abuild deps" || true
+            su b -c "abuild checksum"
             . ./APKBUILD; apk add -q $makedepends $depends
             su b -c "abuild -d -P /home/b/out"
             find /home/b/out -name "cheip-gst*.apk" -exec cp {} /out/ \;'
