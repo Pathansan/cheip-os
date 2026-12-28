@@ -1,0 +1,2 @@
+# the noise filter of the camera chip, for the camera app (group video)
+KERNEL=="qcom-cpp", GROUP="video", MODE="0660"
