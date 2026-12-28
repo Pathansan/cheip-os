@@ -383,6 +383,32 @@ mod real {
         gst::ElementFactory::make(name).build().map_err(|_| format!("GStreamer element {name} missing"))
     }
 
+    /// Full range with the matrix of BT.601 (sYCC): what the picture processor gives
+    const FULL_RANGE: &str = "1:4:7:1";
+
+    /// The processor's NV12 uses all levels from 0 to 255, but its source leaves
+    /// that out of the format. Taken for a video's 16 to 235, dark parts went
+    /// black, bright ones white and the colours came out too strong
+    fn says_full_range(src: &gst::Element) {
+        let Some(pad) = src.static_pad("src") else { return };
+        pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+            let caps = match info.data.as_ref() {
+                Some(gst::PadProbeData::Event(e)) => match e.view() {
+                    gst::EventView::Caps(c) => c.caps_owned(),
+                    _ => return gst::PadProbeReturn::Ok,
+                },
+                _ => return gst::PadProbeReturn::Ok,
+            };
+            let raw = caps.structure(0).is_some_and(|s| s.name() == "video/x-raw" && !s.has_field("colorimetry") && s.get::<&str>("format") == Ok("NV12"));
+            if raw {
+                let mut caps = caps;
+                caps.make_mut().set("colorimetry", FULL_RANGE);
+                info.data = Some(gst::PadProbeData::Event(gst::event::Caps::new(&caps)));
+            }
+            gst::PadProbeReturn::Ok
+        });
+    }
+
     fn source(cam: &CamInfo) -> Result<gst::Element, String> {
         if let Some(dev) = &cam.dev {
             // the ISP's own format, scaled and converted on all the cores
@@ -394,6 +420,7 @@ mod real {
         src.set_property("camera-name", &cam.id);
         if cam.isp() {
             // NV12 in, RGBA out: the size asked for goes through to the camera
+            says_full_range(&src);
             let bin = gst::Bin::new();
             let conv = make("videoconvert")?;
             conv.set_property("n-threads", 4u32);
@@ -664,6 +691,7 @@ mod real {
         fn full_isp(cam: &CamInfo, w: u32, h: u32) -> Result<(u32, u32, Vec<u8>), String> {
             let pipe = gst::Pipeline::new();
             let src = camera(cam)?;
+            says_full_range(&src);
             let sink = gst_app::AppSink::builder()
                 .caps(&gst::Caps::builder("video/x-raw").field("format", "NV12").field("width", w as i32).field("height", h as i32).build())
                 .max_buffers(1)
