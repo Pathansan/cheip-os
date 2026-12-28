@@ -1,0 +1,65 @@
+Lumia 950 XL: a call or a text wakes the sleeping phone
+
+The interrupt of the modem's channel runs during suspend to idle, but nothing
+told the system to wake up: the message waited for the next wake-up and the
+phone did not ring. Messages of the QMI services for SMS and calls wake it now,
+those about signal and network do not (parameter wake_services).
+
+diff --git a/drivers/net/wwan/rpmsg_wwan_ctrl.c b/drivers/net/wwan/rpmsg_wwan_ctrl.c
+index 26756ff..aab0e7d 100644
+--- a/drivers/net/wwan/rpmsg_wwan_ctrl.c
++++ b/drivers/net/wwan/rpmsg_wwan_ctrl.c
+@@ -4,9 +4,20 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/rpmsg.h>
+ #include <linux/wwan.h>
+ 
++/* Services whose messages wake a sleeping phone: SMS (5) and calls (9). The
++ * others tell about the signal and the network, and can wait
++ */
++static unsigned long wake_services = BIT(5) | BIT(9);
++module_param(wake_services, ulong, 0644);
++MODULE_PARM_DESC(wake_services, "QMI services whose messages wake the system, one bit each (default SMS and voice)");
++
++/* Time for the programs to take the message before the next sleep */
++#define RPMSG_WWAN_WAKE_MS	3000
++
+ struct rpmsg_wwan_dev {
+ 	/* Lower level is a rpmsg dev, upper level is a wwan port */
+ 	struct rpmsg_device *rpdev;
+@@ -14,6 +25,13 @@ struct rpmsg_wwan_dev {
+ 	struct rpmsg_endpoint *ept;
+ };
+ 
++/* QMUX: 0x01, length (2 bytes), flags, service, client, then the message */
++static bool rpmsg_wwan_wakes(struct rpmsg_device *rpdev, const u8 *buf, int len)
++{
++	return rpdev->id.driver_data == WWAN_PORT_QMI && len > 6 && buf[0] == 0x01 &&
++	       buf[4] < BITS_PER_LONG && (wake_services & BIT(buf[4]));
++}
++
+ static int rpmsg_wwan_ctrl_callback(struct rpmsg_device *rpdev,
+ 				    void *buf, int len, void *priv, u32 src)
+ {
+@@ -25,6 +43,8 @@ static int rpmsg_wwan_ctrl_callback(struct rpmsg_device *rpdev,
+ 		return -ENOMEM;
+ 
+ 	skb_put_data(skb, buf, len);
++	if (rpmsg_wwan_wakes(rpdev, buf, len))
++		pm_wakeup_dev_event(&rpdev->dev, RPMSG_WWAN_WAKE_MS, true);
+ 	wwan_port_rx(rpwwan->wwan_port, skb);
+ 	return 0;
+ }
+@@ -135,6 +155,9 @@ static int rpmsg_wwan_ctrl_probe(struct rpmsg_device *rpdev)
+ 
+ 	rpwwan->wwan_port = port;
+ 
++	if (rpdev->id.driver_data == WWAN_PORT_QMI)
++		device_init_wakeup(&rpdev->dev, true);
++
+ 	return 0;
+ };
+ 
