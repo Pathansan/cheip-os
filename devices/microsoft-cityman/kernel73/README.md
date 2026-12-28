@@ -13,3 +13,5 @@ and the authors named in its `.github/README.md`. GPL-2.0.
 - `config`: the settings of the 6.16 kernel of Cheip OS
 - `chip.config`: drivers of the chip, from the LineageOS device tree
 - `lumia.config`: what the phone and the start from UEFI need
+- `video-encoder-buffers.patch`: the video encoder takes no buffers after it started, its firmware stops then
+- `charger-force-discharge.patch`: runs the phone from the battery with the cable in, to measure what it uses

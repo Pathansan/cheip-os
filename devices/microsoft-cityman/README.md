@@ -2,9 +2,14 @@
 
 Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
 touch, Wi-Fi, USB, brightness, sensors, battery, charging and the GPU work,
-the loudspeaker plays, the cameras take pictures and the modem starts. No calls
-yet. Do not install it on a phone
-you need.
+the loudspeaker plays, the cameras take pictures and films, mobile data works
+and the phone sleeps deeply. A real call was not tried yet.
+
+Since 28 December 2026 it runs Linux 7.3 with the MSM8994 work of
+[giannoccarol/linux](https://github.com/giannoccarol/linux) (branch
+`lineage-24-cityman`, the LineageOS port for this phone), plus the patches in
+`kernel73/`. The table names the patches of the kernel before it (6.16), which
+stays installed as the fallback, where the part has not changed.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
 32 GB eMMC, microSD, 5.7" AMOLED, aarch64. Cheip OS goes on the microSD card
@@ -29,18 +34,18 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 
 | Part | State | From |
 |---|---|---|
-| Screen | firmware picture at 1080x1920 | simpledrm |
-| GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell draws on it. If it freezes the start, the next one draws on the CPU | `kernel/0109` to `0112` |
+| Screen | real display driver at 1440x2560; brightness | `kernel73/`, `display-handover.patch` |
+| GPU (Adreno 430) | OpenGL ES with Mesa's freedreno; the shell and the pictures of apps go through it (web page scrolling 36 to 43 pictures a second, 12 before) | giannoccarol/linux |
 | Microphones, earpiece | work, checked with tones. Four digital microphones; apps get the one at the bottom, two may listen at once. Headphones and headset microphone are wired up but not tried | `kernel/0126`, `kernel/0127`, `pkg/60-cityman.conf` |
 | Loudspeaker | works, heard by the owner of the phone. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117`, `kernel/0122` |
-| Cameras | front 5 MP, rear 20 MP, in the Camera app: preview at 30 a second, photos at full size. The clean picture needs the maker's settings, copied from the phone's own Windows. Focus is not driven yet, colours are not tuned | `kernel/0118`, `kernel/0119`, `kernel/0123`, `kernel/0125`, `libcamera/` |
-| Modem | starts by itself about 30 seconds after the power key, answers for 2G, 3G and 4G and reports a missing SIM. Not tried with a SIM: network, SMS, calls, data. Its settings are only read, never written. Needs the modem firmware, copied from the phone's own Windows | `kernel/0116`, `pkg/cityman-modem.start` |
+| Cameras | front 5 MP, rear 20 MP, through the image processor of the chip; video 960x1280 at 15 to 30 a second with sound, coded by the video chip. The focus motor of the rear camera is driven; focus and colours have not been checked in daylight | giannoccarol/linux, `libcamera/`, `kernel73/video-encoder-buffers.patch` |
+| Modem | registers by itself with a SIM; 4G data works. Calls and text messages are wired up, not tried yet | `kernel73/modem-windows-firmware.patch`, `pkg/cityman-modem.start` |
 | Start | a device whose driver got lost in the start is found and started again (`cityman-devices`); a stuck device search no longer holds the start up for two minutes | `pkg/cityman-devices.initd` |
 | Random numbers | from the chip, ready after 3 seconds | `kernel/0115` |
 | Flashlight | the white light at the back, from the button in the shell; checked with the rear camera | `kernel/0124` |
 | Vibration | works, in three strengths (measured with the motion sensor) | `kernel/0121` |
 | GPS | the receiver in the modem runs, with time and satellite predictions loaded, and reports every second. Indoors it heard no satellite; not tried outside yet, so whether its antenna path works is open | `pkg/cheip-location` |
-| Battery use | about 500 mA with the screen on and nothing moving, 300 mA with it off, Wi-Fi on. A still picture is not sent to the panel again and the memory slows down. USB stays on without a cable (about 22 mA): switching it off twice froze the phone | `kernel/0114`, `kernel/0120`, `kernel/0129`, `pkg/62-cityman-still.rules` |
+| Battery use | about 4 mA asleep, 180 to 300 mA awake with the screen off, 350 to 500 mA with it on and nothing moving (measured on the battery) | `cpuidle-msm8994` of giannoccarol/linux, `pkg/cheip-sleep` |
 | Brightness | works, by the color stage of the display controller; with the screen off the panel sleeps | `kernel/0107`, `kernel/0120` |
 | Touch | works, with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
@@ -57,13 +62,15 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz | `kernel/0129`, `kernel/0130` |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: calls, SMS, mobile data, USB host.
+Not proven: calls, SMS, GPS outside, headphones, Bluetooth sound. Missing: USB host.
 
-Automatic sleep (`pkg/cheip-sleep`, `kernel/0130`): 30 s after the screen goes
-off, and only without a cable, the phone suspends to idle. Cores, L2 caches and
-the interconnect lose their power, memory and buses slow down. The power button
-and alarms wake it; Wi-Fi is gone meanwhile and comes back by itself. The switch
-is in Settings > System. The crystal stays on, so more could be saved.
+Automatic sleep (`pkg/cheip-sleep`): 30 s after the screen goes off, and only
+without a cable, the phone suspends to idle. The idle driver then switches off
+the cores, the L2 caches, the interconnect and the crystal. It refuses to while
+any core is unplugged. The power button, the alarm and the modem wake the phone;
+if the modem has neither a call nor a message it goes back to sleep after a few
+seconds. Wi-Fi is gone meanwhile and comes back by itself. The switch is in
+Settings > System.
 
 The drivers ported from Linux 5.7 come from
 [netrotion/lumia950xl-linux](https://github.com/netrotion/lumia950xl-linux)

@@ -10,22 +10,22 @@
   "works": [
     "display",
     "touch",
+    "gpu",
     "wifi",
     "battery",
     "usb",
     "storage",
     "bluetooth",
     "charging",
-    "rotation"
-  ],
-  "missing": [
-    "gpu",
+    "rotation",
     "audio",
     "modem",
     "camera",
-    "gps",
     "suspend"
   ],
+  "missing": [
+    "gps"
+  ],
   "install": "lumia-sd",
-  "notes": "Started on an RM-1085 on 25 December 2026: display, touch, Wi-Fi, USB, microSD, brightness, rotation, light sensor, battery level and slow charging work. Bluetooth finds devices, pairing not tried. Boots from microSD through BootShim and the arm64 UEFI of Lumia950XLPkg, with systemd-boot. Kernel linux-postmarketos-qcom-msm8994 plus the patches in kernel/. The shell draws with the CPU on simpledrm: no display or GPU driver for the MSM8994. See README.md."
+  "notes": "Started on an RM-1085. Linux 7.3 of giannoccarol/linux (lineage-24-cityman) plus patches: display, touch, GPU, Wi-Fi, 4G data, loudspeaker, cameras with video, deep sleep (about 4 mA), charging. Calls, SMS and Bluetooth sound are not tried yet. Boots from microSD through BootShim and the arm64 UEFI of Lumia950XLPkg, with systemd-boot. See README.md."
 }
