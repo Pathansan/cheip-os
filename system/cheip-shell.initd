@@ -29,7 +29,10 @@ depend() {
 lumia() { grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/compatible 2>/dev/null; }
 # Phones whose screen is still the UEFI's display pipe (simpledrm) and whose
 # GPU can draw for it: the shell writes the pipe registers (mdpdisplay.rs)
-gpu_to_pipe() { lumia || grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null; }
+# (a msm8994 kernel whose device tree has the panel drives the screen itself and
+# stops the clocks of the pipe: writing its registers then freezes the phone)
+kernel_panel() { ls -d /proc/device-tree/soc*/*/dsi@*/panel@* >/dev/null 2>&1; }
+gpu_to_pipe() { lumia || { grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null && ! kernel_panel; }; }
 
 start_pre() {
 	sysctl -q -p /etc/sysctl.d/90-cheip.conf 2>/dev/null || true

@@ -885,6 +885,14 @@ case "${1:-}" in
 		python3 - > /var/log/cheip-i2c.txt 2>&1 <<'PY' || true
 import fcntl, os, glob
 for dev in sorted(glob.glob("/dev/i2c-*")):
+    # the bus to a monitor has no sensors, and its clocks may be off: the
+    # Lumia 950 XL on Linux 7.3 crashed at the first read
+    try:
+        name = open("/sys/class/i2c-dev/" + os.path.basename(dev) + "/name").read().strip()
+    except OSError:
+        name = ""
+    if any(x in name.lower() for x in ("hdmi", "ddc", "dpdu", "aux")):
+        print(dev, "skipped,", name); continue
     try:
         fd = os.open(dev, os.O_RDWR)
     except OSError as e:

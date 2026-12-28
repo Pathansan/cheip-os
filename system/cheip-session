@@ -56,7 +56,13 @@ has_skia() { tr '\0' '\n' < "$1" 2>/dev/null | grep -qa skia-mdp; }
 # Other phones' kernels drive the panel themselves (a DSI connector on the
 # DRM card): plain KMS, on the GPU when there is one, the CPU otherwise or
 # after two crashes in a row
-if [ -z "$SLINT_BACKEND" ] && ! grep -qaE 'qcom,msm8(226|926|994)' /proc/device-tree/compatible 2>/dev/null; then
+pipe_phone() {
+	grep -qaE 'qcom,msm8(226|926)' /proc/device-tree/compatible 2>/dev/null && return 0
+	# msm8994: not when the device tree has the panel (the kernel drives it)
+	grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null &&
+		! ls -d /proc/device-tree/soc*/*/dsi@*/panel@* >/dev/null 2>&1
+}
+if [ -z "$SLINT_BACKEND" ] && ! pipe_phone; then
 	F="$XDG_RUNTIME_DIR/gpu-ui-fails"; T="$XDG_RUNTIME_DIR/gpu-ui-started"
 	now=$(cut -d. -f1 /proc/uptime)
 	last=$(cat "$T" 2>/dev/null || echo 0)
