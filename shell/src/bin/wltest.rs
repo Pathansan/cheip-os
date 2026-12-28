@@ -7,7 +7,7 @@ use std::time::Duration;
 
 fn main() {
     let (tx, rx) = mpsc::channel::<ToUi>();
-    let h = wl::start(1, move |e| {
+    let h = wl::start(1, 1.0, move |e| {
         let _ = tx.send(e);
     })
     .expect("compositor");

@@ -117,6 +117,11 @@ where
     ) {
         data_init.init(resource, ());
     }
+
+    // Cheip OS: the handler says which clients see the global
+    fn can_view(client: wayland_server::Client, _global_data: &()) -> bool {
+        D::can_view_fractional_scale(&client)
+    }
 }
 
 impl<D> Dispatch<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, (), D>
@@ -213,6 +218,11 @@ where
 pub trait FractionalScaleHandler {
     /// A new fractional scale was instantiated
     fn new_fractional_scale(&mut self, _surface: wl_surface::WlSurface) {}
+
+    /// Cheip OS: whether a client is offered the protocol
+    fn can_view_fractional_scale(_client: &wayland_server::Client) -> bool {
+        true
+    }
 }
 
 /// Type stored in WlSurface states data_map

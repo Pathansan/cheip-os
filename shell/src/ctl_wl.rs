@@ -330,16 +330,23 @@ impl Waiting {
 static WAITING: Waiting = Waiting(std::sync::Mutex::new(None));
 
 /// Pixels per point in the apps' pictures: as many as the shell itself has,
-/// so their text is as sharp (never fewer than two)
-fn app_scale(ui: &AppWindow) -> i32 {
+/// so their text is as sharp (never fewer than two). The whole number, and the
+/// exact one for apps that can draw with it
+fn app_scale(ui: &AppWindow) -> (i32, f32) {
     let var = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
     if let Some(v) = var("CHEIP_WL_SCALE") {
-        return (v as i32).clamp(1, 4);
+        let v = (v as i32).clamp(1, 4);
+        return (v, v as f32);
     }
     // the window knows its scale only once it is on the screen: until then it
     // says 1, and the apps were drawn with two and stretched
     let gpu = std::env::var("CHEIP_RENDERER").is_ok_and(|r| r == "gpu");
-    app_scale_for(ui.window().scale_factor().max(var("SLINT_SCALE_FACTOR").unwrap_or(1.0)), gpu)
+    let own = ui.window().scale_factor().max(var("SLINT_SCALE_FACTOR").unwrap_or(1.0));
+    let whole = app_scale_for(own, gpu);
+    // the exact one only where the GPU carries the pictures and the whole
+    // number is the nearest one, not a limit
+    let exact = if gpu && (own - whole as f32).abs() <= 0.5 { own } else { whole as f32 };
+    (whole, exact)
 }
 
 /// Where the GPU carries the pictures the nearest whole number (3.5 is drawn
@@ -355,8 +362,8 @@ fn app_scale_for(own: f32, gpu: bool) -> i32 {
 
 pub fn start(ui: &AppWindow) {
     let weak = ui.as_weak();
-    let scale = app_scale(ui);
-    let h = wl::start(scale, move |ev| {
+    let (scale, exact) = app_scale(ui);
+    let h = wl::start(scale, exact, move |ev| {
         let weak = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {

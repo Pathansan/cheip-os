@@ -38,7 +38,9 @@ use smithay::delegate_seat;
 use smithay::delegate_shm;
 use smithay::delegate_xdg_decoration;
 use smithay::delegate_xdg_shell;
+use smithay::delegate_fractional_scale;
 use smithay::delegate_viewporter;
+use smithay::wayland::fractional_scale::{with_fractional_scale, FractionalScaleHandler, FractionalScaleManagerState};
 use smithay::wayland::viewporter::{ViewportCachedState, ViewporterState};
 use smithay::input::keyboard::{FilterResult, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent as MouseMotion};
@@ -81,6 +83,13 @@ static SCALE: AtomicI32 = AtomicI32::new(2);
 
 fn scale() -> i32 {
     SCALE.load(Ordering::Relaxed)
+}
+
+/// The same not rounded, in 120ths (420 is 3.5): what the screen really has
+static EXACT: AtomicI32 = AtomicI32::new(240);
+
+fn exact_scale() -> f64 {
+    EXACT.load(Ordering::Relaxed) as f64 / 120.0
 }
 
 /// The app on the screen asks for it to stay on (a video, a game)
@@ -368,6 +377,15 @@ fn buffer_scale(zoom: f64) -> i32 {
     ((scale() as f64 * zoom - 0.05).ceil() as i32).clamp(1, scale())
 }
 
+/// Tell an app how finely to draw a surface shown at `zoom`: the whole number
+/// every app knows, and the exact one for those that ask for it. Android took
+/// the whole one alone: with a small display size (3.5) it drew for 4, a third
+/// more pixels than the screen has, and they were shrunk again
+fn tell_scale(surface: &WlSurface, states: &SurfaceData, zoom: f64) {
+    send_surface_state(surface, states, buffer_scale(zoom), Transform::Normal);
+    with_fractional_scale(states, |f| f.set_preferred_scale((exact_scale() * zoom).max(1.0)));
+}
+
 struct KeptNeed(Mutex<Need>);
 
 fn need_of(surface: &WlSurface) -> Need {
@@ -421,6 +439,7 @@ struct State {
     next_token: u64,
     _text_input: TextInputManagerState,
     _viewporter: ViewporterState,
+    _fractional: Option<FractionalScaleManagerState>,
     /// the app on the screen never asked for touch: a finger is its mouse
     mouse: bool,
     /// its button is held, and where each finger was last (on the screen)
@@ -469,11 +488,11 @@ impl CompositorHandler for State {
         &client.get_data::<ClientState>().unwrap().compositor_state
     }
     fn new_surface(&mut self, surface: &WlSurface) {
-        with_states(surface, |s| send_surface_state(surface, s, scale(), Transform::Normal));
+        with_states(surface, |s| tell_scale(surface, s, 1.0));
     }
     fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
         let zoom = zoom_for(need_of(&root_of(parent)), self.full);
-        with_states(surface, |s| send_surface_state(surface, s, buffer_scale(zoom), Transform::Normal));
+        with_states(surface, |s| tell_scale(surface, s, zoom));
     }
     fn commit(&mut self, surface: &WlSurface) {
         // Copy the new buffer out of the client's memory at once and give it
@@ -692,7 +711,7 @@ impl XdgShellHandler for State {
         let _ = surface.send_configure();
         if let Some(w) = surface.get_parent_surface().and_then(|p| self.window_of(&p)) {
             let zoom = zoom_for(need_of(w.top.wl_surface()), self.full);
-            with_states(surface.wl_surface(), |s| send_surface_state(surface.wl_surface(), s, buffer_scale(zoom), Transform::Normal));
+            with_states(surface.wl_surface(), |s| tell_scale(surface.wl_surface(), s, zoom));
         }
         // the popup belongs to the window its parent surface is part of
         let mut parent = surface.get_parent_surface();
@@ -906,6 +925,14 @@ impl IdleInhibitHandler for State {
 // and sets its size in points with wp_viewport. Without the protocol the
 // page came out twice as big and covered the toolbar (Firefox on 0.4.96)
 delegate_viewporter!(State);
+
+impl FractionalScaleHandler for State {
+    /// Cheip Web keeps the whole number: its "Faster pages" builds on it
+    fn can_view_fractional_scale(client: &Client) -> bool {
+        !client_is_browser(client)
+    }
+}
+delegate_fractional_scale!(State);
 
 /// Where a window or a popup starts in its surface (after its shadow)
 fn geometry_offset(surface: &WlSurface) -> Point<i32, Logical> {
@@ -1309,17 +1336,17 @@ impl State {
         if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
             eprintln!("wl fit: asked {}x{}, came out {w}x{h}, zoom {zoom:.3}", asked.w, asked.h);
         }
-        self.send_scale(surface, buffer_scale(zoom));
+        self.send_scale(surface, zoom);
         self.ask(&top, false);
     }
 
     /// The scale to draw with, to every surface of a window
-    fn send_scale(&self, surface: &WlSurface, scale: i32) {
+    fn send_scale(&self, surface: &WlSurface, zoom: f64) {
         with_surface_tree_downward(
             surface,
             (),
             |_, _, _| TraversalAction::DoChildren(()),
-            |surf, states, _| send_surface_state(surf, states, scale, Transform::Normal),
+            |surf, states, _| tell_scale(surf, states, zoom),
             |_, _, _| true,
         );
     }
@@ -1686,7 +1713,7 @@ impl State {
                         if need.w > 0 || need.h > 0 {
                             let need = Need { w: need.w, h: 0, tries: 0 };
                             set_need(top.wl_surface(), need);
-                            self.send_scale(top.wl_surface(), buffer_scale(zoom_for(need, self.full)));
+                            self.send_scale(top.wl_surface(), zoom_for(need, self.full));
                         }
                     }
                     if top.is_initial_configure_sent() {
@@ -2070,9 +2097,11 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
 
 /// Start the compositor thread. `ui` is called on that thread with every
 /// event for the shell (it should hand it over to the UI thread). The apps
-/// draw with `scale` pixels per point
-pub fn start(scale: i32, ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
+/// draw with `scale` pixels per point; `exact` is the same not rounded
+pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
     SCALE.store(scale.clamp(1, 4), Ordering::Relaxed);
+    let exact = (exact * 120.0).round() as i32;
+    EXACT.store(exact, Ordering::Relaxed);
     let (tx, rx) = channel::channel::<ToWl>();
     let taken = Arc::new(AtomicBool::new(true));
     let taken2 = taken.clone();
@@ -2154,6 +2183,8 @@ pub fn start(scale: i32, ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 next_token: 0,
                 _text_input: TextInputManagerState::new::<State>(&dh),
                 _viewporter: ViewporterState::new::<State>(&dh),
+                // only where a whole number does not say it
+                _fractional: (exact % 120 != 0).then(|| FractionalScaleManagerState::new::<State>(&dh)),
                 mouse: false,
                 mouse_held: false,
                 mouse_at: Vec::new(),
