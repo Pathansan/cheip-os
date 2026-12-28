@@ -629,12 +629,35 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 // no modem: the switch could only lie, so it is shown off with the reason
                 if st.modem_ok { sw("t:dati", "Mobile data", "Use data over the mobile network", t("dati")) } else { off("Mobile data", "Needs a modem driver") },
                 sw("t:airplane", "Airplane mode", "Turns off all radios", t("airplane")),
-                off("Hotspot", "Needs mobile data and tethering support"),
+                #[cfg(feature = "native")]
+                nav("nav:hotspot", "Hotspot & tethering", if t("hotspot") { "Hotspot on" } else if crate::ctl_hotspot::usb_on() { "USB tethering on" } else { "Off" }, i.get_hotspot_f()),
                 h("SIM"),
                 val("", "Carrier", if carrier.is_empty() { "No SIM card found" } else { &carrier }),
                 val("", "Signal", if signal.is_empty() { "No signal" } else { &signal }),
             ]);
             ("Network & internet".into(), v)
+        }
+        #[cfg(feature = "native")]
+        "hotspot" => {
+            let on = t("hotspot");
+            let n = if on { crate::ctl_hotspot::guests() } else { 0 };
+            let sub = match n {
+                0 if on => crate::i18n::tr("On, no devices yet"),
+                0 => crate::i18n::tr("This device's internet for others, over Wi-Fi"),
+                1 => crate::i18n::tr("1 device connected"),
+                n => crate::i18n::tr("{} devices connected").replace("{}", &n.to_string()),
+            };
+            let get = |k: &str, d: String| st.store.data.prefs.get(k).cloned().unwrap_or(d);
+            let pass = get("hs_pass", String::new());
+            let v = vec![
+                sw("t:hotspot", "Wi-Fi hotspot", &sub, on),
+                nav("act:hsname", "Network name", &get("hs_name", device_name(st)), i.get_wifi_f()),
+                nav("act:hspass", "Password", if pass.is_empty() { "Made when it starts" } else { &pass }, i.get_lock_f()),
+                h("Cable"),
+                sw("hs:usb", "USB tethering", "This device's internet for the computer on the cable", crate::ctl_hotspot::usb_on()),
+                note("Others use your mobile data when you are not on Wi-Fi. Both stay on until you turn them off or restart, and use more battery."),
+            ];
+            ("Hotspot & tethering".into(), v)
         }
         "devices" => {
             let mut v = vec![sw("t:bt", "Bluetooth", "Headphones, speakers and cars", t("bt"))];
@@ -1106,7 +1129,7 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 }
 
 /// Pages made of generated rows: their rows are searched one by one
-const GEN_PAGES: [&str; 15] = ["network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
+const GEN_PAGES: [&str; 16] = ["network", "hotspot", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
 /// Hand-made pages: searched by title and these words
 const CUSTOM_INDEX: [(&str, &str, &str); 10] = [
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
@@ -1232,6 +1255,25 @@ pub fn device_name(st: &State) -> String {
     st.store.data.prefs.get("devname").cloned().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| crate::system::dev_text("Cheip phone"))
 }
 
+// what the name editor is open for: 0 the device, 1 the hotspot, 2 its password
+thread_local! { static NAMING: std::cell::Cell<u8> = const { std::cell::Cell::new(0) }; }
+
+/// The hotspot's name and password, a new password the first time
+#[cfg(feature = "native")]
+pub fn hotspot_names(st: &mut State) -> (String, String) {
+    let name = st.store.data.prefs.get("hs_name").cloned().unwrap_or_else(|| device_name(st));
+    let pass = match st.store.data.prefs.get("hs_pass") {
+        Some(p) => p.clone(),
+        None => {
+            let p = crate::ctl_hotspot::new_pass();
+            st.store.data.prefs.insert("hs_pass".into(), p.clone());
+            st.store.save();
+            p
+        }
+    };
+    (name, pass)
+}
+
 /// Letters, digits, spaces and . _ - only, 30 at most: what a hostname and
 /// a Bluetooth name both take (the helper checks it again)
 fn clean_name(t: &str) -> String {
@@ -1278,6 +1320,27 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         move |t| {
             let Some(ui) = w.upgrade() else { return };
             let Some(st) = shared() else { return };
+            #[cfg(feature = "native")]
+            if NAMING.with(|n| n.get()) > 0 {
+                let name = NAMING.with(|n| n.get()) == 1;
+                let Some(v) = (if name { crate::ctl_hotspot::good_name(&t) } else { crate::ctl_hotspot::good_pass(&t) }) else {
+                    toast(&ui, &if name { crate::i18n::tr("Up to 32 letters") } else { crate::i18n::tr("8 to 63 plain letters, numbers and signs") });
+                    return;
+                };
+                ui.global::<Settings>().set_name_open(false);
+                let again = {
+                    let Ok(mut s) = st.try_borrow_mut() else { return };
+                    s.store.data.prefs.insert(if name { "hs_name" } else { "hs_pass" }.into(), v);
+                    s.store.save();
+                    (s.live && s.toggle_on("hotspot")).then(|| hotspot_names(&mut s))
+                };
+                refresh(&ui);
+                // running: it starts again with the new one
+                if let Some((n, p)) = again {
+                    crate::ctl_hotspot::set(true, n, p);
+                }
+                return;
+            }
             let name = clean_name(&t);
             if name.is_empty() {
                 toast(&ui, "Letters and numbers only");
@@ -1467,7 +1530,16 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 g.set_choice_items(slint::ModelRc::new(slint::VecModel::from(list.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
                 g.set_choice_open(true);
             }
+        } else if key == "act:hsname" || key == "act:hspass" {
+            let g = ui.global::<Settings>();
+            let name = key == "act:hsname";
+            let text = if name { s.store.data.prefs.get("hs_name").cloned().unwrap_or_else(|| device_name(&s)) } else { s.store.data.prefs.get("hs_pass").cloned().unwrap_or_default() };
+            NAMING.with(|n| n.set(if name { 1 } else { 2 }));
+            g.set_name_title(crate::i18n::tr(if name { "Network name" } else { "Password" }).into());
+            g.set_name_text(text.into());
+            g.set_name_open(true);
         } else if key == "act:devname" {
+            NAMING.with(|n| n.set(0));
             let g = ui.global::<Settings>();
             g.set_name_title(crate::i18n::tr("Device name").into());
             g.set_name_text(device_name(&s).into());
@@ -1605,6 +1677,13 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     s.on_row_toggled(|key, on| {
         let Some(ui) = crate::controller::ui_handle() else { return };
         let key = key.to_string();
+        #[cfg(feature = "native")]
+        if key == "hs:usb" {
+            if shared().map(|s| s.try_borrow().map(|s| s.live).unwrap_or(false)).unwrap_or(false) {
+                crate::ctl_hotspot::set_usb(on);
+            }
+            return;
+        }
         if let Some(id) = key.strip_prefix("t:") {
             ui.global::<Sys>().invoke_toggle(id.into());
         } else if let Some(id) = key.strip_prefix("n:") {

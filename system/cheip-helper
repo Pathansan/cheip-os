@@ -218,6 +218,105 @@ case "${1:-}" in
 		printf '%s\n' "$ERR" >&2
 		exit 1
 		;;
+	hotspot)
+		# Settings > Network > Hotspot. "on" reads the name, its bytes and the
+		# password on stdin (never on a command line). The access point is an
+		# interface of its own, so the phone stays on its Wi-Fi where the chip
+		# can do both; else the hotspot takes the place of that connection
+		HF=/etc/NetworkManager/system-connections/cheip-hotspot.nmconnection
+		hs_off() {
+			nmcli connection down id "Cheip hotspot" >/dev/null 2>&1 || true
+			nmcli connection delete id "Cheip hotspot" >/dev/null 2>&1 || true
+			rm -f "$HF" /run/cheip-hotspot
+			[ ! -e /sys/class/net/ap0 ] || iw dev ap0 del 2>/dev/null || true
+		}
+		case "${2:-}" in
+		on)
+			IFS= read -r SSID || exit 2
+			IFS= read -r BYTES || exit 2
+			IFS= read -r PSK || exit 2
+			[ -n "$SSID" ] && [ ${#PSK} -ge 8 ] && [ ${#PSK} -le 63 ] || exit 2
+			case "$BYTES" in *[!0-9\;]*|"") exit 2 ;; esac
+			command -v dnsmasq >/dev/null && command -v iw >/dev/null || { echo missing >&2; exit 1; }
+			hs_off
+			nmcli radio wifi on 2>/dev/null || true
+			W=$(iw dev 2>/dev/null | awk '$1=="Interface" && $2!="ap0" {print $2; exit}')
+			[ -n "$W" ] || { echo missing >&2; exit 1; }
+			# 2.4 GHz: every device knows it, and most chips may not start a
+			# network of their own on 5 GHz. The channel of the phone's own
+			# connection when that is on 2.4 GHz, else the emptiest of three
+			F=$(iw dev "$W" link 2>/dev/null | awk '/freq:/ {print int($2); exit}')
+			if [ -n "$F" ] && [ "$F" -ge 2412 ] && [ "$F" -le 2472 ]; then
+				CH=$(((F - 2407) / 5))
+			else
+				CH=$(nmcli -t -f CHAN,SIGNAL device wifi list --rescan no 2>/dev/null | awk -F: '
+					{ for (c = 1; c <= 11; c += 5) { d = $1 - c; if (d < 0) d = -d; if ($1 <= 14 && d < 4) n[c] += $2 } }
+					END { b = 1; for (c = 6; c <= 11; c += 5) if (n[c] + 0 < n[b] + 0) b = c; print b }')
+			fi
+			IF=ap0
+			iw dev "$W" interface add ap0 type __ap 2>/dev/null || IF=$W
+			umask 0177
+			{
+				printf '[connection]\nid=Cheip hotspot\ntype=wifi\nautoconnect=false\ninterface-name=%s\n\n' "$IF"
+				printf '[wifi]\nmode=ap\nband=bg\nchannel=%s\nssid=%s\n\n' "${CH:-6}" "$BYTES"
+				printf '[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn;\npairwise=ccmp;\ngroup=ccmp;\npsk=%s\n\n' "$PSK"
+				printf '[ipv4]\nmethod=shared\n\n[ipv6]\nmethod=ignore\n'
+			} > "$HF"
+			umask 022
+			nmcli connection load "$HF" >/dev/null 2>&1 || true
+			for i in 1 2 3 4 5; do nmcli -t -f DEVICE device 2>/dev/null | grep -qx "$IF" && break; sleep 0.4; done
+			if ! nmcli --wait 20 connection up id "Cheip hotspot" >/dev/null 2>&1; then
+				hs_off
+				exit 1
+			fi
+			echo "$IF" > /run/cheip-hotspot
+			;;
+		off) hs_off ;;
+		*) echo "usage: hotspot on|off" >&2; exit 2 ;;
+		esac
+		;;
+	tether)
+		# Settings > Network > Hotspot: the internet of the phone for the
+		# computer on the cable. The network card and its address are those of
+		# cheip-usb; on top come a router, names (DNS) and address translation
+		[ -e /sys/class/net/usb0 ] || { echo missing >&2; exit 1; }
+		NET=172.16.42.0/24
+		nat() { iptables -t nat "$1" POSTROUTING -s $NET ! -d $NET -m comment --comment cheip-tether -j MASQUERADE 2>/dev/null; }
+		fwd() { for i in /proc/sys/net/ipv4/conf/usb0 /proc/sys/net/ipv4/conf/wl* /proc/sys/net/ipv4/conf/ww* /proc/sys/net/ipv4/conf/qmap* /proc/sys/net/ipv4/conf/rmnet*; do [ ! -e "$i/forwarding" ] || echo "$1" > "$i/forwarding" 2>/dev/null || true; done; }
+		dhcp() {
+			pkill -f cheip-udhcpd.conf 2>/dev/null || true
+			sed -i '/^option router/d;/^option dns/d' /run/cheip-udhcpd.conf
+			[ "$1" = 0 ] || printf 'option router 172.16.42.1\noption dns 172.16.42.1\n' >> /run/cheip-udhcpd.conf
+			sleep 0.3
+			setsid udhcpd -f /run/cheip-udhcpd.conf >/dev/null 2>&1 < /dev/null &
+			# a short break of the link: the computer asks for its address again
+			ip link set usb0 down; sleep 1; ip link set usb0 up
+			ip addr show dev usb0 | grep -q 172.16.42.1/24 || ip addr add 172.16.42.1/24 dev usb0
+		}
+		[ -e /run/cheip-udhcpd.conf ] || { echo missing >&2; exit 1; }
+		case "${2:-}" in
+		on)
+			command -v dnsmasq >/dev/null && command -v iptables >/dev/null || { echo missing >&2; exit 1; }
+			# a second address server, without a router, would answer first
+			[ ! -e /etc/init.d/unudhcpd.usb0 ] || rc-service -q unudhcpd.usb0 stop >/dev/null 2>&1 || true
+			nat -C || nat -A || { echo missing >&2; exit 1; }
+			fwd 1
+			[ ! -e /run/cheip-tether.pid ] || kill "$(cat /run/cheip-tether.pid)" 2>/dev/null || true
+			dhcp 1
+			dnsmasq --conf-file=/dev/null --no-hosts --listen-address=172.16.42.1 --bind-dynamic --except-interface=lo --pid-file=/run/cheip-tether.pid
+			: > /run/cheip-tether
+			;;
+		off)
+			while nat -C; do nat -D || break; done
+			[ -e /run/cheip-hotspot ] || fwd 0
+			[ ! -e /run/cheip-tether.pid ] || kill "$(cat /run/cheip-tether.pid)" 2>/dev/null || true
+			rm -f /run/cheip-tether /run/cheip-tether.pid
+			dhcp 0
+			[ ! -e /etc/init.d/unudhcpd.usb0 ] || rc-service -q unudhcpd.usb0 start >/dev/null 2>&1 || true
+			;;
+		*) echo "usage: tether on|off" >&2; exit 2 ;;
+		esac
+		;;
 	wifi-restart)
 		# Settings > Network: the Wi-Fi core is not answering. The audio DSP
 		# stops (it can hold the core's memory) and stays off, then the core

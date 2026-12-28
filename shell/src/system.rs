@@ -940,7 +940,9 @@ pub fn radio(kind: &str, on: bool) {
 /// A wireless network interface exists (driver and firmware loaded)
 /// Associated to a network: a wireless interface that is up with carrier
 pub fn wifi_connected() -> bool {
-    class_dirs("net").iter().any(|d| {
+    // the hotspot's own interface is no connection
+    let own = std::fs::read_to_string("/run/cheip-hotspot").unwrap_or_default();
+    class_dirs("net").iter().filter(|d| !d.ends_with("ap0") && !(own.trim() != "" && d.ends_with(own.trim()))).any(|d| {
         (d.join("wireless").exists() || d.join("phy80211").exists())
             && std::fs::read_to_string(d.join("operstate")).map(|v| v.trim() == "up").unwrap_or(false)
             && std::fs::read_to_string(d.join("carrier")).map(|v| v.trim() == "1").unwrap_or(false)

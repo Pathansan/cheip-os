@@ -84,6 +84,9 @@ pub mod linux_apps;
 pub mod linux_pics;
 pub mod games;
 pub mod ctl_games;
+/// The hotspot and USB tethering (Settings > Network)
+#[cfg(feature = "native")]
+pub mod ctl_hotspot;
 pub mod ctl_weather;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ctl_remote;

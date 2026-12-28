@@ -326,6 +326,7 @@ impl State {
                 Toggle { id: "abright", label: "Adaptive brightness", on: false },
                 Toggle { id: "detox", label: "Detox", on: false },
                 Toggle { id: "airplane", label: "Airplane mode", on: false },
+                Toggle { id: "hotspot", label: "Hotspot", on: false },
                 Toggle { id: "alarm", label: "Alarm", on: false },
                 Toggle { id: "android", label: "Android", on: false },
                 Toggle { id: "gps", label: "Location", on: false },
@@ -1968,6 +1969,8 @@ fn push_hw(ui: &AppWindow) {
     }
     s.set_wifi_connected(hw.has_wifi && hw.wifi_connected);
     s.set_wifi_level(hw.wifi_level);
+    #[cfg(feature = "native")]
+    crate::ctl_hotspot::sync(ui);
     // wlan0 shows up after the shell starts (firmware loads late): the Wi-Fi
     // toggle was read as off at start and the status icon stayed hidden
     // even when connected. A connected radio is an enabled radio
@@ -3409,6 +3412,15 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             let on = !s.toggles.iter().find(|t| t.id == "eco").map(|t| t.on).unwrap_or(false);
             drop(s);
             set_saver(&ui, on);
+            return;
+        }
+        #[cfg(feature = "native")]
+        if id.as_str() == "hotspot" && live {
+            // the switch follows when it is done: starting takes seconds
+            let on = !s.toggle_on("hotspot");
+            let (name, pass) = crate::ctl_settings::hotspot_names(&mut s);
+            drop(s);
+            crate::ctl_hotspot::set(on, name, pass);
             return;
         }
         if let Some(t) = s.toggles.iter_mut().find(|t| t.id == id.as_str()) {

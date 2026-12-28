@@ -891,6 +891,12 @@ fn main() {
         ctx.shot("settings-lock-setpin");
         set.set_lock_setup_open(false);
         ctx.advance(300);
+        set.invoke_open_page("network".into());
+        ctx.advance(700);
+        ctx.shot("settings-network");
+        set.invoke_open_page("hotspot".into());
+        ctx.advance(700);
+        ctx.shot("settings-hotspot");
         set.invoke_open_page("keyboard".into());
         ctx.advance(700);
         ctx.shot("settings-keyboard");
