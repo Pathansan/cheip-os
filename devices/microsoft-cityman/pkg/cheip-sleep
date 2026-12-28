@@ -103,8 +103,12 @@ for c in 4 5 6 7; do echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; 
 start=$(cat "$RTC/since_epoch")
 note "sleeping (at most ${secs} s)"
 sync
-# Every small change of the signal would wake the phone: only big ones matter now
-timeout 5 mmcli -m any --signal-setup-thresholds=rssi-threshold=20,error-rate-threshold=no >/dev/null 2>&1
+# Every small change of the signal would wake the phone. The modem ignores a
+# coarser step, so no reports at all while asleep: this phone's ModemManager
+# takes 100 dB as "off" (calls and messages are not part of this)
+signals() { timeout 5 mmcli -m any --signal-setup-thresholds=rssi-threshold=$1,error-rate-threshold=no >/dev/null 2>&1; }
+trap '(signals 0 &)' EXIT
+signals 100
 talks=0
 while :; do
 	echo freeze > /sys/power/state
@@ -130,7 +134,6 @@ while :; do
 	echo "$count" > /sys/power/wakeup_count 2>/dev/null || break
 done
 echo 0 > "$RTC/wakealarm" 2>/dev/null
-(timeout 5 mmcli -m any --signal-setup-thresholds=rssi-threshold=0,error-rate-threshold=no >/dev/null 2>&1 &)
 # the screen may be on by now: then the big cores stay
 if [ -n "$big" ] && [ -e /run/cheip-screen-off ]; then
 	for c in 7 6 5 4; do echo 0 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; done
