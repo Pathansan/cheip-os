@@ -18,7 +18,7 @@ ccache -z >/dev/null
 m olddefconfig
 DTB=qcom/msm8994-msft-lumia-octagon-cityman.dtb
 m vmlinuz.efi "$DTB"
-MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-cityman-torch drivers/remoteproc/qcom_q6v5_pas
+MODS="drivers/cpufreq/cityman-cpufreq drivers/gpu/drm/msm/msm drivers/leds/leds-cityman-torch drivers/remoteproc/qcom_q6v5_pas
 	sound/soc/codecs/snd-soc-tas2552 sound/soc/qcom/snd-soc-apq8096 sound/soc/qcom/qdsp6/q6asm-dai
 	drivers/remoteproc/qcom_q6v5_mss drivers/net/ipa2-lite/ipa2-lite
 	drivers/net/wwan/wwan drivers/net/wwan/rpmsg_wwan_ctrl drivers/rpmsg/rpmsg_ctrl drivers/rpmsg/rpmsg_char

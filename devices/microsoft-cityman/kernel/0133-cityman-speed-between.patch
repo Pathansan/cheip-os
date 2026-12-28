@@ -1,0 +1,333 @@
+Lumia 950 XL: a CPU speed between 768 and 1536 MHz
+
+There was nothing between half and full speed. The second PLL of each cluster
+now makes 1248 MHz, a speed of the downstream tables. At the voltage used here
+a big core needs about 30 % less power for it than at 1536 MHz. The heat
+limits have a step to go to before half speed.
+
+The PLL runs at this one rate only. It is off at 768 MHz and while the phone
+sleeps: the speed goes down before that. The 1958 MHz trial (max_khz) uses the
+same PLL and takes its place on the big cores. Off: cityman_cpufreq.mid=0
+
+--- a/drivers/cpufreq/cityman-cpufreq.c	2026-12-27 23:56:12.369428730 -0500
++++ b/drivers/cpufreq/cityman-cpufreq.c	2026-12-27 23:56:31.808547094 -0500
+@@ -90,6 +90,12 @@
+ 	unsigned int hfsel;
+ };
+ 
++/*
++ * The second PLL makes either the speed between, or the one above on chips and with settings that
++ * allow it: it never has to change its rate while it runs.
++ */
++enum { OPP_LOW, OPP_MID, OPP_HIGH, OPP_TOP, OPPS };
++
+ struct lumia_cluster {
+ 	const char *name, *mux_name, *pll_name;
+ 	int cpu;			/* the first of four */
+@@ -97,15 +103,15 @@
+ 	unsigned int boot_uv;		/* the firmware's voltage at the lower speed */
+ 	unsigned int uv_min, uv_max;
+ 	unsigned int power;		/* uW per MHz and V^2, one core */
+-	struct lumia_opp opp[3];
+-	int num_opp;
++	struct lumia_opp opp[OPPS];
++	const struct lumia_opp *pll1_opp;	/* what the second PLL is for, or none */
+ 	/* fuses: row and bit, reference voltage, correction for revisions 3 and 4 */
+ 	struct { int row, bit, ref, rev3, rev4; } fuse[2];
+ 	void __iomem *pll, *mux;
+ 	u32 user_ctl;			/* as found */
+ 	bool managed, broken;
+-	bool pll1_on;
+-	struct cpufreq_frequency_table table[4];
++	bool pll1_on, pll1_broken;
++	struct cpufreq_frequency_table table[OPPS];
+ 	struct freq_qos_request boost;
+ 	struct cpufreq_policy *boost_policy;
+ };
+@@ -114,14 +120,16 @@
+ 	{
+ 		.name = "A53", .mux_name = "mux", .pll_name = "pll",
+ 		.cpu = 0, .vreg = 0x2900 /* S8 */, .boot_uv = 1000000,
+-		.uv_min = 850000, .uv_max = 1180000, .power = 140, .num_opp = 2,
+-		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1180000, HF_PLL0_EARLY } },
++		.uv_min = 850000, .uv_max = 1180000, .power = 140,
++		.opp = { {  768000, 1000000, HF_LFMUX }, { 1248000, 1115000, HF_PLL1_EARLY },
++			 { 1536000, 1180000, HF_PLL0_EARLY } },
+ 		.fuse = { { 138, 6, 1000000, -25000, -25000 }, { 138, 12, 1225000, 20000, 0 } },
+ 	}, {
+ 		.name = "A57", .mux_name = "mux-big", .pll_name = "pll-big",
+ 		.cpu = 4, .vreg = 0x3200 /* S11 leads S9 and S10 */, .boot_uv = 900000,
+-		.uv_min = 850000, .uv_max = 1225000, .power = 530, .num_opp = 2,
+-		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1160000, HF_PLL0_EARLY },
++		.uv_min = 850000, .uv_max = 1225000, .power = 530,
++		.opp = { {  768000, 1000000, HF_LFMUX }, { 1248000, 1160000, HF_PLL1_EARLY },
++			 { 1536000, 1160000, HF_PLL0_EARLY },
+ 			 { 1958400, 1225000, HF_PLL1_EARLY } },
+ 		.fuse = { { 138, 60, 1000000, -25000, -25000 }, { 139, 2, 1225000, -35000, -35000 } },
+ 	},
+@@ -135,6 +143,10 @@
+ module_param(max_khz, uint, 0444);
+ MODULE_PARM_DESC(max_khz, "highest frequency offered");
+ 
++static bool mid = true;
++module_param(mid, bool, 0444);
++MODULE_PARM_DESC(mid, "offer 1248 MHz too");
++
+ static bool big = true;
+ module_param(big, bool, 0444);
+ MODULE_PARM_DESC(big, "manage the A57 cores too, instead of leaving them at 384 MHz");
+@@ -250,7 +262,9 @@
+ {
+ 	unsigned int sel = hf_get(c);
+ 
+-	return &c->opp[sel == HF_PLL1_EARLY ? 2 : sel == HF_PLL0_EARLY];
++	if (sel == HF_PLL1_EARLY && c->pll1_opp)
++		return c->pll1_opp;
++	return &c->opp[sel == HF_PLL0_EARLY ? OPP_HIGH : OPP_LOW];
+ }
+ 
+ static void pll1_stop(struct lumia_cluster *c)
+@@ -275,6 +289,8 @@
+ 
+ 	if (c->pll1_on)
+ 		return 0;
++	if (!c->pll1_opp || c->pll1_broken)
++		return -ENODEV;
+ 	writel_relaxed(BIT(0) | MAIN_DIV_2 | BIT(3), pll + PLL_USER_CTL);
+ 	mode = readl_relaxed(pll + PLL_MODE) & ~(PLL_POWER_DOWN | PLL_OUTCTL | PLL_BYPASSNL | PLL_RESET_N);
+ 	writel_relaxed(mode, pll + PLL_MODE);
+@@ -282,7 +298,7 @@
+ 	writel_relaxed(0x004d6968, pll + PLL_CONFIG_CTL);
+ 	writel_relaxed(0x80000000, pll + PLL_TEST_LO);
+ 	writel_relaxed(0x1, pll + PLL_TEST_HI);
+-	writel_relaxed(c->opp[2].khz / 19200, pll + PLL_L);
++	writel_relaxed(c->pll1_opp->khz / 19200, pll + PLL_L);
+ 	mode |= PLL_TEST;
+ 	writel_relaxed(mode, pll + PLL_MODE);
+ 	writel_relaxed(0x800000c0, pll + PLL_TEST_LO);
+@@ -294,12 +310,13 @@
+ 	mode |= PLL_RESET_N;
+ 	writel_relaxed(mode, pll + PLL_MODE);
+ 	mb();
+-	udelay(200);
++	usleep_range(200, 300);
+ 	c->pll1_on = true;
+ 	if (readl_poll_timeout(pll + PLL_MODE, now, now & PLL_LOCKED, 10, 1000) ||
+ 	    (udelay(1), !(readl_relaxed(pll + PLL_MODE) & PLL_LOCKED))) {
+ 		pr_err("the second PLL does not lock (%08x)\n", now);
+ 		pll1_stop(c);
++		c->pll1_broken = true;
+ 		return -ETIMEDOUT;
+ 	}
+ 	writel_relaxed(mode | PLL_OUTCTL, pll + PLL_MODE);
+@@ -318,8 +335,12 @@
+ 		return 0;
+ 	if (to->hfsel == HF_PLL1_EARLY) {
+ 		ret = pll1_start(c);
+-		if (ret)
++		if (ret && to != &c->opp[OPP_MID])
+ 			return ret;
++		if (ret)	/* the lower speed: the limit may come from the heat */
++			to = &c->opp[OPP_LOW];
++		if (from == to)
++			return 0;
+ 	}
+ 	if (to->uv > from->uv || to->khz > from->khz) {
+ 		ret = vreg_set_uv(c, to->uv);
+@@ -338,6 +359,9 @@
+ 		if (ret)	/* a higher voltage than needed is safe: only report it */
+ 			pr_warn("could not lower the %s supply to %u uV (%d)\n", c->name, to->uv, ret);
+ 	}
++	/* it stays on between the higher speeds, a start takes a while */
++	if (to->hfsel == HF_LFMUX)
++		pll1_stop(c);
+ 	return 0;
+ }
+ 
+@@ -351,13 +375,13 @@
+ 
+ 	if (readl_relaxed(c->pll + PLL_USER_CTL) == user_ctl)
+ 		return 0;
+-	ret = switch_to(c, &c->opp[1]);
++	ret = switch_to(c, &c->opp[OPP_HIGH]);
+ 	if (ret)
+ 		return ret;
+ 	writel_relaxed(user_ctl, c->pll + PLL_USER_CTL);
+ 	mb();
+ 	udelay(5);
+-	return switch_to(c, &c->opp[0]);
++	return switch_to(c, &c->opp[OPP_LOW]);
+ }
+ 
+ static int lc_target_index(struct cpufreq_policy *policy, unsigned int index)
+@@ -388,7 +412,12 @@
+ 		if (cpu_possible(cpu))
+ 			cpumask_set_cpu(cpu, policy->cpus);
+ 	policy->freq_table = c->table;
+-	policy->cpuinfo.transition_latency = 300 * 1000;	/* ns: PMIC ramp + mux */
++	/*
++	 * ns. PMIC ramp, mux and the start of the second PLL take about half of it. The governor
++	 * derives from it how often it may change its mind, and every change holds four cores.
++	 */
++	policy->cpuinfo.transition_latency = 1000 * 1000;
++	policy->suspend_freq = c->opp[OPP_LOW].khz;	/* also stops the second PLL */
+ 	policy->cur = lc_get(policy->cpu);
+ 	return 0;
+ }
+@@ -399,8 +428,7 @@
+ 	struct lumia_cluster *c = cluster_of(policy->cpu);
+ 
+ 	mutex_lock(&lock);
+-	if (!switch_to(c, &c->opp[0]))
+-		pll1_stop(c);
++	switch_to(c, &c->opp[OPP_LOW]);
+ 	mutex_unlock(&lock);
+ 	return 0;
+ }
+@@ -414,12 +442,15 @@
+ static int lc_power(struct device *dev, unsigned long *uw, unsigned long *khz)
+ {
+ 	struct lumia_cluster *c = cluster_of(dev->id);
++	const struct lumia_opp *opp;
+ 	int i, mv;
+ 
+-	for (i = 0; i < c->num_opp - 1 && c->opp[i].khz < *khz; i++)
++	for (i = 0; c->table[i + 1].frequency != CPUFREQ_TABLE_END &&
++		    c->table[i].frequency < *khz; i++)
+ 		;
+-	*khz = c->opp[i].khz;
+-	mv = c->opp[i].uv / 1000;
++	opp = &c->opp[c->table[i].driver_data];
++	*khz = opp->khz;
++	mv = opp->uv / 1000;
+ 	*uw = (u64)c->power * (*khz / 1000) * mv * mv / 1000000;
+ 	return 0;
+ }
+@@ -445,6 +476,7 @@
+ 	.verify		= cpufreq_generic_frequency_table_verify,
+ 	.target_index	= lc_target_index,
+ 	.get		= lc_get,
++	.suspend	= cpufreq_generic_suspend,
+ 	.register_em	= lc_register_em,
+ };
+ 
+@@ -457,8 +489,7 @@
+ 	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++) {
+ 		if (!c->managed)
+ 			continue;
+-		if (!switch_to(c, &c->opp[0]))
+-			pll1_stop(c);
++		switch_to(c, &c->opp[OPP_LOW]);
+ 		main_div(c, c->user_ctl);
+ 		vreg_set_uv(c, c->boot_uv);
+ 		if (forever)
+@@ -489,7 +520,7 @@
+ 
+ static void boost_start(struct work_struct *work)
+ {
+-	boost_ask(clusters[0].opp[1].khz);
++	boost_ask(clusters[0].opp[OPP_HIGH].khz);
+ 	mod_delayed_work(system_highpri_wq, &boost_stop_work, msecs_to_jiffies(boost_ms));
+ }
+ static DECLARE_WORK(boost_start_work, boost_start);
+@@ -619,12 +650,27 @@
+ 	return v & GENMASK(width - 1, 0);
+ }
+ 
++/*
++ * On the straight line between its neighbours. The fuse for the lower speed is good up to 960 MHz
++ * and the other one is for the highest speed of the chip, so the real need is lower.
++ */
++static void mid_voltage(struct lumia_cluster *c)
++{
++	const struct lumia_opp *lo = &c->opp[OPP_LOW], *hi = &c->opp[OPP_HIGH];
++	struct lumia_opp *o = &c->opp[OPP_MID];
++	unsigned int uv = lo->uv + (hi->uv - lo->uv) / 1000 * ((o->khz - lo->khz) / 1000) /
++				   ((hi->khz - lo->khz) / 1000) * 1000;
++
++	o->uv = min(roundup(uv, 5000), hi->uv);
++}
++
+ /* The voltages this chip needs, never above the ceilings. Without the fuses: the ceilings */
+ static void read_fuses(struct platform_device *pdev)
+ {
+ 	struct resource *res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "fuses");
+ 	void __iomem *fuses = res ? ioremap(res->start, resource_size(res)) : NULL;
+ 	struct lumia_cluster *c;
++	struct lumia_opp *o;
+ 	int i, uv, v, rev;
+ 
+ 	if (!fuses)
+@@ -640,21 +686,23 @@
+ 			uv += (rev == 3 ? c->fuse[i].rev3 : c->fuse[i].rev4) + UV_MARGIN;
+ 			/* the highest speed has the same fuse, but another ceiling */
+ 			if (i)
+-				c->opp[2].uv = clamp(uv, 1000000, (int)c->uv_max);
+-			c->opp[i].uv = clamp(uv, i ? 1000000 : (int)c->uv_min, (int)c->opp[i].uv);
++				c->opp[OPP_TOP].uv = clamp(uv, 1000000, (int)c->uv_max);
++			o = &c->opp[i ? OPP_HIGH : OPP_LOW];
++			o->uv = clamp(uv, i ? 1000000 : (int)c->uv_min, (int)o->uv);
+ 		}
+-		pr_info("%s, fuse revision %d: %u uV at %u kHz, %u uV at %u kHz\n", c->name, rev,
+-			c->opp[0].uv, c->opp[0].khz, c->opp[1].uv, c->opp[1].khz);
++		mid_voltage(c);
++		pr_info("%s, fuse revision %d: %u, %u, %u uV at %u, %u, %u kHz\n", c->name, rev,
++			c->opp[OPP_LOW].uv, c->opp[OPP_MID].uv, c->opp[OPP_HIGH].uv,
++			c->opp[OPP_LOW].khz, c->opp[OPP_MID].khz, c->opp[OPP_HIGH].khz);
+ 	}
+ 	v = fuse(fuses, 22, 0, 3);
+ 	c = &clusters[1];
+-	if (c->managed && v <= 1 && !(readl(c->pll + PLL1 + PLL_MODE) & PLL_OUTCTL)) {
+-		if (v)
+-			c->opp[2].khz = 1766400;
+-		c->num_opp = 3;
+-	}
+-	pr_info("A57, speed bin %d: %u uV at %u kHz%s\n", v, c->opp[2].uv, c->opp[2].khz,
+-		c->num_opp == 3 ? "" : ", not used");
++	if (v == 1)
++		c->opp[OPP_TOP].khz = 1766400;
++	if (c->pll1_opp && v <= 1 && c->opp[OPP_TOP].khz <= max_khz)
++		c->pll1_opp = &c->opp[OPP_TOP];
++	pr_info("A57, speed bin %d: %u uV at %u kHz%s\n", v, c->opp[OPP_TOP].uv,
++		c->opp[OPP_TOP].khz, c->pll1_opp == &c->opp[OPP_TOP] ? "" : ", not used");
+ 	iounmap(fuses);
+ }
+ 
+@@ -678,6 +726,9 @@
+ 	if (vreg_get_uv(c, &uv) || uv < 820000 || uv > c->uv_max)
+ 		return -ENODEV;
+ 	c->user_ctl = user;
++	/* the second PLL has to be free */
++	if (!(readl_relaxed(c->pll + PLL1 + PLL_MODE) & PLL_OUTCTL))
++		c->pll1_opp = &c->opp[OPP_MID];
+ 	return 0;
+ }
+ 
+@@ -686,19 +737,23 @@
+ {
+ 	int i, n = 0, ret;
+ 
+-	for (i = 0; i < c->num_opp; i++) {
++	if (!mid && c->pll1_opp == &c->opp[OPP_MID])
++		c->pll1_opp = NULL;
++	for (i = 0; i < OPPS; i++) {
+ 		if (c->opp[i].khz > max_khz)
+ 			continue;
++		if ((i == OPP_MID || i == OPP_TOP) && c->pll1_opp != &c->opp[i])
++			continue;
+ 		c->table[n].driver_data = i;
+ 		c->table[n++].frequency = c->opp[i].khz;
+ 	}
+ 	c->table[n].frequency = CPUFREQ_TABLE_END;
+-	c->broken = false;
++	c->broken = c->pll1_broken = false;
+ 	mutex_lock(&lock);
+ 	ret = main_div(c, (c->user_ctl & ~MAIN_DIV_MASK) | MAIN_DIV_2);
+ 	if (!ret)
+-		ret = switch_to(c, &c->opp[0]);
+-	if (!ret && vreg_set_uv(c, c->opp[0].uv))
++		ret = switch_to(c, &c->opp[OPP_LOW]);
++	if (!ret && vreg_set_uv(c, c->opp[OPP_LOW].uv))
+ 		pr_warn("%s still at the voltage of the firmware\n", c->name);
+ 	mutex_unlock(&lock);
+ 	return ret;
