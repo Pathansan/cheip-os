@@ -1,0 +1,56 @@
+# Trial: the Linux 7.3 kernel of the LineageOS port to the Lumia 950 XL, with the settings of Cheip OS.
+# The result is an artifact of the run: nothing is released.
+name: Lumia 950 XL kernel 7.3 (trial)
+
+on:
+  push:
+    branches: ["kernel/microsoft-cityman-73"]
+    paths: ["devices/microsoft-cityman/kernel73/**", ".github/workflows/kernel-cityman-73.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-cityman-73
+  cancel-in-progress: true
+
+env:
+  COMMIT: 83df1b296e95b42865ecbc305696b67cc04062ba
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux source
+        run: |
+          mkdir src && cd src && git init -q . && git fetch -q --depth 1 https://github.com/giannoccarol/linux "$COMMIT"
+          git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$COMMIT" && rm -rf .git
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: kernel-cityman-73-${{ github.run_id }}
+          restore-keys: kernel-cityman-73-
+      - name: Build tools
+        run: docker build -t kbuild -f devices/microsoft-cityman/kernel73/Containerfile devices/microsoft-cityman/kernel73
+      - name: Kernel, device tree, modules
+        run: |
+          mkdir -p ccache out
+          docker run --rm -e BUILD_TAG="c73.${{ github.run_number }}" -v "$PWD/src:/src" -v "$PWD/ccache:/ccache" \
+            -v "$PWD/out:/out" -v "$PWD/devices/microsoft-cityman/kernel73:/k:ro" kbuild bash /k/build.sh
+      - name: Owner of the files
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" ccache out
+      # also after a failure, so that the next try starts from here
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ccache
+          key: kernel-cityman-73-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cityman-kernel-73-${{ github.run_number }}
+          path: out/
+          retention-days: 30

@@ -1,0 +1,2 @@
+FROM docker.io/library/alpine:edge
+RUN apk add --no-cache clang lld llvm make bash bison flex elfutils-dev openssl-dev perl python3 findutils linux-headers musl-dev gcc diffutils patch xz zstd dtc pahole coreutils cpio gawk rsync ccache
