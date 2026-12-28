@@ -1,0 +1,120 @@
+diff -urN a/drivers/firmware/efi/libstub/efistub.h b/drivers/firmware/efi/libstub/efistub.h
+--- a/drivers/firmware/efi/libstub/efistub.h	2026-12-28 02:15:53.444219349 -0500
++++ b/drivers/firmware/efi/libstub/efistub.h	2026-12-28 02:15:53.541796437 -0500
+@@ -11,6 +11,18 @@
+ #include <linux/types.h>
+ #include <asm/efi.h>
+ 
++/* trial: steps of the start, kept in RAM over a reset (last but one page of the ramoops area) */
++static inline void cheip_mark(unsigned int n, unsigned long v)
++{
++	volatile unsigned long *p = (void *)0xd9dfe000UL;
++
++	if (n == 1)
++		p[0]++;
++	p[2 * n] = p[0];
++	p[2 * n + 1] = v;
++	asm volatile("dc civac, %0; dc civac, %1; dsb sy" :: "r"(p), "r"(&p[2 * n]));
++}
++
+ /*
+  * __init annotations should not be used in the EFI stub, since the code is
+  * either included in the decompressor (x86, ARM) where they have no effect,
+diff -urN a/drivers/firmware/efi/libstub/fdt.c b/drivers/firmware/efi/libstub/fdt.c
+--- a/drivers/firmware/efi/libstub/fdt.c	2026-12-28 02:15:52.930216398 -0500
++++ b/drivers/firmware/efi/libstub/fdt.c	2026-12-28 02:15:53.542031668 -0500
+@@ -271,6 +271,7 @@
+ 	if (!fdt_addr)
+ 		efi_info("Generating empty DTB\n");
+ 
++	cheip_mark(4, fdt_addr);
+ 	efi_info("Exiting boot services...\n");
+ 
+ 	status = efi_allocate_pages(MAX_FDT_SIZE, new_fdt_addr, ULONG_MAX);
+@@ -291,6 +292,7 @@
+ 
+ 	status = efi_exit_boot_services(handle, &priv, exit_boot_func);
+ 
++	cheip_mark(5, status);
+ 	if (status == EFI_SUCCESS) {
+ 		efi_set_virtual_address_map_t *svam;
+ 
+@@ -301,6 +303,7 @@
+ 		svam = efi_system_table->runtime->set_virtual_address_map;
+ 		status = svam(priv.runtime_entry_count * desc_size, desc_size,
+ 			      desc_ver, priv.runtime_map);
++		cheip_mark(6, status);
+ 
+ 		/*
+ 		 * We are beyond the point of no return here, so if the call to
+@@ -357,6 +360,7 @@
+ 	if (IS_ENABLED(CONFIG_ARM))
+ 		efi_handle_post_ebs_state();
+ 
++	cheip_mark(7, fdt_addr);
+ 	efi_enter_kernel(kernel_addr, fdt_addr, fdt_totalsize((void *)fdt_addr));
+ 	/* not reached */
+ }
+diff -urN a/drivers/firmware/efi/libstub/zboot.c b/drivers/firmware/efi/libstub/zboot.c
+--- a/drivers/firmware/efi/libstub/zboot.c	2026-12-28 02:15:52.881216117 -0500
++++ b/drivers/firmware/efi/libstub/zboot.c	2026-12-28 02:15:53.541914818 -0500
+@@ -40,6 +40,7 @@
+ 	efi_status_t status;
+ 
+ 	WRITE_ONCE(efi_system_table, systab);
++	cheip_mark(1, (unsigned long)handle);
+ 
+ 	status = efi_bs_call(handle_protocol, handle,
+ 			     &LOADED_IMAGE_PROTOCOL_GUID, (void **)&image);
+@@ -91,6 +92,8 @@
+ 		}
+ 	}
+ 
++	cheip_mark(2, image_base);
++	cheip_mark(3, alloc_size);
+ 	// Decompress the payload into the newly allocated buffer
+ 	status = efi_zboot_decompress((void *)image_base, alloc_size) ?:
+ 	         efi_stub_common(handle, image, image_base, cmdline_ptr);
+diff -urN a/drivers/tty/serial/Makefile b/drivers/tty/serial/Makefile
+--- a/drivers/tty/serial/Makefile	2026-12-28 02:15:53.492219625 -0500
++++ b/drivers/tty/serial/Makefile	2026-12-28 02:15:53.542101089 -0500
+@@ -6,6 +6,7 @@
+ obj-$(CONFIG_SERIAL_CORE) += serial_base.o
+ serial_base-y := serial_core.o serial_base_bus.o serial_ctrl.o serial_port.o
+ 
++obj-$(CONFIG_SERIAL_EARLYCON) += ramlog.o
+ obj-$(CONFIG_SERIAL_EARLYCON) += earlycon.o
+ obj-$(CONFIG_SERIAL_EARLYCON_SEMIHOST) += earlycon-semihost.o
+ obj-$(CONFIG_SERIAL_EARLYCON_RISCV_SBI) += earlycon-riscv-sbi.o
+diff -urN a/drivers/tty/serial/ramlog.c b/drivers/tty/serial/ramlog.c
+--- a/drivers/tty/serial/ramlog.c	1969-12-31 19:00:00.000000000 -0500
++++ b/drivers/tty/serial/ramlog.c	2026-12-28 02:15:53.542149889 -0500
+@@ -0,0 +1,28 @@
++// SPDX-License-Identifier: GPL-2.0
++/* earlycon=ramlog,mmio,ADDR: the last 4080 characters in one page of RAM that outlives a reset */
++#include <linux/console.h>
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/serial_core.h>
++
++static void ramlog_write(struct console *con, const char *s, unsigned int n)
++{
++	struct earlycon_device *d = con->data;
++	void __iomem *b = d->port.membase;
++	u32 pos = readl(b + 4);
++
++	while (n--)
++		writeb(*s++, b + 16 + pos++ % 4080);
++	writel(pos, b + 4);
++}
++
++static int __init ramlog_setup(struct earlycon_device *d, const char *opt)
++{
++	if (!d->port.membase)
++		return -ENODEV;
++	writel(0x474f4c52, d->port.membase);
++	writel(0, d->port.membase + 4);
++	d->con->write = ramlog_write;
++	return 0;
++}
++EARLYCON_DECLARE(ramlog, ramlog_setup);
