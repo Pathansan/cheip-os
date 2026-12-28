@@ -9,6 +9,7 @@ pmbootstrap config device microsoft-cityman
 pmbootstrap checksum linux-microsoft-cityman
 pmbootstrap checksum device-microsoft-cityman
 pmbootstrap checksum cheip-device-microsoft-cityman
+pmbootstrap checksum cheip-modemmanager-cityman
 pmbootstrap -y build --arch aarch64 linux-microsoft-cityman
 pmbootstrap -y build --arch aarch64 libcamera
-pmbootstrap -y build --arch aarch64 device-microsoft-cityman cheip-device-microsoft-cityman
+pmbootstrap -y build --arch aarch64 cheip-modemmanager-cityman device-microsoft-cityman cheip-device-microsoft-cityman

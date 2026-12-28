@@ -51,6 +51,9 @@ def services(service):
 def open_port(port, name):
     item = bytes([1, len(name)]) + name + struct.pack("<II", EP_EMBEDDED, IPA_PORT)
     body = struct.pack("<BH", 0x10, len(item)) + item
+    # and the hardware data port, for mobile data: the pipes are named from the
+    # side of the IPA, 4 is what we send and 5 what we get
+    body += struct.pack("<BHB4I", 0x11, 17, 1, EP_EMBEDDED, IPA_PORT, 4, 5)
     with socket.socket(AF_QIPCRTR, socket.SOCK_DGRAM) as s:
         s.settimeout(5)
         s.sendto(struct.pack("<BHHH", 0, 1, DPM_OPEN_PORT, len(body)) + body, (MODEM_NODE, port))

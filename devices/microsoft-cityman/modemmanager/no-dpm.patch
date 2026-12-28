@@ -1,0 +1,64 @@
+diff --git a/src/mm-port-qmi.c b/src/mm-port-qmi.c
+index 67eee0e..2068e38 100644
+--- a/src/mm-port-qmi.c
++++ b/src/mm-port-qmi.c
+@@ -1257,6 +1257,9 @@ load_supported_kernel_data_modes (MMPortQmi *self,
+ #define DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_SIZE                32768
+ #define DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_SIZE_QMI_WWAN_RMNET 16384
+ #define DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_DATAGRAMS           32
++/* one packet per transfer: the receive buffers of the IPA v2 driver */
++#define IPA_NO_DPM_DOWNLINK_DATA_AGGREGATION_MAX_SIZE             2048
++#define IPA_NO_DPM_DOWNLINK_DATA_AGGREGATION_MAX_DATAGRAMS        1
+ 
+ typedef struct {
+     MMPortQmiKernelDataMode       kernel_data_mode;
+@@ -1604,12 +1607,20 @@ sync_wda_data_format (GTask *task)
+     qmi_message_wda_set_data_format_input_set_uplink_data_aggregation_protocol (input, ctx->wda_ul_dap_requested, NULL);
+     qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_protocol (input, ctx->wda_dl_dap_requested, NULL);
+     if (ctx->wda_dl_dap_requested != QMI_WDA_DATA_AGGREGATION_PROTOCOL_DISABLED) {
++        gboolean ipa_no_dpm;
++
++        ipa_no_dpm = (!ctx->dpm && g_strcmp0 (self->priv->net_driver, "ipa") == 0);
+         if ((g_strcmp0 (self->priv->net_driver, "qmi_wwan") == 0) &&
+             (ctx->kernel_data_modes_supported & MM_PORT_QMI_KERNEL_DATA_MODE_MUX_RMNET))
+             qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_max_size (input, DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_SIZE_QMI_WWAN_RMNET, NULL);
++        else if (ipa_no_dpm)
++            qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_max_size (input, IPA_NO_DPM_DOWNLINK_DATA_AGGREGATION_MAX_SIZE, NULL);
+         else
+             qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_max_size (input, DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_SIZE, NULL);
+-        qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_max_datagrams (input, DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_DATAGRAMS, NULL);
++        qmi_message_wda_set_data_format_input_set_downlink_data_aggregation_max_datagrams (
++            input,
++            ipa_no_dpm ? IPA_NO_DPM_DOWNLINK_DATA_AGGREGATION_MAX_DATAGRAMS : DEFAULT_DOWNLINK_DATA_AGGREGATION_MAX_DATAGRAMS,
++            NULL);
+     }
+     if (ctx->use_endpoint)
+         qmi_message_wda_set_data_format_input_set_endpoint_info (input, self->priv->endpoint_type, self->priv->endpoint_interface_number, NULL);
+@@ -1873,6 +1884,18 @@ allocate_client_dpm_ready (QmiDevice    *device,
+     ctx = g_task_get_task_data (task);
+ 
+     ctx->dpm = qmi_device_allocate_client_finish (device, res, &error);
++    if (!ctx->dpm && g_error_matches (error, QMI_CORE_ERROR, QMI_CORE_ERROR_UNSUPPORTED)) {
++        MMPortQmi *self;
++
++        /* The control port of these modems (e.g. MSM8994) does not offer DPM;
++         * whoever opened the control port opened the data port as well. */
++        self = g_task_get_source_object (task);
++        mm_obj_dbg (self, "DPM not offered on this port: data port assumed open");
++        g_clear_error (&error);
++        ctx->step = INTERNAL_SETUP_DATA_FORMAT_STEP_GET_WDA_DATA_FORMAT;
++        internal_setup_data_format_context_step (task);
++        return;
++    }
+     if (!ctx->dpm) {
+         g_task_return_error (task, error);
+         g_object_unref (task);
+@@ -1967,7 +1990,7 @@ internal_setup_data_format_context_step (GTask *task)
+ 
+         case INTERNAL_SETUP_DATA_FORMAT_STEP_DPM_OPEN:
+             /* Only for IPA based setups, open dpm port */
+-            if (g_strcmp0 (self->priv->net_driver, "ipa") == 0) {
++            if (ctx->dpm && g_strcmp0 (self->priv->net_driver, "ipa") == 0) {
+                 dpm_open_port (task);
+                 return;
+             }

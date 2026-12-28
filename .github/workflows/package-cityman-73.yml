@@ -1,5 +1,5 @@
-# Checks that the packages of the Lumia 950 XL for the image build with pmbootstrap: the kernel 7.3 and
-# the two device packages. The result is an artifact of the run: nothing is released.
+# Checks that the packages of the Lumia 950 XL for the image build with pmbootstrap: the kernel 7.3,
+# ModemManager and the device package. The result is an artifact of the run: nothing is released.
 name: Lumia 950 XL packages (check)
 
 on:
@@ -9,6 +9,7 @@ on:
       - "devices/microsoft-cityman/linux-microsoft-cityman/**"
       - "devices/microsoft-cityman/device-microsoft-cityman/**"
       - "devices/microsoft-cityman/build/**"
+      - "devices/microsoft-cityman/modemmanager/**"
       - ".github/workflows/package-cityman-73.yml"
   workflow_dispatch:
 
@@ -52,9 +53,9 @@ jobs:
         run: |
           sh devices/microsoft-cityman/build/prepare-aports.sh "$APORTS" "$PWD"
           pmbootstrap config device microsoft-cityman
-          for p in linux-microsoft-cityman device-microsoft-cityman; do pmbootstrap checksum "$p"; done
-          pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
-          mkdir -p out && find "$WORK/packages" -name '*microsoft-cityman*.apk' -exec cp {} out/ \;
+          for p in linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman; do pmbootstrap checksum "$p"; done
+          pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          mkdir -p out && find "$WORK/packages" -name '*cityman*.apk' -exec cp {} out/ \;
           ls -la out && tar -tzf out/linux-microsoft-cityman-7*.apk 2>/dev/null | grep -vE '\.ko' | head -40
       - name: Compiler cache out
         if: always()
