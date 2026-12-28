@@ -19,6 +19,7 @@ makedepends="
 	gobject-introspection-dev
 	libgudev-dev
 	libmbim-dev
+	libmm-glib
 	libqmi-dev
 	linux-headers
 	meson
