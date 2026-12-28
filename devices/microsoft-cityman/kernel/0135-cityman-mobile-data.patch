@@ -1,0 +1,384 @@
+Lumia 950 XL: mobile data
+
+The modem asks for its uplink rules to be put into the filter table of the
+IPA; the driver answered "done" and left them out, so every packet came back
+from the hardware instead of going to the modem. They are installed now, with
+the route for the way back, and the route table is split between modem and
+phone as the downstream driver does on IPA 2.0. The pipe with the reports of
+the hardware is opened together with the data interface.
+
+The form of the rules is taken over from the IPA v2 driver in giannoccarol's
+Lumia 950 XL kernel (github.com/giannoccarol/linux, drivers/net/ipa-legacy),
+GPL-2.0.
+
+diff --git a/drivers/net/ipa2-lite/ipa-qmi.c b/drivers/net/ipa2-lite/ipa-qmi.c
+index cf9235d..f533b94 100644
+--- a/drivers/net/ipa2-lite/ipa-qmi.c
++++ b/drivers/net/ipa2-lite/ipa-qmi.c
+@@ -15,6 +15,7 @@
+ #include <linux/types.h>
+ #include <linux/unaligned.h>
+ 
++#include "ipa-hw.h"
+ #include "ipa.h"
+ #include "ipa-qmi-filter.h"
+ 
+@@ -1152,10 +1153,179 @@ static void ipa_server_basic_response(struct qmi_handle *qmi, struct sockaddr_qr
+ 		dev_err(ipa_qmi->dev, "error %d replying to IPA QMI message %#x\n", ret, msg_id);
+ }
+ 
+-/* The modem installs its uplink filter rules. This driver has no data path
+- * and does not program them into the hardware; it only gives the modem the
+- * answer the downstream driver gives (success and one handle per rule), so
+- * that the modem does not wait for a reply that never comes.
++/* The modem's uplink rules in the form the hardware reads: every field little
++ * endian and filled up to 32 bits, in the order of the vendor's
++ * ipa_generate_hw_rule_from_eq(). Taken over from the IPA v2 driver of
++ * giannoccarol's Lumia 950 XL kernel (drivers/net/ipa-legacy/ipa_qmi.c).
++ */
++#define IPA_RULE_SIZE_MAX	180
++#define IPA_RULE_DL_V4		64	/* offsets in the rule buffer; 0: "no rule" */
++#define IPA_RULE_DL_V6		160
++#define IPA_RULE_UL_V4		256
++#define IPA_RULE_UL_V6		2048
++
++static u8 *ipa_rule_8(u8 *p, u8 value)
++{
++	*p = value;
++	return p + 1;
++}
++
++static u8 *ipa_rule_16(u8 *p, u16 value)
++{
++	put_unaligned_le16(value, p);
++	return p + 2;
++}
++
++static u8 *ipa_rule_32(u8 *p, u32 value)
++{
++	put_unaligned_le32(value, p);
++	return p + 4;
++}
++
++static u8 *ipa_rule_fill(u8 *p)
++{
++	while ((unsigned long)p & 3)
++		*p++ = 0;
++	return p;
++}
++
++static u8 *ipa_rule_meq32(u8 *p, const struct ipa_qmi_mask_eq_32 *eq)
++{
++	p = ipa_rule_8(p, eq->offset);
++	p = ipa_rule_32(p, eq->mask);
++	return ipa_rule_fill(ipa_rule_32(p, eq->value));
++}
++
++static u8 *ipa_rule_add(u8 *p, const struct ipa_qmi_filter_rule *rule)
++{
++	const struct ipa_qmi_filter_data *f = &rule->filter_rule;
++	struct ipa_flt_rule_hw_hdr hdr = { };
++	int i, j;
++
++	hdr.u.hdr.en_rule = f->rule_eq_bitmap;
++	hdr.u.hdr.action = rule->action;
++	hdr.u.hdr.rt_tbl_idx = rule->route_table_index_valid ? rule->route_table_index : 0;
++	hdr.u.hdr.retain_hdr = 1;
++	p = ipa_rule_32(p, hdr.u.word);
++
++	if (f->tos_eq_present)
++		p = ipa_rule_fill(ipa_rule_8(p, f->tos_eq));
++	if (f->protocol_eq_present)
++		p = ipa_rule_fill(ipa_rule_8(p, f->protocol_eq));
++
++	for (i = 0; i < min_t(int, f->num_offset_meq_32, 2); i++)
++		p = ipa_rule_meq32(p, &f->offset_meq_32[i]);
++
++	for (i = 0; i < min_t(int, f->num_ihl_offset_range_16, 2); i++) {
++		p = ipa_rule_8(p, f->ihl_offset_range_16[i].offset);
++		p = ipa_rule_16(p, f->ihl_offset_range_16[i].high);
++		p = ipa_rule_fill(ipa_rule_16(p, f->ihl_offset_range_16[i].low));
++	}
++
++	if (f->ihl_offset_eq_16_present) {
++		p = ipa_rule_8(p, f->ihl_offset_eq_16.offset);
++		p = ipa_rule_fill(ipa_rule_16(p, f->ihl_offset_eq_16.value));
++	}
++
++	if (f->ihl_offset_eq_32_present) {
++		p = ipa_rule_8(p, f->ihl_offset_eq_32.offset);
++		p = ipa_rule_fill(ipa_rule_32(p, f->ihl_offset_eq_32.value));
++	}
++
++	/* the first one here, the second after traffic class and flow */
++	if (f->num_ihl_offset_meq_32 > 0)
++		p = ipa_rule_meq32(p, &f->ihl_offset_meq_32[0]);
++
++	for (i = 0; i < min_t(int, f->num_offset_meq_128, 2); i++) {
++		p = ipa_rule_8(p, f->offset_meq_128[i].offset);
++		for (j = 0; j < 16; j++)
++			p = ipa_rule_8(p, f->offset_meq_128[i].mask[j]);
++		for (j = 0; j < 16; j++)
++			p = ipa_rule_8(p, f->offset_meq_128[i].value[j]);
++		p = ipa_rule_fill(p);
++	}
++
++	if (f->tc_eq_present)
++		p = ipa_rule_fill(ipa_rule_8(p, f->tc_eq));
++	if (f->flow_eq_present)
++		p = ipa_rule_32(p, f->flow_eq);
++	if (f->num_ihl_offset_meq_32 > 1)
++		p = ipa_rule_meq32(p, &f->ihl_offset_meq_32[1]);
++	if (f->metadata_meq32_present)
++		p = ipa_rule_meq32(p, &f->metadata_meq32);
++
++	return p;
++}
++
++/* Put the rules into the hardware: what goes out through our pipe is sent on
++ * to the modem as it asked, and what the modem gives to our route table comes
++ * to our receive pipe with a QMAP header.
++ */
++static int ipa_install_rules(struct ipa_qmi *ipa_qmi,
++			     const struct ipa_qmi_install_filter_req *req, u32 count)
++{
++	struct device *dev = ipa_qmi->dev;
++	struct ipa_rt_rule_hw_hdr route = { };
++	u8 *buf, *next[2], *end[2];
++	bool zero_based = false;
++	size_t size;
++	u32 addr, i;
++	int ret;
++
++	buf = ipa_rules_buffer(dev, &addr, &size);
++	if (!buf)
++		return -ENOMEM;
++
++	/* nothing may read the old rules while the new ones are written */
++	ret = ipa_table_entry_set(dev, MEM_FT_V4, 2 + EP_TX, addr) ?:
++	      ipa_table_entry_set(dev, MEM_FT_V6, 2 + EP_TX, addr) ?:
++	      ipa_table_entry_set(dev, MEM_RT_V4, IPA_V2_0_RT_MODEM, addr) ?:
++	      ipa_table_entry_set(dev, MEM_RT_V6, IPA_V2_0_RT_MODEM, addr);
++	if (ret)
++		return ret;
++
++	memset(buf, 0, size);
++	next[0] = buf + IPA_RULE_UL_V4;
++	next[1] = buf + IPA_RULE_UL_V6;
++	end[0] = next[1];
++	end[1] = buf + size;
++
++	/* 0 = IPv4, 1 = IPv6 in old firmware; 1 and 2 in newer */
++	for (i = 0; i < count; i++)
++		if (!req->rules[i].ip_type)
++			zero_based = true;
++
++	for (i = 0; i < count; i++) {
++		u32 v = req->rules[i].ip_type - !zero_based;
++
++		if (v > 1 || end[v] - next[v] < IPA_RULE_SIZE_MAX + 4) {
++			dev_warn(dev, "uplink rule %u left out (ip type %u)\n",
++				 i, req->rules[i].ip_type);
++			continue;
++		}
++		next[v] = ipa_rule_add(next[v], &req->rules[i]);
++	}
++
++	/* header 0 of the system header table is the QMAP header */
++	route.u.hdr.pipe_dest_idx = EP_RX;
++	route.u.hdr.system = 1;
++	ipa_rule_32(buf + IPA_RULE_DL_V4, route.u.word);
++	ipa_rule_32(buf + IPA_RULE_DL_V6, route.u.word);
++	wmb();	/* the rules before the entries that point at them */
++
++	ret = ipa_table_entry_set(dev, MEM_RT_V4, IPA_V2_0_RT_MODEM, addr + IPA_RULE_DL_V4) ?:
++	      ipa_table_entry_set(dev, MEM_RT_V6, IPA_V2_0_RT_MODEM, addr + IPA_RULE_DL_V6);
++	if (!ret && next[0] != buf + IPA_RULE_UL_V4)
++		ret = ipa_table_entry_set(dev, MEM_FT_V4, 2 + EP_TX, addr + IPA_RULE_UL_V4);
++	if (!ret && next[1] != buf + IPA_RULE_UL_V6)
++		ret = ipa_table_entry_set(dev, MEM_FT_V6, 2 + EP_TX, addr + IPA_RULE_UL_V6);
++
++	dev_info(dev, "%u uplink rules of the modem installed (%d)\n", count, ret);
++	return ret;
++}
++
++/* The modem installs its uplink filter rules and waits for the answer: success
++ * and one handle per rule.
+  */
+ static void ipa_server_install_filter(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
+ 				      struct qmi_txn *txn, const void *data, size_t count)
+@@ -1196,6 +1366,11 @@ static void ipa_server_install_filter(struct qmi_handle *qmi, struct sockaddr_qr
+ 			req->rules[i].mux_id_valid, req->rules[i].mux_id);
+ 
+ 	n = min_t(u32, req->rules_len, IPA_QMI_MAX_FILTERS);
++	if (n && ipa_rules_wanted(ipa_qmi->dev)) {
++		ret = ipa_install_rules(ipa_qmi, req, n);
++		if (ret)
++			dev_err(ipa_qmi->dev, "error %d installing the modem's rules, no mobile data\n", ret);
++	}
+ 	rsp->rsp.result = QMI_RESULT_SUCCESS_V01;
+ 	rsp->rsp.error = QMI_ERR_NONE_V01;
+ 	rsp->handles_valid = req->rules_valid;
+@@ -1431,11 +1606,13 @@ init_modem_driver_req(struct ipa_qmi *ipa_qmi, struct ipa_init_modem_driver_req
+ 	req->hdr_tbl_info_valid = !!mem[MEM_MDM_HDR].size;
+ 
+ 	req->v4_route_tbl_info.start = mem[MEM_RT_V4].offset;
+-	req->v4_route_tbl_info.end = mem[MEM_RT_V4].size / 4 - 1;
++	req->v4_route_tbl_info.end = ipa_rules_wanted(ipa_qmi->dev) ?
++		IPA_V2_0_RT_MODEM - 1 : mem[MEM_RT_V4].size / 4 - 1;
+ 	req->v4_route_tbl_info_valid = 1;
+ 
+ 	req->v6_route_tbl_info.start = mem[MEM_RT_V6].offset;
+-	req->v6_route_tbl_info.end = mem[MEM_RT_V6].size / 4 - 1;
++	req->v6_route_tbl_info.end = ipa_rules_wanted(ipa_qmi->dev) ?
++		IPA_V2_0_RT_MODEM - 1 : mem[MEM_RT_V6].size / 4 - 1;
+ 	req->v6_route_tbl_info_valid = 1;
+ 
+ 	req->v4_filter_tbl_start = mem[MEM_FT_V4].offset;
+@@ -1500,9 +1677,7 @@ static void ipa_client_init_driver_work(struct work_struct *work)
+ }
+ 
+ /* Tell the modem which filters "are installed": the downstream driver sends
+- * this request to the modem for the rules it put into the hardware. Here no
+- * rule is put into the hardware (see patch text): the notification only gives
+- * the modem the answer it may be waiting for.
++ * this request to the modem for the rules it put into the hardware.
+  */
+ static void ipa_notify_work(struct work_struct *work)
+ {
+diff --git a/drivers/net/ipa2-lite/ipa.c b/drivers/net/ipa2-lite/ipa.c
+index 08b3acb..521d1dc 100644
+--- a/drivers/net/ipa2-lite/ipa.c
++++ b/drivers/net/ipa2-lite/ipa.c
+@@ -117,6 +117,7 @@ struct ipa {
+ 	void *ssr_cookie;
+ 	void __iomem *mmio;
+ 	struct ipa_dma_obj system_hdr;
++	struct ipa_dma_obj modem_rules;
+ 	struct icc_bulk_data icc[IPA_ICC_COUNT];
+ 	struct delayed_work health_work;
+ 	u32 health_count;
+@@ -590,8 +591,9 @@ static int ipa_partition_mem(struct ipa *ipa)
+ 
+ 	ipa_partition_put(ipa, &offset, MEM_FT_V4, IPA_NUM_PIPES + 2, 2);
+ 	ipa_partition_put(ipa, &offset, MEM_FT_V6, IPA_NUM_PIPES + 2, 2);
+-	ipa_partition_put(ipa, &offset, MEM_RT_V4, 7, 2);
+-	ipa_partition_put(ipa, &offset, MEM_RT_V6, 7, 2);
++	val = ipa->version < 25 ? IPA_V2_0_RT_ENTRIES : 7;
++	ipa_partition_put(ipa, &offset, MEM_RT_V4, val, 2);
++	ipa_partition_put(ipa, &offset, MEM_RT_V6, val, 2);
+ 	ipa_partition_put(ipa, &offset, MEM_MDM_HDR, 80, 2);
+ 	ipa_partition_put(ipa, &offset, MEM_DRV, sizeof(ipa_rules) / 4, 1);
+ 
+@@ -741,6 +743,71 @@ release_descs:
+ 	return ret;
+ }
+ 
++/* Only IPA 2.0 was tried with the modem's rules in the hardware */
++bool ipa_rules_wanted(struct device *dev)
++{
++	struct ipa *ipa = dev_get_drvdata(dev);
++
++	return ipa && ipa->version < 25;
++}
++
++/* Memory for the rules the modem sends; the hardware reads them from there */
++void *ipa_rules_buffer(struct device *dev, u32 *addr, size_t *size)
++{
++	struct ipa *ipa = dev_get_drvdata(dev);
++
++	if (!ipa->modem_rules.size &&
++	    devm_ipa_dma_alloc(ipa, &ipa->modem_rules, PAGE_SIZE))
++		return NULL;
++
++	*addr = ipa->modem_rules.addr;
++	*size = PAGE_SIZE;
++	return ipa->modem_rules.virt;
++}
++
++/* Point one entry of a filter or route table at rules in system memory */
++int ipa_table_entry_set(struct device *dev, enum ipa_part_id table, u32 index, u32 addr)
++{
++	struct ipa *ipa = dev_get_drvdata(dev);
++	struct ipa_partition *part = ipa->layout + table;
++	struct ipa_ep *ep = ipa->ep + EP_CMD;
++	struct ipa_dma_obj obj;
++	struct fifo_desc desc;
++	union ipa_cmd *cmd;
++	u32 *value;
++	int ret;
++
++	if (index >= part->size / sizeof(*value))
++		return -EINVAL;
++
++	ret = ipa_dma_alloc(ipa, &obj, sizeof(*cmd) + sizeof(u64));
++	if (ret)
++		return ret;
++
++	cmd = obj.virt;
++	value = (u32 *)(cmd + 1);
++	*value = addr;
++	cmd->dma_smem.system_addr = obj.addr + sizeof(*cmd);
++	cmd->dma_smem.local_addr = part->offset + index * sizeof(*value);
++	cmd->dma_smem.size = sizeof(*value);
++	ipa_setup_cmd_desc(&desc, IPA_CMD_DMA_SHARED_MEM, &obj, cmd);
++
++	if (!ipa_reserve_descs(ep, 1)) {
++		ret = -EBUSY;
++		goto free;
++	}
++
++	ret = pm_runtime_resume_and_get(ipa->dev);
++	if (!ret) {
++		ret = ipa_submit_sync(ep, &desc, 1);
++		pm_runtime_put(ipa->dev);
++	}
++	ipa_release_descs(ep, 1);
++free:
++	ipa_dma_free(&obj);
++	return ret;
++}
++
+ static int ipa_init_sram(struct ipa *ipa)
+ {
+ 	enum ipa_part_id part;
+@@ -1077,6 +1144,15 @@ static int ipa_ndev_open(struct net_device *ndev)
+ 			return -ENOMEM;
+ 	}
+ 
++	/* The hardware reports on every sent packet through the LAN pipe:
++	 * without anyone to take the reports the uplink comes to a stop
++	 */
++	if (ndev == ipa->modem && ipa->lan) {
++		ret = dev_open(ipa->lan, NULL);
++		if (ret)
++			return ret;
++	}
++
+ 	ipa_dbg(ipa->dev, "%s open (rx pipe %d, tx pipe %d)\n", ndev->name,
+ 		ipa_ndev->rx->id, ipa_ndev->tx ? (int)ipa_ndev->tx->id : -1);
+ 
+diff --git a/drivers/net/ipa2-lite/ipa.h b/drivers/net/ipa2-lite/ipa.h
+index c9a6abd..4cffd2f 100644
+--- a/drivers/net/ipa2-lite/ipa.h
++++ b/drivers/net/ipa2-lite/ipa.h
+@@ -42,6 +42,12 @@ struct ipa_partition {
+ struct device;
+ struct ipa_qmi;
+ 
++/* IPA 2.0 route tables, as the downstream driver splits them: the first five
++ * belong to the modem, the other six to this side.
++ */
++#define IPA_V2_0_RT_ENTRIES	11
++#define IPA_V2_0_RT_MODEM	5
++
+ /* Debug log (module parameter ipa2_lite.debug). Every line carries the time
+  * in milliseconds since boot. Never log phone identifiers with these.
+  */
+@@ -60,3 +66,6 @@ bool ipa_qmi_is_modem_ready(struct ipa_qmi *ipa_qmi);
+ void ipa_qmi_uc_loaded(struct ipa_qmi *ipa_qmi);
+ void ipa_qmi_teardown(struct ipa_qmi *ipa_qmi);
+ void ipa_modem_set_present(struct device *dev, bool present);
++bool ipa_rules_wanted(struct device *dev);
++void *ipa_rules_buffer(struct device *dev, u32 *addr, size_t *size);
++int ipa_table_entry_set(struct device *dev, enum ipa_part_id table, u32 index, u32 addr);
