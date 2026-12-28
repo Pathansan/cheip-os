@@ -53,13 +53,17 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Bluetooth | finds devices nearby, pairing not tried; it needs the address `cityman.start` reads from the DPP partition | mainline |
 | Rotation | works: the motion sensor is not the MPU6500 mainline names, its registers are those of an ICM-20648 | `kernel/0105` |
 | Light, proximity | work, with the DMA of their bus off | `kernel/0108` |
-| CPU speed | all cores from 768 to 1536 MHz, with the voltages from the fuses of each chip; full speed at a touch, slower when hot (big cores above 60 °C, small ones above 65 °C) | `kernel/0106`, `kernel/0129` |
-| Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz; not above 1536 MHz so far | `kernel/0129` |
+| CPU speed | all cores from 768 to 1536 MHz (the big ones up to 1958 MHz as a trial, off by default: `max_khz` of the module; it froze the phone when the big cores went off and on), with the voltages from the fuses of each chip; full speed at a touch, slower when hot (big cores above 60 °C, small ones above 65 °C) | `kernel/0106`, `kernel/0129`, `kernel/0130` |
+| Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz | `kernel/0129`, `kernel/0130` |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Missing: calls, SMS, mobile data, USB host, suspend.
-Suspend (s2idle) does work, with the clock as alarm, but is not used: it saves
-only about 10 mA over the screen being off, and Wi-Fi is gone meanwhile.
+Missing: calls, SMS, mobile data, USB host.
+
+Automatic sleep (`pkg/cheip-sleep`, `kernel/0130`): 30 s after the screen goes
+off, and only without a cable, the phone suspends to idle. Cores, L2 caches and
+the interconnect lose their power, memory and buses slow down. The power button
+and alarms wake it; Wi-Fi is gone meanwhile and comes back by itself. The switch
+is in Settings > System. The crystal stays on, so more could be saved.
 
 The drivers ported from Linux 5.7 come from
 [netrotion/lumia950xl-linux](https://github.com/netrotion/lumia950xl-linux)
@@ -170,8 +174,8 @@ of Wi-Fi and Bluetooth come from the DPP partition the same way.
 
 ## Open work, in this order
 
-1. Deeper sleep: the cores switch off, but not their caches, the buses and the
-   memory.
+1. Deeper sleep: the crystal and the last supplies stay on, which needs the
+   wake-up interrupts routed through the MPM.
 2. With a SIM: network, SMS, calls and mobile data.
 3. Headphones and headset microphone: try them, and notice the plug.
 4. The screen itself: MDSS, DSI and the panel, to switch off the display

@@ -1,0 +1,949 @@
+Lumia 950 XL: caches, interconnect and memory rest too
+
+- cpuidle-cityman: the PSCI firmware only switches single cores off. This
+  driver also switches off the L2 cache of a cluster, and in suspend-to-idle
+  the interconnect, and tells the RPM, which slows memory and buses down.
+- RPM messages: their interrupt stays on in the last part of a suspend, where
+  a request had to wait 5 s for an answer nobody read. The late answer then
+  counted for the next request, so that a request that failed was not noticed.
+- The display engine keeps its register clocks while the panel rests: the
+  shell writes to it with the screen off, which stopped the phone.
+- cpufreq: 1958 MHz for the Cortex-A57 from the second PLL, off by default
+  (max_khz=1958400). It computes right under load, but froze the phone twice
+  around the big cores going off and on with the screen.
+
+--- a/drivers/cpuidle/Kconfig.arm
++++ b/drivers/cpuidle/Kconfig.arm
+@@ -43,6 +43,14 @@
+ 	  which is needed to support the hierarchical DT based layout of the
+ 	  idle states.
+ 
++config ARM_CITYMAN_CPUIDLE
++	bool "CPU idle driver for the Microsoft Lumia 950 XL"
++	depends on ARM_PSCI_FW && ARCH_QCOM && QCOM_SMD_RPM=y
++	select CPU_IDLE_MULTIPLE_DRIVERS
++	help
++	  Switches off the cores, the L2 cache of each cluster and, while
++	  suspended, the interconnect of the Lumia 950 XL.
++
+ config ARM_BIG_LITTLE_CPUIDLE
+ 	bool "Support for ARM big.LITTLE processors"
+ 	depends on ARCH_VEXPRESS_TC2_PM || ARCH_EXYNOS || COMPILE_TEST
+--- a/drivers/cpuidle/Makefile
++++ b/drivers/cpuidle/Makefile
+@@ -25,6 +25,7 @@
+ obj-$(CONFIG_ARM_AT91_CPUIDLE)          += cpuidle-at91.o
+ obj-$(CONFIG_ARM_EXYNOS_CPUIDLE)        += cpuidle-exynos.o
+ obj-$(CONFIG_ARM_CPUIDLE)		+= cpuidle-arm.o
++obj-$(CONFIG_ARM_CITYMAN_CPUIDLE)	+= cpuidle-cityman.o
+ obj-$(CONFIG_ARM_PSCI_CPUIDLE)		+= cpuidle-psci.o
+ obj-$(CONFIG_ARM_PSCI_CPUIDLE_DOMAIN)	+= cpuidle-psci-domain.o
+ obj-$(CONFIG_ARM_TEGRA_CPUIDLE)		+= cpuidle-tegra.o
+--- /dev/null
++++ b/drivers/cpuidle/cpuidle-cityman.c
+@@ -0,0 +1,418 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Idle states of the Lumia 950 XL (msm8994): cores, clusters, the whole chip.
++ *
++ * The PSCI firmware switches single cores off, but nothing behind them. The
++ * older call to the secure firmware (SCM "terminate PC", the one Windows uses)
++ * also empties the L2 cache and takes a cluster out of the coherency domain.
++ * The hardware that then removes the power, one small sequencer ("SPM") for
++ * each core, each L2 and the interconnect (CCI), is set up here.
++ *
++ *   core     its SPM runs when it waits for an interrupt
++ *   cluster  the last of four cores arms the L2's SPM
++ *   chip     only in suspend-to-idle: the last of eight arms the CCI's SPM,
++ *            which also tells the RPM. The RPM then changes to the requests for
++ *            sleep: memory and buses run no faster than others need them
++ *
++ * The crystal stays on, so any interrupt wakes the phone as usual.
++ */
++
++#include <linux/arm-smccc.h>
++#include <linux/cpu_pm.h>
++#include <linux/cpuhotplug.h>
++#include <linux/cpuidle.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
++#include <linux/psci.h>
++#include <linux/soc/qcom/smd-rpm.h>
++#include <linux/suspend.h>
++#include <linux/unaligned.h>
++
++#include <asm/cpuidle.h>
++#include <asm/suspend.h>
++
++#define CORES			8
++#define PER_CLUSTER		4
++#define PSCI_CORE_OFF		0x10003
++
++#define SCM_TERMINATE_PC	0x82000102
++#define SCM_ONE_ARG		1
++#define SCM_L2_OFF		1
++
++#define SPM_CFG			0x08
++#define SPM_CTL			0x30
++#define SPM_DLY			0x34
++#define SPM_SEQ			0x400
++#define CTL_ENABLE		BIT(0)
++#define CTL_VENDOR		BIT(3)
++#define CTL_START(x)		((x) << 4)
++#define CTL_POWER_DOWN		BIT(16)
++#define CTL_TELL_RPM		BIT(17)
++
++/* what a sleeping L2 or core listens to */
++#define Q2S_IGNORE_QCHANNEL	BIT(1)
++#define Q2S_LEGACY		BIT(2)
++
++#define SEQ_DOWN		4	/* offset in the two tables below */
++
++/* sequences of the vendor's kernel; Windows has the same ones */
++static const u8 l2_seq[] __aligned(4) = {
++	0x03, 0x2f, 0x1b, 0x0f,
++	0x08, 0x00, 0x30, 0x50, 0x18, 0x7b, 0x48, 0x26, 0x6b, 0x16, 0x6b, 0xc0,
++	0xe2, 0xd2, 0x5b, 0x18, 0x03, 0x2f, 0x1b, 0x18, 0x7b, 0xd2, 0x2b, 0xe2,
++	0x3b, 0xc0, 0x16, 0x6b, 0x26, 0x6b, 0x48, 0x18, 0x00, 0x30, 0x50, 0x08,
++	0x0f, 0, 0, 0,
++};
++
++static const u8 cci_seq[] __aligned(4) = {
++	0x00, 0x03, 0x00, 0x0f,
++	0x00, 0x60, 0x70, 0x50, 0x03, 0x3f, 0x3f, 0x3f, 0x3f, 0x50, 0x00, 0x60,
++	0x70, 0x0f, 0, 0,
++};
++
++struct idle_core {
++	void __iomem *spm, *q2s;
++	u32 ctl, q2s_awake;
++	bool ready;		/* wakes at the right address, see core_down() */
++	bool suspended;		/* waits in suspend-to-idle */
++};
++
++struct idle_cluster {
++	raw_spinlock_t lock;
++	int deep;		/* cores that agree to lose the L2 */
++	bool armed;
++	void __iomem *spm, *q2s;
++	u32 core_ctl;		/* of a core's SPM: start of its power-down */
++	unsigned long count;
++};
++
++static struct idle_core cores[CORES];
++static struct idle_cluster clusters[CORES / PER_CLUSTER];
++static struct {
++	raw_spinlock_t lock;
++	int deep;
++	bool armed;
++	void __iomem *spm;
++	unsigned long count;
++} chip;
++
++/* hardware lock 7: the firmware releases it once it has counted a core out */
++static void __iomem *handoff;
++#define HANDOFF_ID(cpu)		(128 + (cpu))
++
++static struct qcom_smd_rpm *rpm;
++
++static bool whole_chip = true;
++module_param(whole_chip, bool, 0644);
++MODULE_PARM_DESC(whole_chip, "rest the whole chip while suspended");
++
++static int stats_get(char *buf, const struct kernel_param *kp)
++{
++	return sysfs_emit(buf, "%lu %lu %lu\n", clusters[0].count, clusters[1].count, chip.count);
++}
++static const struct kernel_param_ops stats_ops = { .get = stats_get };
++module_param_cb(stats, &stats_ops, NULL, 0444);
++MODULE_PARM_DESC(stats, "times down: little cluster, big cluster, chip");
++
++static void spm_mode(void __iomem *spm, u32 ctl)
++{
++	writel_relaxed(ctl, spm + SPM_CTL);
++	readl(spm + SPM_CTL);
++}
++
++static void chip_down(void)
++{
++	int i, n = 0;
++
++	raw_spin_lock(&chip.lock);
++	if (++chip.deep == ARRAY_SIZE(clusters) && READ_ONCE(whole_chip) && rpm) {
++		for (i = 0; i < CORES; i++)
++			n += READ_ONCE(cores[i].suspended);
++		if (n == CORES) {
++			spm_mode(chip.spm, CTL_ENABLE | CTL_START(SEQ_DOWN) |
++				 CTL_POWER_DOWN | CTL_TELL_RPM);
++			chip.armed = true;
++		}
++	}
++	raw_spin_unlock(&chip.lock);
++}
++
++static void chip_up(void)
++{
++	raw_spin_lock(&chip.lock);
++	chip.deep--;
++	if (chip.armed) {
++		chip.armed = false;
++		spm_mode(chip.spm, 0);
++		chip.count++;
++	}
++	raw_spin_unlock(&chip.lock);
++}
++
++static int scm_power_down(unsigned long flag)
++{
++	struct arm_smccc_res res;
++
++	arm_smccc_smc(SCM_TERMINATE_PC, SCM_ONE_ARG, flag, 0, 0, 0, 0, 0, &res);
++	/* only when an interrupt was already waiting */
++	return -EAGAIN;
++}
++
++static int core_down(bool deep)
++{
++	int cpu = smp_processor_id(), ret;
++	struct idle_core *core = &cores[cpu];
++	struct idle_cluster *cl = &clusters[cpu / PER_CLUSTER];
++	bool last;
++
++	/*
++	 * The firmware keeps one start address for each core. After a core was
++	 * switched on that is the kernel's entry for new cores, until a PSCI
++	 * call to sleep replaces it. So the first time goes that way.
++	 */
++	if (!READ_ONCE(core->ready)) {
++		ret = psci_cpu_suspend_enter(PSCI_CORE_OFF);
++		if (!ret)
++			WRITE_ONCE(core->ready, true);
++		return ret;
++	}
++
++	core->ctl = readl_relaxed(core->spm + SPM_CTL);
++	core->q2s_awake = readl_relaxed(core->q2s);
++	writel_relaxed(Q2S_LEGACY, core->q2s);
++	spm_mode(core->spm, cl->core_ctl);
++
++	raw_spin_lock(&cl->lock);
++	cl->deep += deep;
++	last = cl->deep == PER_CLUSTER;
++	if (last) {
++		writel_relaxed(Q2S_LEGACY | Q2S_IGNORE_QCHANNEL, cl->q2s);
++		spm_mode(cl->spm, CTL_ENABLE | CTL_VENDOR | CTL_START(SEQ_DOWN) | CTL_POWER_DOWN);
++		cl->armed = true;
++		chip_down();
++	}
++	/* before the cluster's lock is free: Linux and the firmware count alike */
++	do {
++		writel_relaxed(HANDOFF_ID(cpu), handoff);
++	} while (readl(handoff) != HANDOFF_ID(cpu));
++	raw_spin_unlock(&cl->lock);
++
++	ret = cpu_suspend(last ? SCM_L2_OFF : 0, scm_power_down);
++
++	raw_spin_lock(&cl->lock);
++	cl->deep -= deep;
++	if (cl->armed) {
++		chip_up();
++		cl->armed = false;
++		spm_mode(cl->spm, 0);
++		writel_relaxed(Q2S_IGNORE_QCHANNEL, cl->q2s);
++		cl->count++;
++	}
++	raw_spin_unlock(&cl->lock);
++
++	writel_relaxed(core->q2s_awake, core->q2s);
++	spm_mode(core->spm, core->ctl);
++	if (ret && readl(handoff) == HANDOFF_ID(cpu))
++		writel(0, handoff);
++	return ret;
++}
++
++static int cityman_enter(struct cpuidle_device *dev, struct cpuidle_driver *drv, int idx)
++{
++	int ret = cpu_pm_enter();
++
++	if (!ret) {
++		ret = core_down(idx == 2);
++		cpu_pm_exit();
++	}
++	return ret ? -1 : idx;
++}
++
++static int cityman_enter_s2idle(struct cpuidle_device *dev, struct cpuidle_driver *drv, int idx)
++{
++	struct idle_core *core = &cores[smp_processor_id()];
++	int ret;
++
++	WRITE_ONCE(core->suspended, true);
++	ret = cityman_enter(dev, drv, idx);
++	WRITE_ONCE(core->suspended, false);
++	return ret;
++}
++
++static int cityman_wait(struct cpuidle_device *dev, struct cpuidle_driver *drv, int idx)
++{
++	cpu_do_idle();
++	return idx;
++}
++
++#define WAIT_STATE							\
++	{								\
++		.name = "WFI", .desc = "wait for an interrupt",		\
++		.exit_latency = 1, .target_residency = 1,		\
++		.enter = cityman_wait,					\
++	}
++
++#define STATE(_name, _desc, _exit, _stay)				\
++	{								\
++		.name = _name, .desc = _desc,				\
++		.exit_latency = _exit, .target_residency = _stay,	\
++		.flags = CPUIDLE_FLAG_TIMER_STOP | CPUIDLE_FLAG_RCU_IDLE, \
++		.enter = cityman_enter, .enter_s2idle = cityman_enter_s2idle, \
++	}
++
++static struct cpuidle_driver drivers[] = {
++	{
++		.name = "cityman_little", .owner = THIS_MODULE, .state_count = 3,
++		.states = { WAIT_STATE,
++			    STATE("core", "core off", 500, 2700),
++			    STATE("cluster", "cluster off", 800, 4000) },
++	}, {
++		.name = "cityman_big", .owner = THIS_MODULE, .state_count = 3,
++		.states = { WAIT_STATE,
++			    STATE("core", "core off", 775, 3300),
++			    STATE("cluster", "cluster off", 1260, 6000) },
++	},
++};
++
++/* runs on another core, just before this one is switched on */
++static int cityman_cpu_prepare(unsigned int cpu)
++{
++	WRITE_ONCE(cores[cpu].ready, false);
++	return 0;
++}
++
++/*
++ * What Linux asks of the RPM while its cores are off. Without this the RPM
++ * keeps what the clock driver asked for at the start: the maximum of every
++ * clock nobody uses. Other processors have requests of their own.
++ */
++static const struct { u32 type, id, key; } asleep[] = {
++	{ QCOM_SMD_RPM_BUS_CLK, 0, 0x007a484b },	/* pcnoc, kHz */
++	{ QCOM_SMD_RPM_BUS_CLK, 1, 0x007a484b },	/* snoc */
++	{ QCOM_SMD_RPM_BUS_CLK, 2, 0x007a484b },	/* cnoc */
++	{ QCOM_SMD_RPM_BUS_CLK, 3, 0x007a484b },	/* multimedia bus */
++	{ QCOM_SMD_RPM_MEM_CLK, 0, 0x007a484b },	/* memory */
++	{ QCOM_SMD_RPM_MEM_CLK, 1, 0x007a484b },	/* graphics */
++	{ QCOM_SMD_RPM_CE_CLK, 0, 0x007a484b },
++	{ QCOM_SMD_RPM_CE_CLK, 1, 0x007a484b },
++	{ QCOM_SMD_RPM_CE_CLK, 2, 0x007a484b },
++	{ QCOM_SMD_RPM_IPA_CLK, 0, 0x007a484b },
++	{ QCOM_SMD_RPM_MISC_CLK, 1, 0x62616e45 },	/* trace, on or off */
++};
++
++static int cityman_s2idle_prepare(void)
++{
++	__le32 req[3];
++	int i, ret;
++
++	if (!rpm || !whole_chip)
++		return 0;
++	for (i = 0; i < ARRAY_SIZE(asleep); i++) {
++		req[0] = cpu_to_le32(asleep[i].key);
++		req[1] = cpu_to_le32(4);
++		req[2] = 0;
++		ret = qcom_rpm_smd_write(rpm, QCOM_SMD_RPM_SLEEP_STATE, asleep[i].type,
++					 asleep[i].id, req, sizeof(req));
++		if (ret) {
++			/* no sleep without the RPM: nothing would wake up right */
++			pr_warn("cityman-idle: request %x/%u: %d\n",
++				asleep[i].type, asleep[i].id, ret);
++			return ret;
++		}
++	}
++	return 0;
++}
++
++static const struct platform_s2idle_ops cityman_s2idle_ops = {
++	.prepare = cityman_s2idle_prepare,
++};
++
++static void spm_load(void __iomem *spm, const u8 *seq, size_t len, u32 delay)
++{
++	size_t i;
++
++	spm_mode(spm, 0);
++	writel(1, spm + SPM_CFG);
++	writel(delay, spm + SPM_DLY);
++	for (i = 0; i < len; i += 4)
++		writel(get_unaligned_le32(seq + i), spm + SPM_SEQ + i);
++}
++
++/* parts of register blocks that other drivers use too: not claimed */
++static void __iomem *cityman_map(struct platform_device *pdev, const char *name)
++{
++	struct resource *res = platform_get_resource_byname(pdev, IORESOURCE_MEM, name);
++
++	return res ? devm_ioremap(&pdev->dev, res->start, resource_size(res)) : NULL;
++}
++
++static int cityman_idle_probe(struct platform_device *pdev)
++{
++	void __iomem *l2, *cpu;
++	struct platform_device *rpmcc;
++	struct device_node *np;
++	int i, ret;
++
++	np = of_find_compatible_node(NULL, NULL, "qcom,rpmcc-msm8994");
++	rpmcc = np ? of_find_device_by_node(np) : NULL;
++	of_node_put(np);
++	if (!rpmcc || !platform_get_drvdata(to_platform_device(rpmcc->dev.parent)))
++		return -EPROBE_DEFER;
++
++	cpu = cityman_map(pdev, "cores");
++	l2 = cityman_map(pdev, "l2");
++	chip.spm = cityman_map(pdev, "cci");
++	handoff = cityman_map(pdev, "handoff");
++	clusters[0].q2s = cityman_map(pdev, "q2s-little");
++	clusters[1].q2s = cityman_map(pdev, "q2s-big");
++	if (!cpu || !l2 || !chip.spm || !handoff || !clusters[0].q2s || !clusters[1].q2s)
++		return -ENOMEM;
++
++	raw_spin_lock_init(&chip.lock);
++	spm_load(chip.spm, cci_seq, sizeof(cci_seq), 0x3c100c00);
++	for (i = 0; i < ARRAY_SIZE(clusters); i++) {
++		raw_spin_lock_init(&clusters[i].lock);
++		clusters[i].spm = l2 + 0x1000 * i;
++		clusters[i].core_ctl = i ? 0x26b : 0x1f1;
++		spm_load(clusters[i].spm, l2_seq, sizeof(l2_seq), i ? 0x3c100c30 : 0x3c100c1c);
++	}
++	for (i = 0; i < CORES; i++) {
++		cores[i].spm = cpu + 0x10000 * i;
++		cores[i].q2s = cpu + 0x10000 * i + 0x2060;
++	}
++
++	ret = cpuhp_setup_state_nocalls(CPUHP_BP_PREPARE_DYN, "cpuidle/cityman:prepare",
++					cityman_cpu_prepare, NULL);
++	if (ret < 0)
++		return ret;
++	for (i = 0; i < ARRAY_SIZE(drivers); i++) {
++		drivers[i].cpumask = devm_kzalloc(&pdev->dev, cpumask_size(), GFP_KERNEL);
++		if (!drivers[i].cpumask)
++			return -ENOMEM;
++		bitmap_set(cpumask_bits(drivers[i].cpumask), i * PER_CLUSTER, PER_CLUSTER);
++		ret = cpuidle_register(&drivers[i], NULL);
++		if (ret)
++			return dev_err_probe(&pdev->dev, ret, "cluster %d\n", i);
++	}
++	rpm = dev_get_drvdata(rpmcc->dev.parent);
++	s2idle_set_ops(&cityman_s2idle_ops);
++	return 0;
++}
++
++static const struct of_device_id cityman_idle_match[] = {
++	{ .compatible = "microsoft,cityman-idle" },
++	{ }
++};
++
++static struct platform_driver cityman_idle_driver = {
++	.probe = cityman_idle_probe,
++	.driver = {
++		.name = "cityman-idle",
++		.of_match_table = cityman_idle_match,
++		.suppress_bind_attrs = true,
++	},
++};
++builtin_platform_driver(cityman_idle_driver);
+--- a/drivers/rpmsg/qcom_smd.c
++++ b/drivers/rpmsg/qcom_smd.c
+@@ -1445,7 +1445,7 @@
+ 	}
+ 
+ 	ret = devm_request_irq(dev, irq,
+-			       qcom_smd_edge_intr, IRQF_TRIGGER_RISING,
++			       qcom_smd_edge_intr, IRQF_TRIGGER_RISING | IRQF_NO_SUSPEND,
+ 			       node->name, edge);
+ 	if (ret) {
+ 		dev_err(dev, "failed to request smd irq\n");
+--- a/drivers/soc/qcom/smd-rpm.c
++++ b/drivers/soc/qcom/smd-rpm.c
+@@ -127,6 +127,8 @@
+ 	pkt->req.data_len = cpu_to_le32(count);
+ 	memcpy(pkt->payload, buf, count);
+ 
++	/* an answer that came after its time belongs to an older request */
++	reinit_completion(&rpm->ack);
+ 	ret = rpmsg_send(rpm->rpm_channel, pkt, size);
+ 	if (ret)
+ 		goto out;
+--- a/drivers/video/backlight/cityman-backlight.c
++++ b/drivers/video/backlight/cityman-backlight.c
+@@ -107,6 +107,7 @@
+ 	struct notifier_block cpu_nb;
+ 	struct clk_bulk_data *clks;	/* all but the one of the registers */
+ 	int num_clks;
++	int num_kept;			/* the first ones, on all the time */
+ 	/* all of these or none */
+ 	void __iomem *dsi[2];
+ 	void __iomem *pp;
+@@ -247,7 +248,7 @@
+ 		dev_warn(bl->dev, "the panel did not take the sleep command: %d\n", ret);
+ 	bl->resting = true;
+ 	cityman_bus_update(bl);
+-	clk_bulk_disable_unprepare(bl->num_clks, bl->clks);
++	clk_bulk_disable_unprepare(bl->num_clks - bl->num_kept, bl->clks + bl->num_kept);
+ out:
+ 	mutex_unlock(&bl->lock);
+ }
+@@ -260,7 +261,7 @@
+ 	mutex_lock(&bl->lock);
+ 	if (!bl->resting)
+ 		goto out;
+-	if (clk_bulk_prepare_enable(bl->num_clks, bl->clks))
++	if (clk_bulk_prepare_enable(bl->num_clks - bl->num_kept, bl->clks + bl->num_kept))
+ 		dev_err(bl->dev, "the clocks of the display do not start\n");
+ 	/* the shell draws the first picture now, and says so again when it is done */
+ 	bl->still = false;
+@@ -393,6 +394,15 @@
+ 	bl->num_clks = devm_clk_bulk_get_all(&pdev->dev, &bl->clks);
+ 	if (bl->num_clks < 0)
+ 		return bl->num_clks;
++	/*
++	 * The shell writes the address of a picture also with the screen off, and
++	 * a register of a display engine without a clock stops the whole phone.
++	 * Only the link to the panel rests
++	 */
++	while (bl->num_kept < bl->num_clks &&
++	       (!strcmp(bl->clks[bl->num_kept].id, "core") ||
++		!strcmp(bl->clks[bl->num_kept].id, "bus")))
++		bl->num_kept++;
+ 	ret = clk_bulk_prepare_enable(bl->num_clks, bl->clks);
+ 	if (ret)
+ 		return ret;
+--- a/drivers/cpufreq/cityman-cpufreq.c
++++ b/drivers/cpufreq/cityman-cpufreq.c
+@@ -7,8 +7,10 @@
+  *   A53  1536 MHz  ceiling 1.180 V   (W10M uses it for 1478.4 and 1555.2 MHz)
+  *   A57   768 MHz  ceiling 1.000 V   (the UEFI leaves them at 384 MHz: main output /4)
+  *   A57  1536 MHz  ceiling 1.160 V
++ *   A57  1958 MHz  ceiling 1.225 V   (1766 MHz in chips of the slower speed bin)
+  *
+- * Only these points are used because none needs a PLL to be reprogrammed: both already run at
++ * The last one comes from the second PLL of the A57, which the firmware leaves off. The others
++ * need no PLL to be programmed: the first ones already run at
+  * 1536 MHz (L=0x50) and the CPU takes either the main output through the LF mux or the early
+  * output through the HF mux (downstream clock-cpu-8994: mux register 0x54, HF bits [4:3]
+  * 0 = LF mux, 3 = PLL early; LF bits [2:1] 2 = PLL main).
+@@ -41,6 +43,7 @@
+ #include <linux/energy_model.h>
+ #include <linux/input.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+@@ -49,13 +52,29 @@
+ #include <linux/pm_qos.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
++#include <linux/smp.h>
+ #include <linux/workqueue.h>
+ 
+ #define HF_SHIFT	3
+ #define HF_MASK		(0x3 << HF_SHIFT)
+ #define HF_LFMUX	0
++#define HF_PLL1_EARLY	1
+ #define HF_PLL0_EARLY	3
+ 
++#define PLL1		0x40		/* the second PLL, after the first */
++#define PLL_MODE	0x00
++#define PLL_L		0x04
++#define PLL_ALPHA	0x08
++#define PLL_CONFIG_CTL	0x14
++#define PLL_TEST_LO	0x20
++#define PLL_TEST_HI	0x24
++#define PLL_OUTCTL	BIT(0)
++#define PLL_BYPASSNL	BIT(1)
++#define PLL_RESET_N	BIT(2)
++#define PLL_TEST	BIT(3)
++#define PLL_POWER_DOWN	BIT(24)
++#define PLL_LOCKED	BIT(31)
++
+ #define PLL_USER_CTL	0x10
+ #define MAIN_DIV_MASK	GENMASK(9, 8)
+ #define MAIN_DIV_2	(1 << 8)
+@@ -78,13 +97,15 @@
+ 	unsigned int boot_uv;		/* the firmware's voltage at the lower speed */
+ 	unsigned int uv_min, uv_max;
+ 	unsigned int power;		/* uW per MHz and V^2, one core */
+-	struct lumia_opp opp[2];
++	struct lumia_opp opp[3];
++	int num_opp;
+ 	/* fuses: row and bit, reference voltage, correction for revisions 3 and 4 */
+ 	struct { int row, bit, ref, rev3, rev4; } fuse[2];
+ 	void __iomem *pll, *mux;
+ 	u32 user_ctl;			/* as found */
+ 	bool managed, broken;
+-	struct cpufreq_frequency_table table[3];
++	bool pll1_on;
++	struct cpufreq_frequency_table table[4];
+ 	struct freq_qos_request boost;
+ 	struct cpufreq_policy *boost_policy;
+ };
+@@ -93,21 +114,26 @@
+ 	{
+ 		.name = "A53", .mux_name = "mux", .pll_name = "pll",
+ 		.cpu = 0, .vreg = 0x2900 /* S8 */, .boot_uv = 1000000,
+-		.uv_min = 850000, .uv_max = 1180000, .power = 140,
++		.uv_min = 850000, .uv_max = 1180000, .power = 140, .num_opp = 2,
+ 		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1180000, HF_PLL0_EARLY } },
+ 		.fuse = { { 138, 6, 1000000, -25000, -25000 }, { 138, 12, 1225000, 20000, 0 } },
+ 	}, {
+ 		.name = "A57", .mux_name = "mux-big", .pll_name = "pll-big",
+ 		.cpu = 4, .vreg = 0x3200 /* S11 leads S9 and S10 */, .boot_uv = 900000,
+-		.uv_min = 850000, .uv_max = 1160000, .power = 530,
+-		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1160000, HF_PLL0_EARLY } },
++		.uv_min = 850000, .uv_max = 1225000, .power = 530, .num_opp = 2,
++		.opp = { {  768000, 1000000, HF_LFMUX }, { 1536000, 1160000, HF_PLL0_EARLY },
++			 { 1958400, 1225000, HF_PLL1_EARLY } },
+ 		.fuse = { { 138, 60, 1000000, -25000, -25000 }, { 139, 2, 1225000, -35000, -35000 } },
+ 	},
+ };
+ 
++/*
++ * 1958400 works under load, but froze the phone twice around the big cores being switched off and
++ * on with the screen: not the default until that is understood.
++ */
+ static unsigned int max_khz = 1536000;
+ module_param(max_khz, uint, 0444);
+-MODULE_PARM_DESC(max_khz, "highest frequency offered (768000 or 1536000)");
++MODULE_PARM_DESC(max_khz, "highest frequency offered");
+ 
+ static bool big = true;
+ module_param(big, bool, 0444);
+@@ -180,9 +206,109 @@
+ 	udelay(5);		/* hardware-mandated delay after a CPU mux switch */
+ }
+ 
++static atomic_t held, freed;
++static bool hold;
++
++static void hold_core(void *unused)
++{
++	atomic_inc(&held);
++	while (smp_load_acquire(&hold))
++		cpu_relax();
++	atomic_inc(&freed);
++}
++
++/*
++ * No Cortex-A57 may fall asleep or wake up while their mux changes, or the cluster can stop for
++ * good. The downstream driver keeps them awake for that time, and so does this.
++ */
++static void hf_set_awake(struct lumia_cluster *c, unsigned int sel)
++{
++	struct cpumask cores;
++	int others, i;
++
++	if (!c->cpu) {
++		hf_set(c, sel);
++		return;
++	}
++	cpumask_clear(&cores);
++	bitmap_set(cpumask_bits(&cores), c->cpu, 4);
++	preempt_disable();		/* and no core comes or goes */
++	cpumask_and(&cores, &cores, cpu_online_mask);
++	cpumask_clear_cpu(smp_processor_id(), &cores);
++	others = cpumask_weight(&cores);
++	atomic_set(&held, 0);
++	atomic_set(&freed, 0);
++	smp_store_release(&hold, true);
++	smp_call_function_many(&cores, hold_core, NULL, false);
++	for (i = 0; atomic_read(&held) < others && i < 20000; i++)
++		udelay(1);
++	hf_set(c, sel);
++	smp_store_release(&hold, false);
++	while (atomic_read(&freed) < others)
++		cpu_relax();
++	preempt_enable();
++}
++
+ static const struct lumia_opp *opp_now(struct lumia_cluster *c)
+ {
+-	return &c->opp[hf_get(c) == HF_PLL0_EARLY];
++	unsigned int sel = hf_get(c);
++
++	return &c->opp[sel == HF_PLL1_EARLY ? 2 : sel == HF_PLL0_EARLY];
++}
++
++static void pll1_stop(struct lumia_cluster *c)
++{
++	void __iomem *mode = c->pll + PLL1 + PLL_MODE;
++
++	if (!c->pll1_on)
++		return;
++	writel_relaxed(readl_relaxed(mode) & ~(PLL_OUTCTL | PLL_BYPASSNL | PLL_RESET_N), mode);
++	mb();
++	c->pll1_on = false;
++}
++
++/*
++ * The order, the delays and the settings of the downstream driver (clock-pll.c, revision 2 of the
++ * chip). The PLL says too early that it is locked: hence the 200 us.
++ */
++static int pll1_start(struct lumia_cluster *c)
++{
++	void __iomem *pll = c->pll + PLL1;
++	u32 mode, now;
++
++	if (c->pll1_on)
++		return 0;
++	writel_relaxed(BIT(0) | MAIN_DIV_2 | BIT(3), pll + PLL_USER_CTL);
++	mode = readl_relaxed(pll + PLL_MODE) & ~(PLL_POWER_DOWN | PLL_OUTCTL | PLL_BYPASSNL | PLL_RESET_N);
++	writel_relaxed(mode, pll + PLL_MODE);
++	writel_relaxed(0, pll + PLL_ALPHA);
++	writel_relaxed(0x004d6968, pll + PLL_CONFIG_CTL);
++	writel_relaxed(0x80000000, pll + PLL_TEST_LO);
++	writel_relaxed(0x1, pll + PLL_TEST_HI);
++	writel_relaxed(c->opp[2].khz / 19200, pll + PLL_L);
++	mode |= PLL_TEST;
++	writel_relaxed(mode, pll + PLL_MODE);
++	writel_relaxed(0x800000c0, pll + PLL_TEST_LO);
++	mb();
++	mode |= PLL_BYPASSNL;
++	writel_relaxed(mode, pll + PLL_MODE);
++	mb();
++	udelay(10);
++	mode |= PLL_RESET_N;
++	writel_relaxed(mode, pll + PLL_MODE);
++	mb();
++	udelay(200);
++	c->pll1_on = true;
++	if (readl_poll_timeout(pll + PLL_MODE, now, now & PLL_LOCKED, 10, 1000) ||
++	    (udelay(1), !(readl_relaxed(pll + PLL_MODE) & PLL_LOCKED))) {
++		pr_err("the second PLL does not lock (%08x)\n", now);
++		pll1_stop(c);
++		return -ETIMEDOUT;
++	}
++	writel_relaxed(mode | PLL_OUTCTL, pll + PLL_MODE);
++	mb();
++	udelay(5);
++	return 0;
+ }
+ 
+ static int switch_to(struct lumia_cluster *c, const struct lumia_opp *to)
+@@ -193,7 +319,12 @@
+ 
+ 	if (from == to)
+ 		return 0;
+-	if (to->uv > from->uv) {
++	if (to->hfsel == HF_PLL1_EARLY) {
++		ret = pll1_start(c);
++		if (ret)
++			return ret;
++	}
++	if (to->uv > from->uv || to->khz > from->khz) {
+ 		ret = vreg_set_uv(c, to->uv);
+ 		if (!ret)
+ 			ret = vreg_get_uv(c, &uv);
+@@ -203,9 +334,9 @@
+ 			       from->khz);
+ 			return ret ? ret : -EIO;
+ 		}
+-		hf_set(c, to->hfsel);
++		hf_set_awake(c, to->hfsel);
+ 	} else {
+-		hf_set(c, to->hfsel);
++		hf_set_awake(c, to->hfsel);
+ 		ret = vreg_set_uv(c, to->uv);
+ 		if (ret)	/* a higher voltage than needed is safe: only report it */
+ 			pr_warn("could not lower the %s supply to %u uV (%d)\n", c->name, to->uv, ret);
+@@ -271,7 +402,8 @@
+ 	struct lumia_cluster *c = cluster_of(policy->cpu);
+ 
+ 	mutex_lock(&lock);
+-	switch_to(c, &c->opp[0]);
++	if (!switch_to(c, &c->opp[0]))
++		pll1_stop(c);
+ 	mutex_unlock(&lock);
+ 	return 0;
+ }
+@@ -287,7 +419,7 @@
+ 	struct lumia_cluster *c = cluster_of(dev->id);
+ 	int i, mv;
+ 
+-	for (i = 0; i < ARRAY_SIZE(c->opp) - 1 && c->opp[i].khz < *khz; i++)
++	for (i = 0; i < c->num_opp - 1 && c->opp[i].khz < *khz; i++)
+ 		;
+ 	*khz = c->opp[i].khz;
+ 	mv = c->opp[i].uv / 1000;
+@@ -299,9 +431,11 @@
+ {
+ 	struct em_data_callback cb = EM_DATA_CB(lc_power);
+ 	struct lumia_cluster *c = cluster_of(policy->cpu);
++	int n = 0;
+ 
+-	em_dev_register_perf_domain(get_cpu_device(policy->cpu),
+-				    c->table[1].frequency == CPUFREQ_TABLE_END ? 1 : 2, &cb,
++	while (c->table[n].frequency != CPUFREQ_TABLE_END)
++		n++;
++	em_dev_register_perf_domain(get_cpu_device(policy->cpu), n, &cb,
+ 				    policy->related_cpus, true);
+ }
+ 
+@@ -326,7 +460,8 @@
+ 	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++) {
+ 		if (!c->managed)
+ 			continue;
+-		switch_to(c, &c->opp[0]);
++		if (!switch_to(c, &c->opp[0]))
++			pll1_stop(c);
+ 		main_div(c, c->user_ctl);
+ 		vreg_set_uv(c, c->boot_uv);
+ 		if (forever)
+@@ -506,11 +641,23 @@
+ 				continue;	/* never written */
+ 			uv = c->fuse[i].ref + (v & BIT(5) ? -1 : 1) * (v & 0x1f) * 10000;
+ 			uv += (rev == 3 ? c->fuse[i].rev3 : c->fuse[i].rev4) + UV_MARGIN;
++			/* the highest speed has the same fuse, but another ceiling */
++			if (i)
++				c->opp[2].uv = clamp(uv, 1000000, (int)c->uv_max);
+ 			c->opp[i].uv = clamp(uv, i ? 1000000 : (int)c->uv_min, (int)c->opp[i].uv);
+ 		}
+ 		pr_info("%s, fuse revision %d: %u uV at %u kHz, %u uV at %u kHz\n", c->name, rev,
+ 			c->opp[0].uv, c->opp[0].khz, c->opp[1].uv, c->opp[1].khz);
+ 	}
++	v = fuse(fuses, 22, 0, 3);
++	c = &clusters[1];
++	if (c->managed && v <= 1 && !(readl(c->pll + PLL1 + PLL_MODE) & PLL_OUTCTL)) {
++		if (v)
++			c->opp[2].khz = 1766400;
++		c->num_opp = 3;
++	}
++	pr_info("A57, speed bin %d: %u uV at %u kHz%s\n", v, c->opp[2].uv, c->opp[2].khz,
++		c->num_opp == 3 ? "" : ", not used");
+ 	iounmap(fuses);
+ }
+ 
+@@ -542,7 +689,7 @@
+ {
+ 	int i, n = 0, ret;
+ 
+-	for (i = 0; i < ARRAY_SIZE(c->opp); i++) {
++	for (i = 0; i < c->num_opp; i++) {
+ 		if (c->opp[i].khz > max_khz)
+ 			continue;
+ 		c->table[n].driver_data = i;
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -446,7 +446,7 @@
+ 	cpufreq@f900d054 {
+ 		compatible = "microsoft,cityman-cpufreq";
+ 		reg = <0xf900d054 0x4>, <0xf9015000 0x100>, <0xfc4bc000 0x1000>,
+-		      <0xf900f054 0x4>, <0xf9016000 0x40>;
++		      <0xf900f054 0x4>, <0xf9016000 0x100>;
+ 		reg-names = "mux", "pll", "fuses", "mux-big", "pll-big";
+ 	};
+ 
+@@ -471,6 +471,17 @@
+ 	};
+ 
+ 	/*
++	 * The sequencers that remove the power of the cores, of each cluster's L2
++	 * cache and of the interconnect between them.
++	 */
++	idle@f9089000 {
++		compatible = "microsoft,cityman-idle";
++		reg = <0xf9089000 0x73000>, <0xf9012000 0x2000>, <0xf9065000 0x1000>,
++		      <0xf900d210 0x4>, <0xf900f210 0x4>, <0xfd484380 0x4>;
++		reg-names = "cores", "l2", "cci", "q2s-little", "q2s-big", "handoff";
++	};
++
++	/*
+ 	 * PCIe root port 1 with the QCA6174 Wi-Fi. The UEFI firmware
+ 	 * (Lumia950XLPkg) brings up the link; Linux only uses it. Its clocks
+ 	 * must stay on: boot with clk_ignore_unused and pd_ignore_unused, or
+@@ -626,77 +637,36 @@
+ 	status = "disabled";
+ };
+ 
+-/*
+- * The firmware switches a core off while it waits. PSCI 1.0 with the original
+- * format of the parameter; the times are those of Windows 10 Mobile (PEP0 NIDL)
+- * and of Qualcomm's 3.10 kernel.
+- */
+-/ {
+-	cpus {
+-		idle-states {
+-			entry-method = "psci";
+-
+-			little_sleep: cpu-sleep-0 {
+-				compatible = "arm,idle-state";
+-				idle-state-name = "little-power-down";
+-				arm,psci-suspend-param = <0x00010003>;
+-				entry-latency-us = <200>;
+-				exit-latency-us = <300>;
+-				min-residency-us = <2700>;
+-				local-timer-stop;
+-			};
+-
+-			big_sleep: cpu-sleep-1 {
+-				compatible = "arm,idle-state";
+-				idle-state-name = "big-power-down";
+-				arm,psci-suspend-param = <0x00010003>;
+-				entry-latency-us = <300>;
+-				exit-latency-us = <475>;
+-				min-residency-us = <3300>;
+-				local-timer-stop;
+-			};
+-		};
+-	};
+-};
+-
+ &cpu0 {
+-	cpu-idle-states = <&little_sleep>;
+ 	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu1 {
+-	cpu-idle-states = <&little_sleep>;
+ 	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu2 {
+-	cpu-idle-states = <&little_sleep>;
+ 	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu3 {
+-	cpu-idle-states = <&little_sleep>;
+ 	capacity-dmips-mhz = <578>;
+ };
+ 
+ &cpu4 {
+-	cpu-idle-states = <&big_sleep>;
+ 	capacity-dmips-mhz = <1024>;
+ 	#cooling-cells = <2>;
+ };
+ 
+ &cpu5 {
+-	cpu-idle-states = <&big_sleep>;
+ 	capacity-dmips-mhz = <1024>;
+ };
+ 
+ &cpu6 {
+-	cpu-idle-states = <&big_sleep>;
+ 	capacity-dmips-mhz = <1024>;
+ };
+ 
+ &cpu7 {
+-	cpu-idle-states = <&big_sleep>;
+ 	capacity-dmips-mhz = <1024>;
+ };
+ 
