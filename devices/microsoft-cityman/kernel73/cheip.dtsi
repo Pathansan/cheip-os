@@ -57,6 +57,7 @@
  * ICM-20648.
  */
 &mpu6050 {
+	status = "okay";
 	compatible = "microsoft,cityman-imu";
 	mount-matrix = "1", "0", "0",
 		       "0", "1", "0",
@@ -67,4 +68,17 @@
 &usb3_dwc3 {
 	dr_mode = "peripheral";
 	/delete-property/ usb-role-switch;
+};
+
+/* off in the LineageOS tree, where Android reads them over i2c-dev by itself */
+&ak09912 {
+	status = "okay";
+};
+
+&zpa2326 {
+	status = "okay";
+};
+
+&qpdst900 {
+	status = "okay";
 };
