@@ -1022,7 +1022,11 @@ PY
 		# screen off: half the cores are enough for calls, messages and
 		# alarms, at about half speed (measured on the 735 (05/12): with no
 		# deep idle the cores sat between 1.0 and 1.4 GHz, idle)
-		[ -e /run/cheip-screen-off ] && { cores=off; share=51; }
+		if [ -e /run/cheip-screen-off ]; then
+			cores=off; share=51
+			# whole clusters rest there only while every core is plugged in
+			[ ! -d /sys/module/cpuidle_msm8994 ] || [ -e /var/lib/cheip/saver ] || cores=on
+		fi
 		# A cluster with all its cores off answers "busy" to every question
 		# about its speed: they come back before anything is asked
 		if [ $cores = on ]; then
