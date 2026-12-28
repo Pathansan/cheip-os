@@ -1648,16 +1648,23 @@ fn plug_changed(ui: &AppWindow, ch: bool) {
             // Wake the screen for a moment (even from off) and show the charging animation
             let shell = ui.global::<Shell>();
             let was_off = shell.get_screen_off();
-            shell.set_screen_off(false);
+            if was_off {
+                wake_screen_soon();
+            }
             shell.set_charge_anim(true);
             let t = slint::Timer::default();
             t.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(2600), move || {
                 if let Some(ui) = ui_handle() {
                     let shell = ui.global::<Shell>();
                     shell.set_charge_anim(false);
-                    if was_off {
-                        shell.set_screen_off(true);
-                        shell.set_wl_kb(false);
+                    // off again, unless someone took the phone or it rings
+                    let last = crate::keys::LAST_ACTIVITY.load(std::sync::atomic::Ordering::Relaxed);
+                    let idle = crate::keys::mono_secs().saturating_sub(last) >= 2;
+                    let on = shared().is_some_and(|st| {
+                        st.try_borrow().is_ok_and(|s| !s.screen_off && s.call.is_none() && s.ring_timer.is_none())
+                    });
+                    if was_off && idle && on {
+                        on_key(crate::keys::Key::Power);
                     }
                 }
             });
