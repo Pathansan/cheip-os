@@ -8,13 +8,36 @@
 #   qcdsp28994.mbn   - MPSS unified ELF32 (relocatable, 90 MiB -> mpss_mem)
 #   qccpe8994.mbn    - optional WCD9330 CPE firmware (copied if present)
 #   0A2140*.dcc, 0AEACA*.dcc - settings of the front and the rear camera sensor
+#   qcvss8994.mbn    - video decoder (kernel 7.3)
+#   *_cal_8994.acdb  - tuning of the speakers, microphones and calls (kernel 7.3)
 
 FW=/lib/firmware/qcom/msm8994/cityman
 DONE=/var/lib/cheip/cityman-subsys-fw
 
 CAMDONE=/var/lib/cheip/cityman-camera-fw
 
-[ -e "$DONE" ] && [ -e "$CAMDONE" ] && exit 0
+CAL=/var/lib/cheip/cityman-cal
+[ -e "$DONE" ] && [ -e "$CAMDONE" ] && [ -e "$CAL/done" ] && exit 0
+
+# what cityman-sound loads: the device numbers are the ones of Windows, from
+# the LineageOS port (giannoccarol, acdb.rc)
+tuning() {
+	t() { /usr/libexec/cheip/cityman-acdbtool "$1" "$2" $3 "$CAL/$4.new" && mv "$CAL/$4.new" "$CAL/$4"; }
+	mkdir -p "$CAL"
+	t "$1" adm-topologies "" adm-topologies.bin
+	t "$1" asm-topologies "" asm-topologies.bin
+	t "$1" asm-cal "0 0x11130" asm-playback.bin
+	t "$1" asm-cal "1 0x11132" asm-record.bin
+	t "$1" adm-cal "22 14 48000 0x11130" speaker.bin
+	t "$1" adm-cal "2 10 48000 0x11130" headphones.bin
+	t "$1" adm-cal "3 4 48000 0x11132" mic.bin
+	t "$1" adm-cal "3 8 48000 0x11132" headset-mic.bin
+	t "$1" voice-cal "41 7 0" voice-handset.bin
+	t "$1" voice-cal "43 14 0" voice-speaker.bin
+	t "$1" voice-cal "8 10 0" voice-headset.bin
+	t "$1" voice-cal "4 10 0" voice-headphones.bin
+	rm -f "$CAL"/*.new; touch "$CAL/done"
+}
 
 part() {
 	for u in /sys/class/block/mmcblk*p*/uevent; do
@@ -62,6 +85,11 @@ if mount -t ntfs3 -o ro "$DEV" "$M"; then
 			touch "$CAMDONE"
 		fi
 	fi
+	if [ ! -s "$FW/qcvss8994.mbn" ]; then
+		cp "$M/Windows/System32/qcvss8994.mbn" "$FW/qcvss8994.mbn.new" && mv "$FW/qcvss8994.mbn.new" "$FW/qcvss8994.mbn"
+		rm -f "$FW/qcvss8994.mbn.new"
+	fi
+	[ -e "$CAL/done" ] || [ ! -e "$M/Windows/System32/Handset_cal_8994.acdb" ] || tuning "$M/Windows/System32"
 	umount "$M"
 	if [ "$ok" -eq 1 ]; then
 		mkdir -p /var/lib/cheip

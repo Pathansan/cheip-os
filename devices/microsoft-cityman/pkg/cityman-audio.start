@@ -4,6 +4,7 @@
 # mark stays and the next start is without sound (delete it to try again).
 TRY=/var/lib/cheip/cityman-audio-trying
 CARD=Lumia950XL
+SOUND=/usr/libexec/cheip/cityman-sound
 [ -e /lib/firmware/qcom/msm8994/cityman/qcadsp8994.mbn ] || exit 0
 [ -e "$TRY" ] && { logger -t cityman-audio "skipped: the last start with sound did not finish"; exit 0; }
 (
@@ -16,6 +17,12 @@ CARD=Lumia950XL
 	done
 	sleep 1
 	set_ctl() { amixer -q -c "$CARD" cset name="$1" "$2" || logger -t cityman-audio "$1 failed"; }
+	# the card of kernel 7.3 has call streams: cityman-sound looks after its
+	# paths, the headphones and the calls
+	if grep -q CS-Voice /proc/asound/pcm; then
+		supervise-daemon cityman-sound --start --pidfile /run/cityman-sound.pid --respawn-delay 3 "$SOUND"
+		sleep 2
+	else
 	set_ctl "QUAT_MI2S_RX Audio Mixer MultiMedia1" 1
 	set_ctl "Input selection" Digital
 	set_ctl "DIN source" "Left + Right average"
@@ -26,6 +33,7 @@ CARD=Lumia950XL
 	set_ctl "SLIM TX1 MUX" DEC1
 	set_ctl "AIF1_CAP Mixer SLIM TX1" 1
 	set_ctl "DEC1 Volume" 104
+	fi
 	# opened once, softvol creates "Master"; it starts at its top: set the
 	# level of the last time, or the middle
 	aplay -q -D cityman_play -t raw -f S16_LE -r 48000 -c 2 -s 4800 /dev/zero
