@@ -114,7 +114,7 @@ msgstr "Promemoria"
 msgid "Cancel"
 msgstr "Annulla"
 
-#: shell/ui/apps.slint:202 shell/ui/phone.slint:461 shell/ui/remote.slint:116
+#: shell/ui/apps.slint:202 shell/ui/phone.slint:463 shell/ui/remote.slint:116
 msgid "Save"
 msgstr "Salva"
 
@@ -194,7 +194,7 @@ msgstr "Musica"
 msgid "Looking for your songs…"
 msgstr "Cerco le tue canzoni…"
 
-#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:491
+#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:493
 msgid "Shuffle"
 msgstr "Casuale"
 
@@ -406,7 +406,7 @@ msgstr "Tieni premuto per uscire"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Tocca per l'orologio notturno, tieni premuto per uscire"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:483 shell/ui/settings.slint:1170
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1170
 msgid "Name"
 msgstr "Nome"
 
@@ -442,11 +442,11 @@ msgstr "Seleziona tutto"
 msgid "Empty folder. Paste here, or open another one"
 msgstr "Cartella vuota. Incolla qui o aprine un'altra"
 
-#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:443
+#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:445
 msgid "Nothing here"
 msgstr "Qui non c'è niente"
 
-#: shell/ui/files.slint:349 shell/ui/keyboard.slint:266 shell/ui/messages.slint:456
+#: shell/ui/files.slint:349 shell/ui/keyboard.slint:266 shell/ui/messages.slint:457
 msgid "Copy"
 msgstr "Copia"
 
@@ -490,7 +490,7 @@ msgstr "Prima apri una cartella"
 msgid "Paste here"
 msgstr "Incolla qui"
 
-#: shell/ui/files.slint:420 shell/ui/files.slint:420 shell/ui/messages.slint:517
+#: shell/ui/files.slint:420 shell/ui/files.slint:420 shell/ui/messages.slint:518
 msgid "Delete "
 msgstr "Eliminare "
 
@@ -498,7 +498,7 @@ msgstr "Eliminare "
 msgid " items?"
 msgstr " elementi?"
 
-#: shell/ui/files.slint:426 shell/ui/messages.slint:523
+#: shell/ui/files.slint:426 shell/ui/messages.slint:524
 msgid "This can't be undone"
 msgstr "Non si può annullare"
 
@@ -522,7 +522,7 @@ msgstr "Aggiornamento…"
 msgid "Installing…"
 msgstr "Installazione…"
 
-#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:251 apps/pipe/ui/app.slint:503
+#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:505
 msgid "Try again"
 msgstr "Riprova"
 
@@ -878,39 +878,39 @@ msgstr "Ancora nessun messaggio. Saluta"
 msgid "Send to "
 msgstr "Invia a "
 
-#: shell/ui/messages.slint:390 shell/ui/phone.slint:329
+#: shell/ui/messages.slint:391 shell/ui/phone.slint:331
 msgid "No contacts yet"
 msgstr "Ancora nessun contatto"
 
-#: shell/ui/messages.slint:390
+#: shell/ui/messages.slint:391
 msgid "Type a number in To"
 msgstr "Scrivi un numero in A"
 
-#: shell/ui/messages.slint:417 shell/ui/phone.slint:385 shell/ui/phone.slint:413
+#: shell/ui/messages.slint:418 shell/ui/phone.slint:387 shell/ui/phone.slint:415
 msgid "Message"
 msgstr "Messaggio"
 
-#: shell/ui/messages.slint:488 shell/ui/messages.slint:518
+#: shell/ui/messages.slint:489 shell/ui/messages.slint:519
 msgid "Delete the conversation with "
 msgstr "Eliminare la conversazione con "
 
-#: shell/ui/messages.slint:493
+#: shell/ui/messages.slint:494
 msgid "All its messages go. This can't be undone"
 msgstr "Spariscono tutti i messaggi. Non si può annullare"
 
-#: shell/ui/messages.slint:517 apps/novagram/ui/app.slint:1012
+#: shell/ui/messages.slint:518 apps/novagram/ui/app.slint:1012
 msgid "Delete this message?"
 msgstr "Eliminare questo messaggio?"
 
-#: shell/ui/messages.slint:517 apps/novagram/ui/app.slint:1012
+#: shell/ui/messages.slint:518 apps/novagram/ui/app.slint:1012
 msgid " messages?"
 msgstr " messaggi?"
 
-#: shell/ui/messages.slint:518
+#: shell/ui/messages.slint:519
 msgid " conversations?"
 msgstr " conversazioni?"
 
-#: shell/ui/messages.slint:523
+#: shell/ui/messages.slint:524
 msgid "All their messages go. This can't be undone"
 msgstr "Tutti i loro messaggi verranno eliminati. Non si può annullare"
 
@@ -918,15 +918,15 @@ msgstr "Tutti i loro messaggi verranno eliminati. Non si può annullare"
 msgid "Phone"
 msgstr "Telefono"
 
-#: shell/ui/phone.slint:146 shell/ui/phone.slint:352
+#: shell/ui/phone.slint:146 shell/ui/phone.slint:354
 msgid "Recents"
 msgstr "Recenti"
 
-#: shell/ui/phone.slint:146 shell/ui/phone.slint:353 apps/novagram/ui/app.slint:1064
+#: shell/ui/phone.slint:146 shell/ui/phone.slint:355 apps/novagram/ui/app.slint:1064
 msgid "Contacts"
 msgstr "Contatti"
 
-#: shell/ui/phone.slint:152 shell/ui/phone.slint:333
+#: shell/ui/phone.slint:152 shell/ui/phone.slint:335
 msgid "Import contacts"
 msgstr "Importa contatti"
 
@@ -934,143 +934,143 @@ msgstr "Importa contatti"
 msgid "Enter a number"
 msgstr "Scrivi un numero"
 
-#: shell/ui/phone.slint:256 shell/ui/phone.slint:384 shell/ui/phone.slint:418
+#: shell/ui/phone.slint:256 shell/ui/phone.slint:386 shell/ui/phone.slint:420
 msgid "Call"
 msgstr "Chiama"
 
-#: shell/ui/phone.slint:294
+#: shell/ui/phone.slint:295
 msgid "No calls yet"
 msgstr "Ancora nessuna chiamata"
 
-#: shell/ui/phone.slint:294
+#: shell/ui/phone.slint:295
 msgid "Calls you make and receive show up here"
 msgstr "Qui compaiono le chiamate fatte e ricevute"
 
-#: shell/ui/phone.slint:329
+#: shell/ui/phone.slint:331
 msgid "Tap Contact to add one"
 msgstr "Tocca Contatto per aggiungerne uno"
 
-#: shell/ui/phone.slint:338 apps/novagram/src/tg.rs:360
+#: shell/ui/phone.slint:340 apps/novagram/src/tg.rs:360
 msgid "Contact"
 msgstr "Contatto"
 
-#: shell/ui/phone.slint:351 shell/ui/phone.slint:698
+#: shell/ui/phone.slint:353 shell/ui/phone.slint:700
 msgid "Keypad"
 msgstr "Tastierino"
 
-#: shell/ui/phone.slint:377
+#: shell/ui/phone.slint:379
 msgid "Not in your contacts"
 msgstr "Non è nei tuoi contatti"
 
-#: shell/ui/phone.slint:387
+#: shell/ui/phone.slint:389
 msgid "Favorite"
 msgstr "Preferito"
 
-#: shell/ui/phone.slint:390
+#: shell/ui/phone.slint:392
 msgid "Edit"
 msgstr "Modifica"
 
-#: shell/ui/phone.slint:391
+#: shell/ui/phone.slint:393
 msgid "Add contact"
 msgstr "Aggiungi contatto"
 
-#: shell/ui/phone.slint:393 apps/novagram/ui/app.slint:972
+#: shell/ui/phone.slint:395 apps/novagram/ui/app.slint:972
 msgid "Unblock"
 msgstr "Sblocca"
 
-#: shell/ui/phone.slint:393 apps/novagram/ui/app.slint:972
+#: shell/ui/phone.slint:395 apps/novagram/ui/app.slint:972
 msgid "Block"
 msgstr "Blocca"
 
-#: shell/ui/phone.slint:430
+#: shell/ui/phone.slint:432
 msgid "Delete contact"
 msgstr "Elimina contatto"
 
-#: shell/ui/phone.slint:438
+#: shell/ui/phone.slint:440
 msgid "Keep"
 msgstr "Tieni"
 
-#: shell/ui/phone.slint:457
+#: shell/ui/phone.slint:459
 msgid "New contact"
 msgstr "Nuovo contatto"
 
-#: shell/ui/phone.slint:457
+#: shell/ui/phone.slint:459
 msgid "Edit contact"
 msgstr "Modifica contatto"
 
-#: shell/ui/phone.slint:497
+#: shell/ui/phone.slint:499
 msgid "Numbers starting with + or 00 keep their own country code"
 msgstr "I numeri che iniziano con + o 00 tengono il loro prefisso"
 
-#: shell/ui/phone.slint:508
+#: shell/ui/phone.slint:510
 msgid "Kind of number"
 msgstr "Tipo di numero"
 
-#: shell/ui/phone.slint:517
+#: shell/ui/phone.slint:519
 msgid "Number"
 msgstr "Numero"
 
-#: shell/ui/phone.slint:524
+#: shell/ui/phone.slint:526
 msgid "Remove number"
 msgstr "Rimuovi numero"
 
-#: shell/ui/phone.slint:531
+#: shell/ui/phone.slint:533
 msgid "Add number"
 msgstr "Aggiungi numero"
 
-#: shell/ui/phone.slint:539
+#: shell/ui/phone.slint:541
 msgid "Country code"
 msgstr "Prefisso internazionale"
 
-#: shell/ui/phone.slint:542
+#: shell/ui/phone.slint:544
 msgid "Search country or code"
 msgstr "Cerca paese o prefisso"
 
-#: shell/ui/phone.slint:621
+#: shell/ui/phone.slint:623
 msgid "Incoming call, silent"
 msgstr "Chiamata in arrivo, silenziosa"
 
-#: shell/ui/phone.slint:621
+#: shell/ui/phone.slint:623
 msgid "Incoming call"
 msgstr "Chiamata in arrivo"
 
-#: shell/ui/phone.slint:622
+#: shell/ui/phone.slint:624
 msgid "On hold"
 msgstr "In attesa"
 
-#: shell/ui/phone.slint:637 shell/ui/phone.slint:643 apps/novagram/ui/app.slint:1334
+#: shell/ui/phone.slint:639 shell/ui/phone.slint:645 apps/novagram/ui/app.slint:1334
 msgid "Decline"
 msgstr "Rifiuta"
 
-#: shell/ui/phone.slint:656 shell/ui/phone.slint:662 apps/novagram/ui/app.slint:1335
+#: shell/ui/phone.slint:658 shell/ui/phone.slint:664 apps/novagram/ui/app.slint:1335
 msgid "Answer"
 msgstr "Rispondi"
 
-#: shell/ui/phone.slint:697
+#: shell/ui/phone.slint:699
 msgid "Unmute"
 msgstr "Riattiva microfono"
 
-#: shell/ui/phone.slint:697 shell/ui/remote.slint:25 apps/novagram/ui/app.slint:1353
+#: shell/ui/phone.slint:699 shell/ui/remote.slint:25 apps/novagram/ui/app.slint:1353
 msgid "Mute"
 msgstr "Silenzia"
 
-#: shell/ui/phone.slint:699 apps/novagram/ui/app.slint:1354
+#: shell/ui/phone.slint:701 apps/novagram/ui/app.slint:1354
 msgid "Speaker"
 msgstr "Vivavoce"
 
-#: shell/ui/phone.slint:700
+#: shell/ui/phone.slint:702
 msgid "Resume"
 msgstr "Riprendi"
 
-#: shell/ui/phone.slint:700
+#: shell/ui/phone.slint:702
 msgid "Hold"
 msgstr "In attesa"
 
-#: shell/ui/phone.slint:710
+#: shell/ui/phone.slint:712
 msgid "End call"
 msgstr "Chiudi chiamata"
 
-#: shell/ui/phone.slint:718
+#: shell/ui/phone.slint:720
 msgid "Hide keypad"
 msgstr "Nascondi tastierino"
 
@@ -2574,7 +2574,7 @@ msgstr "Chat"
 msgid "Groups"
 msgstr "Gruppi"
 
-#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:558
+#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:560
 msgid "Channels"
 msgstr "Canali"
 
@@ -2990,187 +2990,187 @@ msgstr "Questo file ha modifiche non salvate."
 msgid "Discard"
 msgstr "Scarta"
 
-#: apps/pipe/ui/app.slint:263 apps/pipe/ui/app.slint:647
+#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:649
 msgid "Sound"
 msgstr "Audio"
 
-#: apps/pipe/ui/app.slint:309 apps/pipe/ui/app.slint:357
+#: apps/pipe/ui/app.slint:311 apps/pipe/ui/app.slint:359
 msgid "likes"
 msgstr "mi piace"
 
-#: apps/pipe/ui/app.slint:324 apps/pipe/ui/app.slint:477
+#: apps/pipe/ui/app.slint:326 apps/pipe/ui/app.slint:479
 msgid "Following"
 msgstr "Seguito"
 
-#: apps/pipe/ui/app.slint:324 apps/pipe/ui/app.slint:477
+#: apps/pipe/ui/app.slint:326 apps/pipe/ui/app.slint:479
 msgid "Follow"
 msgstr "Segui"
 
-#: apps/pipe/ui/app.slint:332 apps/pipe/ui/app.slint:490
+#: apps/pipe/ui/app.slint:334 apps/pipe/ui/app.slint:492
 msgid "Sound only"
 msgstr "Solo audio"
 
-#: apps/pipe/ui/app.slint:333 apps/pipe/ui/app.slint:608 apps/pipe/ui/app.slint:645
+#: apps/pipe/ui/app.slint:335 apps/pipe/ui/app.slint:610 apps/pipe/ui/app.slint:647
 msgid "Download"
 msgstr "Scarica"
 
-#: apps/pipe/ui/app.slint:340
+#: apps/pipe/ui/app.slint:342
 msgid "Related"
 msgstr "Correlati"
 
-#: apps/pipe/ui/app.slint:340
+#: apps/pipe/ui/app.slint:342
 msgid "Comments"
 msgstr "Commenti"
 
-#: apps/pipe/ui/app.slint:340
+#: apps/pipe/ui/app.slint:342
 msgid "About"
 msgstr "Informazioni"
 
-#: apps/pipe/ui/app.slint:357
+#: apps/pipe/ui/app.slint:359
 msgid "replies"
 msgstr "risposte"
 
-#: apps/pipe/ui/app.slint:360
+#: apps/pipe/ui/app.slint:362
 msgid "No comments"
 msgstr "Nessun commento"
 
-#: apps/pipe/ui/app.slint:364
+#: apps/pipe/ui/app.slint:366
 msgid "More comments"
 msgstr "Altri commenti"
 
-#: apps/pipe/ui/app.slint:417 apps/pipe/ui/app.slint:653
+#: apps/pipe/ui/app.slint:419 apps/pipe/ui/app.slint:655
 msgid "Picture"
 msgstr "Immagine"
 
-#: apps/pipe/ui/app.slint:422
+#: apps/pipe/ui/app.slint:424
 msgid "Smaller pictures play more smoothly. Downloads take the same size."
 msgstr "Le immagini più piccole scorrono meglio. I download usano la stessa dimensione."
 
-#: apps/pipe/ui/app.slint:423
+#: apps/pipe/ui/app.slint:425
 msgid "Go on with a related video"
 msgstr "Continua con un video correlato"
 
-#: apps/pipe/ui/app.slint:423
+#: apps/pipe/ui/app.slint:425
 msgid "When a video ends"
 msgstr "Quando un video finisce"
 
-#: apps/pipe/ui/app.slint:424
+#: apps/pipe/ui/app.slint:426
 msgid "Keep playing out of sight"
 msgstr "Continua in background"
 
-#: apps/pipe/ui/app.slint:424
+#: apps/pipe/ui/app.slint:426
 msgid "The sound goes on, the picture rests"
 msgstr "L'audio continua, l'immagine riposa"
 
-#: apps/pipe/ui/app.slint:425
+#: apps/pipe/ui/app.slint:427
 msgid "Remember what I watch"
 msgstr "Ricorda cosa guardo"
 
-#: apps/pipe/ui/app.slint:425
+#: apps/pipe/ui/app.slint:427
 msgid "On this phone only"
 msgstr "Solo su questo telefono"
 
-#: apps/pipe/ui/app.slint:426
+#: apps/pipe/ui/app.slint:428
 msgid "Delete the history"
 msgstr "Cancella la cronologia"
 
-#: apps/pipe/ui/app.slint:426
+#: apps/pipe/ui/app.slint:428
 msgid "Watched videos and searches"
 msgstr "Video visti e ricerche"
 
-#: apps/pipe/ui/app.slint:427
+#: apps/pipe/ui/app.slint:429
 msgid "Bring in channels"
 msgstr "Importa canali"
 
-#: apps/pipe/ui/app.slint:427
+#: apps/pipe/ui/app.slint:429
 msgid "From NewPipe or Google Takeout"
 msgstr "Da NewPipe o Google Takeout"
 
-#: apps/pipe/ui/app.slint:428
+#: apps/pipe/ui/app.slint:430
 msgid "Save my channels to a file"
 msgstr "Salva i miei canali in un file"
 
-#: apps/pipe/ui/app.slint:428
+#: apps/pipe/ui/app.slint:430
 msgid "NewPipe can read it"
 msgstr "NewPipe può leggerlo"
 
-#: apps/pipe/ui/app.slint:429
+#: apps/pipe/ui/app.slint:431
 msgid "No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."
 msgstr "Nessun account, nessuna pubblicità, nulla inviato su di te oltre a ciò che chiedi. Fatto sull'esempio di NewPipe."
 
-#: apps/pipe/ui/app.slint:443
+#: apps/pipe/ui/app.slint:445
 msgid "No downloads yet"
 msgstr "Ancora nessun download"
 
-#: apps/pipe/ui/app.slint:443
+#: apps/pipe/ui/app.slint:445
 msgid "No channels yet"
 msgstr "Ancora nessun canale"
 
-#: apps/pipe/ui/app.slint:444
+#: apps/pipe/ui/app.slint:446
 msgid "Follow one, or bring yours in from Settings"
 msgstr "Seguine uno, o importa i tuoi dalle Impostazioni"
 
-#: apps/pipe/ui/app.slint:456
+#: apps/pipe/ui/app.slint:458
 msgid "New videos"
 msgstr "Nuovi video"
 
-#: apps/pipe/ui/app.slint:457
+#: apps/pipe/ui/app.slint:459
 msgid "Live now"
 msgstr "In diretta ora"
 
-#: apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:482 apps/pipe/ui/app.slint:558
+#: apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:484 apps/pipe/ui/app.slint:560
 msgid "Videos"
 msgstr "Video"
 
-#: apps/pipe/ui/app.slint:463 apps/pipe/ui/app.slint:482
+#: apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:484
 msgid "Playlists"
 msgstr "Playlist"
 
-#: apps/pipe/ui/app.slint:482
+#: apps/pipe/ui/app.slint:484
 msgid "Live"
 msgstr "Dirette"
 
-#: apps/pipe/ui/app.slint:489
+#: apps/pipe/ui/app.slint:491
 msgid "Play all"
 msgstr "Riproduci tutto"
 
-#: apps/pipe/ui/app.slint:548 apps/pipe/ui/app.slint:580
+#: apps/pipe/ui/app.slint:550 apps/pipe/ui/app.slint:582
 msgid "Search YouTube"
 msgstr "Cerca su YouTube"
 
-#: apps/pipe/ui/app.slint:558
+#: apps/pipe/ui/app.slint:560
 msgid "Library"
 msgstr "Raccolta"
 
-#: apps/pipe/ui/app.slint:605
+#: apps/pipe/ui/app.slint:607
 msgid "Play the sound only"
 msgstr "Riproduci solo l'audio"
 
-#: apps/pipe/ui/app.slint:606
+#: apps/pipe/ui/app.slint:608
 msgid "Add to the queue"
 msgstr "Aggiungi alla coda"
 
-#: apps/pipe/ui/app.slint:607 apps/pipe/ui/app.slint:618
+#: apps/pipe/ui/app.slint:609 apps/pipe/ui/app.slint:620
 msgid "Save in a playlist"
 msgstr "Salva in una playlist"
 
-#: apps/pipe/ui/app.slint:609
+#: apps/pipe/ui/app.slint:611
 msgid "Go to the channel"
 msgstr "Vai al canale"
 
-#: apps/pipe/ui/app.slint:611
+#: apps/pipe/ui/app.slint:613
 msgid "Remove from this list"
 msgstr "Togli da questa lista"
 
-#: apps/pipe/ui/app.slint:621 apps/pipe/ui/app.slint:629 apps/pipe/src/ui.rs:387
+#: apps/pipe/ui/app.slint:623 apps/pipe/ui/app.slint:631 apps/pipe/src/ui.rs:389
 msgid "New playlist"
 msgstr "Nuova playlist"
 
-#: apps/pipe/ui/app.slint:636
+#: apps/pipe/ui/app.slint:638
 msgid "Create"
 msgstr "Crea"
 
-#: apps/pipe/ui/app.slint:646 apps/novagram/src/tg.rs:355
+#: apps/pipe/ui/app.slint:648 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr "Video"
 
@@ -3834,47 +3834,47 @@ msgstr "Il microfono non ha registrato niente"
 msgid "Hold the microphone to record, let go to send"
 msgstr "Tieni premuto il microfono per registrare, lascia per inviare"
 
-#: apps/pipe/src/ui.rs:382 apps/pipe/src/ui.rs:830
+#: apps/pipe/src/ui.rs:384 apps/pipe/src/ui.rs:832
 msgid "History"
 msgstr "Cronologia"
 
-#: apps/pipe/src/ui.rs:383 apps/pipe/src/ui.rs:1518
+#: apps/pipe/src/ui.rs:385 apps/pipe/src/ui.rs:1520
 msgid "Downloads"
 msgstr "Scaricati"
 
-#: apps/pipe/src/ui.rs:383 shell/src/ctl_store.rs:1067
+#: apps/pipe/src/ui.rs:385 shell/src/ctl_store.rs:1067
 msgid "Downloading…"
 msgstr "Download…"
 
-#: apps/pipe/src/ui.rs:383
+#: apps/pipe/src/ui.rs:385
 msgid "Kept in Videos and Music"
 msgstr "Tenuti in Video e Musica"
 
-#: apps/pipe/src/ui.rs:511 apps/pipe/src/ui.rs:623 apps/pipe/src/ui.rs:989
+#: apps/pipe/src/ui.rs:513 apps/pipe/src/ui.rs:625 apps/pipe/src/ui.rs:991
 msgid "The network is switched off for this app"
 msgstr "La rete è disattivata per questa app"
 
-#: apps/pipe/src/ui.rs:667
+#: apps/pipe/src/ui.rs:669
 msgid "No connection"
 msgstr "Nessuna connessione"
 
-#: apps/pipe/src/ui.rs:1047
+#: apps/pipe/src/ui.rs:1049
 msgid "YouTube gave nothing to play"
 msgstr "YouTube non ha dato nulla da riprodurre"
 
-#: apps/pipe/src/ui.rs:1053
+#: apps/pipe/src/ui.rs:1055
 msgid "No room left on the phone"
 msgstr "Spazio esaurito sul telefono"
 
-#: apps/pipe/src/ui.rs:1423
+#: apps/pipe/src/ui.rs:1425
 msgid "Starting…"
 msgstr "Avvio…"
 
-#: apps/pipe/src/ui.rs:1484
+#: apps/pipe/src/ui.rs:1486
 msgid "Saved in Music"
 msgstr "Salvato in Musica"
 
-#: apps/pipe/src/ui.rs:1484
+#: apps/pipe/src/ui.rs:1486
 msgid "Saved in Videos"
 msgstr "Salvato in Video"
 

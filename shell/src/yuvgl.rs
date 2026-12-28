@@ -1,7 +1,7 @@
 //! Video frames as the decoder makes them (planar YUV 4:2:0), turned into
 //! pictures by the GPU. On one 1 GHz core the conversion to RGBA, the copies
 //! and the uploads of four bytes per pixel cost more than decoding the video;
-//! here the three planes go up straight from the decoder's memory (1.5 bytes
+//! here the planes go up straight from the decoder's memory (1.5 bytes
 //! per pixel) and a small shader does the rest.
 //!
 //! Everything runs on the UI thread between two frames, where the shell's GL
@@ -101,6 +101,7 @@ pub fn available() -> bool {
 const TEX: u32 = 0x0DE1;
 const FBO: u32 = 0x8D40;
 const LUMINANCE: u32 = 0x1909;
+const LUMINANCE_ALPHA: u32 = 0x190A;
 const BYTE: u32 = 0x1401;
 
 const VERTEX: &CStr = c"attribute vec2 at; uniform vec4 span; varying vec2 luma; varying vec2 chroma;
@@ -114,18 +115,60 @@ void main() {
     gl_FragColor = vec4(dot(c, rgb[0]), dot(c, rgb[1]), dot(c, rgb[2]), 1.0);
 }";
 
+/// The same for NV12, what video hardware makes: U and V side by side in one
+/// plane, a texture of two bytes a pixel
+const FRAGMENT_NV12: &CStr = c"precision mediump float;
+varying highp vec2 luma; varying highp vec2 chroma;
+uniform lowp sampler2D ty; uniform lowp sampler2D tu;
+uniform vec4 rgb[3];
+void main() {
+    vec4 c = vec4(texture2D(ty, luma).r, texture2D(tu, chroma).ra, 1.0);
+    gl_FragColor = vec4(dot(c, rgb[0]), dot(c, rgb[1]), dot(c, rgb[2]), 1.0);
+}";
+
+struct Program {
+    id: u32,
+    span: i32,
+    rgb: i32,
+}
+
+impl Program {
+    unsafe fn new(gl: &Gl, fragment: &CStr) -> Option<Self> {
+        let id = (gl.create_program)();
+        for (kind, src) in [(0x8B31, VERTEX), (0x8B30, fragment)] {
+            let s = (gl.create_shader)(kind);
+            (gl.shader_source)(s, 1, &src.as_ptr(), std::ptr::null());
+            (gl.compile_shader)(s);
+            (gl.attach_shader)(id, s);
+        }
+        (gl.bind_attrib)(id, 0, c"at".as_ptr());
+        (gl.link_program)(id);
+        let mut ok = 0;
+        (gl.get_program)(id, 0x8B82, &mut ok); // GL_LINK_STATUS
+        if ok == 0 {
+            eprintln!("video: the GPU did not take the YUV shader");
+            return None;
+        }
+        (gl.use_program)(id);
+        for (i, n) in [c"ty", c"tu", c"tv"].into_iter().enumerate() {
+            (gl.uniform_int)((gl.uniform_location)(id, n.as_ptr()), i as i32);
+        }
+        Some(Program { id, span: (gl.uniform_location)(id, c"span".as_ptr()), rgb: (gl.uniform_location)(id, c"rgb".as_ptr()) })
+    }
+}
+
 struct Converter {
     gl: Gl,
-    program: u32,
+    /// I420, NV12
+    programs: [Program; 2],
     quad: u32,
     /// one for each picture in `out`, tied to it when the size changes
     fbo: [u32; 2],
-    span: i32,
-    rgb: i32,
     /// Two sets in turn, like the pictures: writing into one the GPU still
     /// reads from makes the driver wait or copy
     planes: [[u32; 3]; 2],
-    plane_size: [[(i32, i32); 3]; 2],
+    /// width, height, format
+    plane_size: [[(i32, i32, u32); 3]; 2],
     /// Two pictures in turn: one may still be on its way to the screen
     out: [u32; 2],
     size: (i32, i32),
@@ -157,26 +200,7 @@ impl Converter {
     fn new() -> Option<Self> {
         let gl = Gl::load()?;
         unsafe {
-            let program = (gl.create_program)();
-            for (kind, src) in [(0x8B31, VERTEX), (0x8B30, FRAGMENT)] {
-                let s = (gl.create_shader)(kind);
-                (gl.shader_source)(s, 1, &src.as_ptr(), std::ptr::null());
-                (gl.compile_shader)(s);
-                (gl.attach_shader)(program, s);
-            }
-            (gl.bind_attrib)(program, 0, c"at".as_ptr());
-            (gl.link_program)(program);
-            let mut ok = 0;
-            (gl.get_program)(program, 0x8B82, &mut ok); // GL_LINK_STATUS
-            if ok == 0 {
-                eprintln!("video: the GPU did not take the YUV shader");
-                return None;
-            }
-            (gl.use_program)(program);
-            for (i, n) in [c"ty", c"tu", c"tv"].into_iter().enumerate() {
-                (gl.uniform_int)((gl.uniform_location)(program, n.as_ptr()), i as i32);
-            }
-            let (span, rgb) = ((gl.uniform_location)(program, c"span".as_ptr()), (gl.uniform_location)(program, c"rgb".as_ptr()));
+            let programs = [Program::new(&gl, FRAGMENT)?, Program::new(&gl, FRAGMENT_NV12)?];
             let mut quad = 0;
             (gl.gen_buffers)(1, &mut quad);
             (gl.bind_buffer)(0x8892, quad);
@@ -196,13 +220,11 @@ impl Converter {
             }
             Some(Converter {
                 gl,
-                program,
+                programs,
                 quad,
                 fbo,
-                span,
-                rgb,
                 planes: [[t[0], t[1], t[2]], [t[5], t[6], t[7]]],
-                plane_size: [[(0, 0); 3]; 2],
+                plane_size: [[(0, 0, 0); 3]; 2],
                 out: [t[3], t[4]],
                 size: (0, 0),
                 next: 0,
@@ -215,32 +237,36 @@ impl Converter {
         let (w, h) = (info.width() as i32, info.height() as i32);
         let gl = &self.gl;
         let n = self.next;
+        let nv12 = info.format() == gst_video::VideoFormat::Nv12;
         unsafe {
             (gl.pixel_store)(0x0CF5, 1); // GL_UNPACK_ALIGNMENT
             let mut span = [0f32; 4];
-            for i in 0..3 {
+            for i in 0..if nv12 { 2 } else { 3 } {
                 // the rows with their padding, which GLES 2 cannot skip; the coordinates leave it out
                 let (pw, ph) = if i == 0 { (w, h) } else { ((w + 1) / 2, (h + 1) / 2) };
+                // bytes a pixel: two where U and V share a plane
+                let (px, kind) = if nv12 && i == 1 { (2, LUMINANCE_ALPHA) } else { (1, LUMINANCE) };
                 let data = frame.plane_data(i as u32).ok()?;
                 let stride = frame.plane_stride()[i];
-                if stride < pw || data.len() < (stride * (ph - 1) + pw) as usize {
+                if stride < pw * px || stride % px != 0 || data.len() < (stride * (ph - 1) + pw * px) as usize {
                     return None;
                 }
                 // the last row may end with its pixels: it goes up on its own then
                 let whole = if data.len() >= (stride * ph) as usize { ph } else { ph - 1 };
+                let across = stride / px;
                 (gl.active_texture)(0x84C0 + i as u32);
                 (gl.bind_texture)(TEX, self.planes[n][i]);
-                if self.plane_size[n][i] != (stride, ph) {
-                    self.plane_size[n][i] = (stride, ph);
-                    (gl.tex_image)(TEX, 0, LUMINANCE as i32, stride, ph, 0, LUMINANCE, BYTE, std::ptr::null());
+                if self.plane_size[n][i] != (across, ph, kind) {
+                    self.plane_size[n][i] = (across, ph, kind);
+                    (gl.tex_image)(TEX, 0, kind as i32, across, ph, 0, kind, BYTE, std::ptr::null());
                 }
-                (gl.tex_sub_image)(TEX, 0, 0, 0, stride, whole, LUMINANCE, BYTE, data.as_ptr() as *const _);
+                (gl.tex_sub_image)(TEX, 0, 0, 0, across, whole, kind, BYTE, data.as_ptr() as *const _);
                 if whole < ph {
                     let last = data[(stride * whole) as usize..].as_ptr();
-                    (gl.tex_sub_image)(TEX, 0, 0, whole, pw, 1, LUMINANCE, BYTE, last as *const _);
+                    (gl.tex_sub_image)(TEX, 0, 0, whole, pw, 1, kind, BYTE, last as *const _);
                 }
                 let at = if i == 0 { 0 } else { 2 };
-                span[at] = pw as f32 / stride as f32;
+                span[at] = pw as f32 / across as f32;
                 span[at + 1] = 1.0;
             }
             (gl.pixel_store)(0x0CF5, 4);
@@ -273,9 +299,10 @@ impl Converter {
                 (gl.color_mask)(1, 1, 1, 1);
                 // a tile GPU then has nothing to load back from the old picture
                 (gl.clear)(0x4000);
-                (gl.use_program)(self.program);
-                (gl.uniform_vec4)(self.span, 1, span.as_ptr());
-                (gl.uniform_vec4)(self.rgb, 3, matrix(info).as_ptr());
+                let program = &self.programs[nv12 as usize];
+                (gl.use_program)(program.id);
+                (gl.uniform_vec4)(program.span, 1, span.as_ptr());
+                (gl.uniform_vec4)(program.rgb, 3, matrix(info).as_ptr());
                 (gl.bind_buffer)(0x8892, self.quad);
                 (gl.enable_attrib)(0);
                 (gl.attrib_pointer)(0, 2, 0x1406, 0, 0, std::ptr::null());
@@ -295,7 +322,7 @@ impl Converter {
     }
 }
 
-/// The picture of a decoded frame in I420, or None where it cannot be made
+/// The picture of a decoded frame in I420 or NV12, or None where it cannot be made
 pub fn picture(sample: &gst::Sample) -> Option<slint::Image> {
     thread_local! {
         // made once and kept: the outer None is "not yet", the inner one "does not work here"

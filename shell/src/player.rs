@@ -89,6 +89,12 @@ mod stub {
     }
 }
 
+/// Whether video hardware decodes H.264: then 1080p is no work for the CPU
+#[cfg(feature = "native")]
+pub fn hardware() -> bool {
+    crate::media::gst_ready() && gstreamer::ElementFactory::find("v4l2h264dec").is_some()
+}
+
 #[cfg(feature = "native")]
 mod real {
 use super::Event;
@@ -108,6 +114,8 @@ pub struct Player {
     opening: std::cell::Cell<bool>,
     /// the network is behind: waits until there is enough again
     low: std::cell::Cell<bool>,
+    /// `jump`: where to go next, and whether a thread is at it
+    want: std::sync::Arc<std::sync::Mutex<(Option<gst::ClockTime>, bool)>>,
 }
 
 /// Media volume of the players, against the hardware level (the system
@@ -155,7 +163,8 @@ impl Player {
         })
     }
 
-    /// A player whose frames stay as decoded (I420), for `yuvgl` to draw: the
+    /// A player whose frames stay as decoded (NV12 from video
+    /// hardware, I420 from the CPU), for `yuvgl` to draw: the
     /// CPU converts and scales nothing, up to what a texture can hold
     pub fn new_yuv<F>(on_frame: F) -> Result<Self, String>
     where
@@ -168,7 +177,7 @@ impl Player {
         let side = gst::IntRange::new(16, 2048);
         sink.set_caps(Some(
             &gst::Caps::builder("video/x-raw")
-                .field("format", "I420")
+                .field("format", gst::List::new(["NV12", "I420"]))
                 .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
                 .field("width", side)
                 .field("height", side)
@@ -199,7 +208,7 @@ impl Player {
         }
         playbin.set_property("volume", gain());
         PLAYBINS.lock().unwrap_or_else(|e| e.into_inner()).push(playbin.downgrade());
-        Ok(Player { playbin, _sink: sink, playing: false, start: Default::default(), opening: Default::default(), low: Default::default() })
+        Ok(Player { playbin, _sink: sink, playing: false, start: Default::default(), opening: Default::default(), low: Default::default(), want: Default::default() })
     }
 
     pub fn load(&mut self, path: &Path) -> Result<(), String> {
@@ -304,7 +313,32 @@ impl Player {
             self.start.set(secs);
             return;
         }
-        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_seconds(secs));
+        self.jump(gst::ClockTime::from_seconds(secs));
+    }
+
+    /// Off the interface thread: a jump waits for the decoder and the network
+    /// to let go, and one that never came back froze the whole phone. Several
+    /// in a row (a finger along the bar): only the last one is made
+    fn jump(&self, to: gst::ClockTime) {
+        let mut want = self.want.lock().unwrap_or_else(|e| e.into_inner());
+        if want.0.replace(to).is_some() || std::mem::replace(&mut want.1, true) {
+            return;
+        }
+        drop(want);
+        let want = self.want.clone();
+        self.playbin.call_async(move |pb| loop {
+            let to = {
+                let mut w = want.lock().unwrap_or_else(|e| e.into_inner());
+                match w.0.take() {
+                    Some(t) => t,
+                    None => {
+                        w.1 = false;
+                        return;
+                    }
+                }
+            };
+            let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, to);
+        });
     }
 
     pub fn is_playing(&self) -> bool {
@@ -332,7 +366,7 @@ impl Player {
     pub fn seek_fraction(&self, f: f32) {
         let d = self.playbin.query_duration::<gst::ClockTime>().unwrap_or(gst::ClockTime::ZERO);
         let t = gst::ClockTime::from_nseconds((d.nseconds() as f64 * f.clamp(0.0, 1.0) as f64) as u64);
-        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, t);
+        self.jump(t);
     }
 
     /// Da chiamare ogni tanto dal thread della UI

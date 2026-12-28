@@ -42,6 +42,8 @@ pub struct Host {
     /// title, channel, picture, playing: for the lock screen and the shade
     pub now: fn(&Win, &str, &str, Option<Image>, bool),
     pub progress: fn(&Win, u64, u64, bool),
+    /// the largest picture this phone plays smoothly (its height)
+    pub best: fn() -> u32,
     /// the app is what the user looks at
     pub on_screen: fn(&Win) -> bool,
     pub keep_awake: fn(),
@@ -1727,6 +1729,7 @@ fn push_settings(ui: &Win) {
     let g = ui.global::<PipeG>();
     with(|s| {
         g.set_quality(s.db.quality as i32);
+        g.set_best((host().best)() as i32);
         g.set_autoplay(s.db.autoplay);
         g.set_background(s.db.background);
         g.set_history_on(s.db.keep_history);

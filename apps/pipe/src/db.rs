@@ -58,7 +58,7 @@ pub struct Db {
     /// the newest first
     pub seen: Vec<Seen>,
     pub searches: Vec<String>,
-    /// picture height: 144, 240, 360, 480
+    /// picture height: 144, 240, 360, 480, and 720, 1080 with video hardware
     pub quality: u32,
     pub autoplay: bool,
     pub keep_history: bool,

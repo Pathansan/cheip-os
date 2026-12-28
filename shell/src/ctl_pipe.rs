@@ -200,6 +200,7 @@ pub fn wire(ui: &Win) {
             a.set_pos(crate::media::fmt_duration(pos).into());
             a.set_dur(if len > 0 { crate::media::fmt_duration(len).into() } else { "".into() });
         },
+        best: || if crate::player::hardware() && crate::yuvgl::available() { 1080 } else { 480 },
         on_screen,
         keep_awake: || crate::keys::LAST_ACTIVITY.store(crate::keys::mono_secs(), std::sync::atomic::Ordering::Relaxed),
         turn,
