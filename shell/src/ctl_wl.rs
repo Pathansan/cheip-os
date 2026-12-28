@@ -422,13 +422,18 @@ pub fn start(ui: &AppWindow) {
             // like Console: its text input is on from the start): the tap
             // opens the keyboard (05/12)
             let term = crate::controller::ui_handle().is_some_and(|ui| is_terminal(&ui.global::<Shell>().get_app_id()));
-            if (KB_WANT.with(|k| k.get()) || term) && !BY_HAND.with(|h| h.get()) {
-                if let Some(ui) = crate::controller::ui_handle() {
+            // A moment later, not at once: the keyboard makes the page smaller
+            // and moves the field, and the browser then took this very tap for
+            // one beside it. The field lost the focus and the keyboard went
+            // away again: every first tap in a search page's field was lost
+            if KB_WANT.with(|k| k.get()) || term {
+                slint::Timer::single_shot(std::time::Duration::from_millis(200), move || {
+                    let Some(ui) = crate::controller::ui_handle() else { return };
                     let g = ui.global::<Shell>();
-                    if g.get_wl_app() && g.get_app_open() && !g.get_wl_kb() {
+                    if (KB_WANT.with(|k| k.get()) || term) && !BY_HAND.with(|h| h.get()) && g.get_wl_app() && g.get_app_open() && !g.get_wl_kb() {
                         g.set_wl_kb(true);
                     }
-                }
+                });
             }
         }
         if HOOK_ALIVE.with(|h| h.get()) {
