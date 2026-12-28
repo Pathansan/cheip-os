@@ -12,7 +12,7 @@
  *   route earpiece | route speaker  moves a call, nothing without one
  *   call off
  *   mute on | mute off
- *   volume 0..5                     of the call, 0 is the loudest
+ *   volume 0..5                     of the call, 0 is the loudest, 3 dB apart
  */
 #include <alsa/asoundlib.h>
 #include <dirent.h>
@@ -51,10 +51,22 @@ static void on_signal(int sig)
 	stop = 1;
 }
 
+/*
+ * The files are for the driver as they are. snd_ctl_elem_tlv_write() cannot
+ * write them: it takes the header of a TLV along with the data, and the driver
+ * then refuses the file.
+ */
+struct raw_tlv {
+	unsigned int numid, length;
+	unsigned char data[];
+};
+#define RAW_TLV_WRITE	_IOWR('U', 0x1b, struct raw_tlv)
+
 static int set_file(snd_ctl_elem_id_t *id, const char *name)
 {
 	char path[256];
-	unsigned int *tlv;
+	struct raw_tlv *tlv;
+	struct pollfd p;
 	long size;
 	int ret = -EIO;
 	FILE *f;
@@ -66,11 +78,12 @@ static int set_file(snd_ctl_elem_id_t *id, const char *name)
 	fseek(f, 0, SEEK_END);
 	size = ftell(f);
 	rewind(f);
-	tlv = size > 0 ? calloc(1, size + 12) : NULL;
-	if (tlv && fread(tlv + 2, 1, size, f) == (size_t)size) {
-		tlv[0] = 0;
-		tlv[1] = size;
-		ret = snd_ctl_elem_tlv_write(ctl, id, tlv);
+	tlv = size > 0 ? malloc(sizeof(*tlv) + size) : NULL;
+	if (tlv && fread(tlv->data, 1, size, f) == (size_t)size &&
+	    snd_ctl_poll_descriptors(ctl, &p, 1) == 1) {
+		tlv->numid = snd_ctl_elem_id_get_numid(id);
+		tlv->length = size;
+		ret = ioctl(p.fd, RAW_TLV_WRITE, tlv) ? -errno : 0;
 	}
 	free(tlv);
 	fclose(f);
@@ -134,6 +147,18 @@ static void apply(const char *fmt, ...)
 			syslog(LOG_WARNING, "[%s] %s=%s: %s", section, line, eq + 1, snd_strerror(ret));
 	}
 	fclose(f);
+}
+
+/* In the tuning of the phone step 10 is the loudest and each below it 3 dB less */
+static void set_volume(int volume)
+{
+	char step[4];
+	int ret;
+
+	snprintf(step, sizeof(step), "%d", 10 - volume);
+	ret = set_ctl("Voice Rx Volume Step", step);
+	if (ret < 0)
+		syslog(LOG_WARNING, "volume of the call: %s", snd_strerror(ret));
 }
 
 static void voice_close(void)
@@ -314,7 +339,7 @@ int main(int argc, char **argv)
 				voice_open();
 				syslog(LOG_INFO, "call: %s", want);
 				/* the DSP takes both only in a call */
-				set_ctl("Voice Rx Volume Step", (char[]){ '0' + want_volume, 0 });
+				set_volume(want_volume);
 				set_ctl("Voice Tx Mute", want_mute ? "1" : "0");
 			} else {
 				set_ctl("Voice Tx Mute", "0");
@@ -326,7 +351,7 @@ int main(int argc, char **argv)
 			if (want_mute != mute)
 				set_ctl("Voice Tx Mute", want_mute ? "1" : "0");
 			if (want_volume != volume)
-				set_ctl("Voice Rx Volume Step", (char[]){ '0' + want_volume, 0 });
+				set_volume(want_volume);
 		}
 		path = want;
 		out = now;
