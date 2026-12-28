@@ -6,6 +6,7 @@ commit is in the workflow. One change: `cheip.dtsi`, memory of the UEFI firmware
 and the authors named in its `.github/README.md`. GPL-2.0.
 
 - `start-trace.patch`: marks of the start in RAM that outlives a reset, to find why it stops
+- `display-handover.patch`: stops the display refresh the UEFI leaves on, before the display is set up again
 - `config`: the settings of the 6.16 kernel of Cheip OS
 - `chip.config`: drivers of the chip, from the LineageOS device tree
 - `lumia.config`: what the phone and the start from UEFI need
