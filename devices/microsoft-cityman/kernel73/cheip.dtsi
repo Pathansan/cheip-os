@@ -21,3 +21,12 @@
 		};
 	};
 };
+
+/* the files cityman-firmware.start copies from the Windows partition */
+&adsp_pil {
+	firmware-name = "qcom/msm8994/cityman/qcadsp8994.mbn";
+};
+
+&mss_pil {
+	firmware-name = "qcom/msm8994/cityman/qcdsp1v28994.mbn", "qcom/msm8994/cityman/qcdsp28994.mbn";
+};
