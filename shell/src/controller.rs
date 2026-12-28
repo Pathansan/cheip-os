@@ -4356,7 +4356,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             crate::ctl_rotate::apply(ui, true);
         }
         // the touch controller forgets it with every start of the phone
-        if s.live && pf("tapwake").is_some_and(|v| v > 0.5) {
+        let taps = pf("tapwake").is_some_and(|v| v > 0.5);
+        sysg.set_tap_wake(taps);
+        sysg.set_has_tap_wake(crate::system::has_tap_wake());
+        if taps && s.live {
             std::thread::spawn(|| crate::system::helper(&["tapwake", "on"]));
         }
         let ab = pf("autobright").map(|v| v > 0.5).unwrap_or(false);

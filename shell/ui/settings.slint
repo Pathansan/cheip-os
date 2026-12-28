@@ -536,7 +536,8 @@ export component SettingsApp inherits Rectangle {
             first: true; height: 84px;
             Slider { x: 16px; width: parent.width - 32px; track: 52px; icon: Icons.brightness; value <=> Sys.brightness; changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); } }
         }
-        SwitchItem { last: true; label: @tr("Adaptive brightness"); detail: Sys.has-light ? @tr("Follows the light around you") : @tr("Bright by day, dim at night"); on: Sys.auto-bright; toggled(v) => { Settings.row-toggled("x:autobright", v); } }
+        SwitchItem { last: !Sys.has-tap-wake; label: @tr("Adaptive brightness"); detail: Sys.has-light ? @tr("Follows the light around you") : @tr("Bright by day, dim at night"); on: Sys.auto-bright; toggled(v) => { Settings.row-toggled("x:autobright", v); } }
+        if Sys.has-tap-wake: SwitchItem { last: true; label: @tr("Double tap to wake"); detail: @tr("Two taps turn the dark screen on"); on: Sys.tap-wake; toggled(v) => { Settings.row-toggled("x:tapwake", v); } }
         Header { text: @tr("   Rotation"); }
         SwitchItem {
             first: true; last: true; label: @tr("Auto-rotate screen");
