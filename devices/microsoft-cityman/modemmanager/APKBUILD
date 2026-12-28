@@ -32,6 +32,12 @@ source="
 "
 builddir="$srcdir/ModemManager-$_commit"
 
+unpack() {
+	default_unpack
+	# GitLab names the folder after a branch at times, not after the commit
+	[ -d "$builddir" ] || mv "$srcdir"/ModemManager-*/ "$builddir"
+}
+
 build() {
 	meson setup --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libexecdir=/usr/lib/ModemManager \
 		--buildtype=release -Db_lto=true -Dbuiltin_plugins=true -Dsystemdsystemunitdir=no \
