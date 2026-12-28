@@ -16,9 +16,16 @@ export KBUILD_BUILD_USER=cheip KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION="${BUIL
 m() { make -j"$(nproc)" ARCH=arm64 LLVM=1 CC="ccache clang" HOSTLDFLAGS=-fuse-ld=lld KBUILD_MODPOST_WARN=1 "$@"; }
 ccache -z >/dev/null
 m olddefconfig
+# every setting the phone needs has to be there: one build came without its deep idle driver
+bad=0
+while IFS= read -r l; do
+	case "$l" in CONFIG_*=n) l="# ${l%=n} is not set" ;; CONFIG_*) ;; *) continue ;; esac
+	grep -qxF "$l" .config || { echo "not in the kernel's settings: $l"; bad=1; }
+done < /k/config-additions
+[ $bad = 0 ] || exit 1
 DTB=qcom/msm8994-msft-lumia-octagon-cityman.dtb
 m vmlinuz.efi "$DTB"
-MODS="drivers/gpu/drm/msm/msm drivers/leds/leds-cityman-torch drivers/remoteproc/qcom_q6v5_pas
+MODS="drivers/cpufreq/cityman-cpufreq drivers/gpu/drm/msm/msm drivers/leds/leds-cityman-torch drivers/remoteproc/qcom_q6v5_pas
 	sound/soc/codecs/snd-soc-tas2552 sound/soc/qcom/snd-soc-apq8096 sound/soc/qcom/qdsp6/q6asm-dai
 	drivers/remoteproc/qcom_q6v5_mss drivers/net/ipa2-lite/ipa2-lite
 	drivers/net/wwan/wwan drivers/net/wwan/rpmsg_wwan_ctrl drivers/rpmsg/rpmsg_ctrl drivers/rpmsg/rpmsg_char
