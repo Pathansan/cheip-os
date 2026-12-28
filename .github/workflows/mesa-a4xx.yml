@@ -1,0 +1,50 @@
+# Trial: OpenGL ES 3.1 and Vulkan for the Adreno 418/430 (Lumia 950 and 950 XL), from
+# https://github.com/msm8994-mainline/android_external_mesa (davigamer987), branch gles-a4xx. MIT licence.
+name: Mesa for Adreno 4xx (trial)
+
+on:
+  push:
+    branches: ["gpu/adreno4xx-mesa"]
+    paths: ["devices/microsoft-cityman/mesa/**", ".github/workflows/mesa-a4xx.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesa-a4xx
+  cancel-in-progress: true
+
+env:
+  COMMIT: 73138a76a63b4b73fd787f43ce2bbb6dc1815a65
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mesa source
+        run: |
+          mkdir src out ccache && cd src && git init -q . && git fetch -q --depth 1 https://github.com/msm8994-mainline/android_external_mesa "$COMMIT"
+          git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$COMMIT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: mesa-a4xx-${{ github.run_id }}
+          restore-keys: mesa-a4xx-
+      - name: Build
+        run: docker run --rm -v "$PWD/src:/src" -v "$PWD/out:/out" -v "$PWD/ccache:/ccache" -v "$PWD/devices/microsoft-cityman/mesa:/k:ro" docker.io/library/alpine:edge sh /k/build.sh
+      - name: Owner of the files
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" ccache out
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ccache
+          key: mesa-a4xx-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-a4xx-${{ github.run_number }}
+          path: out/
+          retention-days: 30

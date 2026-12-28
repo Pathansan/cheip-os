@@ -1,0 +1,21 @@
+#!/bin/sh
+# Mesa with the Adreno 4xx work of the msm8994-mainline project, for a prefix of its own.
+# /src their source, /out the result, /ccache the compiler cache; runs in Alpine edge, arm64
+set -eu
+apk add -q --no-cache build-base ccache meson ninja-build py3-mako py3-yaml py3-packaging bison flex glslang wayland-dev \
+	wayland-protocols libdrm-dev expat-dev zlib-dev zstd-dev elfutils-dev linux-headers libx11-dev libxext-dev libxfixes-dev \
+	libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-dev xcb-util-keysyms-dev xorgproto spirv-tools-dev zstd tar binutils
+export CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G CC="ccache gcc" CXX="ccache g++"
+PATH=$PATH:/usr/lib/ninja-build/bin
+P=/opt/mesa-a4xx
+meson setup /b /src --prefix=$P --libdir=lib -Dbuildtype=release -Db_ndebug=true -Dgallium-drivers=freedreno,zink \
+	-Dvulkan-drivers=freedreno -Dfreedreno-vk-a4xx=true -Dfreedreno-kmds=msm -Dplatforms=wayland,x11 -Dllvm=disabled \
+	-Dglx=dri -Dgbm=enabled -Degl=enabled -Dgles1=enabled -Dgles2=enabled -Dglvnd=disabled \
+	-Dgallium-va=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dbuild-tests=false
+ninja -C /b
+DESTDIR=/d ninja -C /b install >/dev/null
+rm -rf /d$P/include /d$P/lib/pkgconfig
+find /d -name '*.so*' -type f -exec strip --strip-unneeded {} +
+find /d -type f -o -type l | sort; cat /d$P/share/vulkan/icd.d/*.json
+tar -C /d -cf - opt | zstd -q -10 -o /out/mesa-a4xx.tar.zst
+sha256sum /out/mesa-a4xx.tar.zst; ccache -s
