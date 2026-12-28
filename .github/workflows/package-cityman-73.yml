@@ -53,7 +53,10 @@ jobs:
         run: |
           sh devices/microsoft-cityman/build/prepare-aports.sh "$APORTS" "$PWD"
           pmbootstrap config device microsoft-cityman
-          for p in linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman; do pmbootstrap checksum "$p"; done
+          for p in linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman; do
+            # a download that fails is tried again
+            for i in 1 2 3 4; do pmbootstrap checksum "$p" && break; tail -n 25 "$WORK/log.txt"; [ $i = 4 ] && exit 1; sleep 30; done
+          done
           pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
           mkdir -p out && find "$WORK/packages" -name '*cityman*.apk' -exec cp {} out/ \;
           ls -la out && tar -tzf out/linux-microsoft-cityman-7*.apk 2>/dev/null | grep -vE '\.ko' | head -40
