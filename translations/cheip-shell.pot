@@ -1875,35 +1875,35 @@ msgid "Keyboard"
 msgstr ""
 
 #: shell/ui/settings.slint:527
-msgid "   Typing"
-msgstr ""
-
-#: shell/ui/settings.slint:528
-msgid "Vibrate on keypress"
-msgstr ""
-
-#: shell/ui/settings.slint:528
-msgid "A light tick on every key"
-msgstr ""
-
-#: shell/ui/settings.slint:529
-msgid "Popup on keypress"
-msgstr ""
-
-#: shell/ui/settings.slint:529
-msgid "Show the letter above your finger"
-msgstr ""
-
-#: shell/ui/settings.slint:530
 msgid "   Height"
 msgstr ""
 
-#: shell/ui/settings.slint:533
+#: shell/ui/settings.slint:530
 msgid "Keyboard height"
 msgstr ""
 
-#: shell/ui/settings.slint:540
+#: shell/ui/settings.slint:537
 msgid "Tap here to try it"
+msgstr ""
+
+#: shell/ui/settings.slint:539
+msgid "   Typing"
+msgstr ""
+
+#: shell/ui/settings.slint:540
+msgid "Vibrate on keypress"
+msgstr ""
+
+#: shell/ui/settings.slint:540
+msgid "A light tick on every key"
+msgstr ""
+
+#: shell/ui/settings.slint:541
+msgid "Popup on keypress"
+msgstr ""
+
+#: shell/ui/settings.slint:541
+msgid "Show the letter above your finger"
 msgstr ""
 
 #: shell/ui/settings.slint:551

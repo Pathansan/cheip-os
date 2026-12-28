@@ -1875,36 +1875,36 @@ msgid "Keyboard"
 msgstr "Billentyűzet"
 
 #: shell/ui/settings.slint:527
-msgid "   Typing"
-msgstr "   Gépelés"
-
-#: shell/ui/settings.slint:528
-msgid "Vibrate on keypress"
-msgstr "Rezgés billentyűleütéskor"
-
-#: shell/ui/settings.slint:528
-msgid "A light tick on every key"
-msgstr "Enyhe rezgés minden leütésnél"
-
-#: shell/ui/settings.slint:529
-msgid "Popup on keypress"
-msgstr "Felugró karakter billentyűleütéskor"
-
-#: shell/ui/settings.slint:529
-msgid "Show the letter above your finger"
-msgstr "Betű megjelenítése az ujjad felett"
-
-#: shell/ui/settings.slint:530
 msgid "   Height"
 msgstr ""
 
-#: shell/ui/settings.slint:533
+#: shell/ui/settings.slint:530
 msgid "Keyboard height"
 msgstr ""
 
-#: shell/ui/settings.slint:540
+#: shell/ui/settings.slint:537
 msgid "Tap here to try it"
 msgstr ""
+
+#: shell/ui/settings.slint:539
+msgid "   Typing"
+msgstr "   Gépelés"
+
+#: shell/ui/settings.slint:540
+msgid "Vibrate on keypress"
+msgstr "Rezgés billentyűleütéskor"
+
+#: shell/ui/settings.slint:540
+msgid "A light tick on every key"
+msgstr "Enyhe rezgés minden leütésnél"
+
+#: shell/ui/settings.slint:541
+msgid "Popup on keypress"
+msgstr "Felugró karakter billentyűleütéskor"
+
+#: shell/ui/settings.slint:541
+msgid "Show the letter above your finger"
+msgstr "Betű megjelenítése az ujjad felett"
 
 #: shell/ui/settings.slint:551
 msgid "   Brightness"

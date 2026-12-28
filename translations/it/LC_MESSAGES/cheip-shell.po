@@ -1875,36 +1875,36 @@ msgid "Keyboard"
 msgstr "Tastiera"
 
 #: shell/ui/settings.slint:527
-msgid "   Typing"
-msgstr "   Scrittura"
-
-#: shell/ui/settings.slint:528
-msgid "Vibrate on keypress"
-msgstr "Vibra a ogni tasto"
-
-#: shell/ui/settings.slint:528
-msgid "A light tick on every key"
-msgstr "Un tocco leggero a ogni tasto"
-
-#: shell/ui/settings.slint:529
-msgid "Popup on keypress"
-msgstr "Anteprima del tasto"
-
-#: shell/ui/settings.slint:529
-msgid "Show the letter above your finger"
-msgstr "Mostra la lettera sopra il dito"
-
-#: shell/ui/settings.slint:530
 msgid "   Height"
 msgstr "   Altezza"
 
-#: shell/ui/settings.slint:533
+#: shell/ui/settings.slint:530
 msgid "Keyboard height"
 msgstr "Altezza della tastiera"
 
-#: shell/ui/settings.slint:540
+#: shell/ui/settings.slint:537
 msgid "Tap here to try it"
 msgstr "Tocca qui per provarla"
+
+#: shell/ui/settings.slint:539
+msgid "   Typing"
+msgstr "   Scrittura"
+
+#: shell/ui/settings.slint:540
+msgid "Vibrate on keypress"
+msgstr "Vibra a ogni tasto"
+
+#: shell/ui/settings.slint:540
+msgid "A light tick on every key"
+msgstr "Un tocco leggero a ogni tasto"
+
+#: shell/ui/settings.slint:541
+msgid "Popup on keypress"
+msgstr "Anteprima del tasto"
+
+#: shell/ui/settings.slint:541
+msgid "Show the letter above your finger"
+msgstr "Mostra la lettera sopra il dito"
 
 #: shell/ui/settings.slint:551
 msgid "   Brightness"
