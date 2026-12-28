@@ -687,8 +687,30 @@ pub fn brightness() -> Option<f32> {
     Some(if max > 0.0 { cur / max } else { 1.0 })
 }
 
+/// The device package says that the display survives being switched off and on
+/// for real (CHEIP_DISPLAY_OFF=1), not only its light
+#[cfg(feature = "device")]
+fn display_power(on: bool) {
+    if std::env::var_os("CHEIP_DISPLAY_OFF").is_some_and(|v| v == "1") {
+        i_slint_backend_linuxkms::set_display_power(on);
+    }
+}
+#[cfg(not(feature = "device"))]
+fn display_power(_on: bool) {}
+
 /// Spegne o riaccende il pannello (bl_power: 0 acceso, 4 spento)
 pub fn set_screen(on: bool) {
+    // on before its light, off after it
+    if on {
+        display_power(true);
+    }
+    set_light(on);
+    if !on {
+        display_power(false);
+    }
+}
+
+fn set_light(on: bool) {
     if let Some(d) = backlight_dir() {
         let _ = fs::write(d.join("bl_power"), if on { "0" } else { "4" });
     }

@@ -51,7 +51,69 @@ enum PageFlipState {
     ReadyForNextBuffer,
 }
 
+/// Cheip OS: what it takes to switch the display off and on again, for the
+/// output of this thread (see [`set_display_power`])
+struct DisplayPower {
+    drm_device: SharedFd,
+    connector: drm::control::connector::Handle,
+    crtc: drm::control::crtc::Handle,
+    mode: drm::control::Mode,
+    newest_frame: Rc<Cell<Option<drm::control::framebuffer::Handle>>>,
+}
+
+thread_local! {
+    static DISPLAY_POWER: RefCell<Option<DisplayPower>> = const { RefCell::new(None) };
+    static DISPLAY_OFF: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Cheip OS: the display itself off, not only its light: panel, link and
+/// display controller lose their power. Frames drawn meanwhile are kept, and
+/// the newest one is what the display starts with. Call it on the UI thread.
+/// Returns false where there is nothing to switch
+pub fn set_display_power(on: bool) -> bool {
+    DISPLAY_POWER.with_borrow(|power| {
+        let Some(p) = power else { return false };
+        if DISPLAY_OFF.get() != on {
+            return true;
+        }
+        let dpms = |value| {
+            let handle = p
+                .drm_device
+                .get_properties(p.connector)
+                .and_then(|v| v.as_hashmap(&p.drm_device))?
+                .get("DPMS")
+                .map(|info| info.handle())
+                .ok_or_else(|| std::io::Error::other("no DPMS property"))?;
+            p.drm_device.set_property(p.connector, handle, value)
+        };
+        const DPMS_ON: u64 = 0;
+        const DPMS_OFF: u64 = 3;
+        if !on {
+            if let Err(e) = dpms(DPMS_OFF) {
+                eprintln!("display: cannot switch it off: {e}");
+                return false;
+            }
+            DISPLAY_OFF.set(true);
+            return true;
+        }
+        DISPLAY_OFF.set(false);
+        let frame = p.newest_frame.get();
+        let shown = frame.is_some()
+            && p.drm_device
+                .set_crtc(p.crtc, frame, (0, 0), &[p.connector], Some(p.mode))
+                .inspect_err(|e| eprintln!("display: cannot start with the newest frame: {e}"))
+                .is_ok();
+        if !shown && let Err(e) = dpms(DPMS_ON) {
+            eprintln!("display: cannot switch it on: {e}");
+            return false;
+        }
+        true
+    })
+}
+
 pub struct DrmOutput {
+    /// See [`set_display_power`]
+    newest_frame: Rc<Cell<Option<drm::control::framebuffer::Handle>>>,
     pub drm_device: SharedFd,
     pub connector: drm::control::connector::Info,
     mode: drm::control::Mode,
@@ -238,7 +300,18 @@ impl DrmOutput {
 
         //eprintln!("mode {}/{}", width, height);
 
+        let newest_frame = Rc::new(Cell::new(None));
+        DISPLAY_OFF.set(false);
+        DISPLAY_POWER.set(Some(DisplayPower {
+            drm_device: drm_device.clone(),
+            connector: connector.handle(),
+            crtc,
+            mode,
+            newest_frame: newest_frame.clone(),
+        }));
+
         Ok(Self {
+            newest_frame,
             drm_device,
             connector,
             mode,
@@ -288,7 +361,9 @@ impl DrmOutput {
         sync_file: &OwnedFd,
     ) -> bool {
         use std::os::fd::AsRawFd;
-        if matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
+        if DISPLAY_OFF.get()
+            || matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted)
+        {
             return false;
         }
         let FencedFlips::Supported { flip, failures_in_a_row } = self.fenced_flips() else {
@@ -387,6 +462,12 @@ impl DrmOutput {
         framebuffer_handle: drm::control::framebuffer::Handle,
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.newest_frame.set(Some(framebuffer_handle));
+        if DISPLAY_OFF.get() {
+            // nothing shows it and no flip paces the next one
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            return Ok(());
+        }
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
             self.drm_device
                 .page_flip(self.crtc, framebuffer_handle, drm::control::PageFlipFlags::EVENT, None)

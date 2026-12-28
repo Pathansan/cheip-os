@@ -79,6 +79,11 @@ if [ -z "$SLINT_BACKEND" ] && ! pipe_phone; then
 	else
 		export SLINT_BACKEND=linuxkms-software
 	fi
+	# Its display is switched off for real with the screen, where it has a
+	# display driver (a picture of the firmware could not be started again)
+	if grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null && [ -z "${CHEIP_DISPLAY_OFF:-}" ]; then
+		for d in /sys/class/drm/card*-DSI-1; do [ -e "$d" ] && export CHEIP_DISPLAY_OFF=1; done
+	fi
 fi
 
 if [ -z "$SLINT_BACKEND" ]; then
