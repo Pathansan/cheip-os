@@ -366,7 +366,7 @@ pub fn save_jpeg(w: u32, h: u32, rgba: Vec<u8>, rot: u32, dst: &Path) -> Result<
 }
 
 #[cfg(feature = "native")]
-pub use real::{Preview, Rec, Still};
+pub use real::{hardware_failed, Preview, Rec, Still};
 
 #[cfg(feature = "native")]
 mod real {
@@ -376,6 +376,7 @@ mod real {
     use gstreamer::prelude::*;
     use gstreamer_app as gst_app;
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     fn make(name: &str) -> Result<gst::Element, String> {
@@ -421,13 +422,33 @@ mod real {
         Ok(enc)
     }
 
+    /// The video encoder of the chip gave an error: the software one from then on
+    static HARDWARE_FAILED: AtomicBool = AtomicBool::new(false);
+
+    /// Whether `why` is the chip's encoder failing for the first time: the same
+    /// recording is worth another try then, on the software encoder
+    pub fn hardware_failed(why: &str) -> bool {
+        why.contains("v4l2h264enc") && !HARDWARE_FAILED.swap(true, Ordering::Relaxed)
+    }
+
     /// Venus of the Lumia 950 XL; the encoders of other chips are not tried yet
     fn hardware_encoder() -> Option<gst::Element> {
         let venus = std::fs::read_dir("/sys/class/video4linux").ok()?.flatten().any(|e| std::fs::read_to_string(e.path().join("name")).is_ok_and(|n| n.trim() == "qcom-venus-encoder"));
-        if !venus {
+        if !venus || HARDWARE_FAILED.load(Ordering::Relaxed) {
             return None;
         }
         let enc = make("v4l2h264enc").ok()?;
+        // Its firmware knows a fixed set of buffers and stops for good when it
+        // meets another one. The MP4 writer keeps pieces for a while, and the
+        // element would ask for more: it gets copies, the encoder its own back
+        enc.static_pad("src")?.add_probe(gst::PadProbeType::BUFFER, |_, info| {
+            if let Some(gst::PadProbeData::Buffer(b)) = info.data.as_mut() {
+                if let Ok(copy) = b.copy_deep() {
+                    *b = copy;
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
         enc.set_property("extra-controls", gst::Structure::builder("controls").field("video_bitrate", 12_000_000i32).field("video_gop_size", 30i32).build());
         Some(enc)
     }
@@ -542,7 +563,15 @@ mod real {
             } else {
                 gst::Element::link_many([&src, &caps, sink.upcast_ref()]).map_err(|e| e.to_string())?;
             }
-            pipe.set_state(gst::State::Playing).map_err(|e| format!("camera did not start: {e}"))?;
+            if let Err(e) = pipe.set_state(gst::State::Playing) {
+                // the bus knows which part it was
+                let why = pipe.bus().and_then(|b| b.pop_filtered(&[gst::MessageType::Error])).and_then(|m| match m.view() {
+                    gst::MessageView::Error(e) => Some(format!("{} ({})", e.error(), e.debug().unwrap_or_default())),
+                    _ => None,
+                });
+                let _ = pipe.set_state(gst::State::Null);
+                return Err(format!("camera did not start: {e} {}", why.unwrap_or_default()));
+            }
             Ok(Preview { pipe, recording, started: Instant::now() })
         }
 
@@ -614,7 +643,8 @@ mod real {
                 return Self::try_size(cam, mw, mh, settle);
             }
             if cam.isp() {
-                return Self::full_isp(cam, mw & !15, mh & !1);
+                // the front sensor says 2600 columns, its mode gives 2576
+                return Self::full_isp(cam, if cam.front { mw.min(2576) } else { mw } & !15, mh & !1);
             }
             // the software ISP leaves a few columns out at the edge: try the
             // sensor's size less 8, then smaller steps

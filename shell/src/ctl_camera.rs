@@ -167,7 +167,9 @@ fn start_recording(ui: &AppWindow, s: &mut St) {
         Err(e) => {
             eprintln!("camera: recording did not start: {e}");
             let _ = std::fs::remove_file(&path);
-            if audio {
+            if camera::hardware_failed(&e) {
+                start_recording(ui, s);
+            } else if audio {
                 // most likely the microphone: try again without it
                 REC_AUDIO.store(false, Ordering::Relaxed);
                 start_recording(ui, s);
@@ -327,10 +329,15 @@ fn tick() {
         if let Some((err, recording, elapsed)) = running {
             if let Some(e) = err {
                 eprintln!("camera: {e}");
-                let early = recording && s.rec_audio && elapsed < Duration::from_secs(3);
-                if early {
+                let young = recording && elapsed < Duration::from_secs(3);
+                // said whatever the age: the next recording must not try it again
+                let encoder = recording && camera::hardware_failed(&e);
+                if young && (encoder || s.rec_audio) {
                     // the microphone failed: the same video again without sound
-                    REC_AUDIO.store(false, Ordering::Relaxed);
+                    // (or with it, on the software encoder)
+                    if !encoder {
+                        REC_AUDIO.store(false, Ordering::Relaxed);
+                    }
                     let path = s.rec_path.take();
                     s.preview.take();
                     if let Some(path) = path {
