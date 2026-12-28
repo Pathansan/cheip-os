@@ -965,7 +965,9 @@ fn calls_changed(ui: &AppWindow, s: &mut State, list: Vec<modem::Call>) {
     show_call(ui, s);
 }
 
-/// Polling del modem: stato ogni 5 s, chiamate ogni secondo, SMS ogni 15 s
+/// The modem: its state every 5 s; calls and messages when it announces them
+/// (`modem::listen`), and in between now and then in case one was missed.
+/// Without the announcements, or with a call on: calls every second, SMS every 15 s
 pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     if !st.borrow().live {
         return vec![];
@@ -1004,12 +1006,27 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             }
         }),
     );
+    modem::listen();
+    let quiet = std::cell::Cell::new(0u32);
     let calls = slint::Timer::default();
     calls.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(1),
         with!(ui, st, |_ui, s| {
             if !s.modem_ok || !modem_usable() {
+                return;
+            }
+            quiet.set(quiet.get() + 1);
+            let news = modem::CALL_NEWS.swap(false, Relaxed);
+            if !news && modem::listening() && s.call.is_none() && quiet.get() < 20 {
+                return;
+            }
+            quiet.set(0);
+            if CALLS_BUSY.load(Relaxed) {
+                // answered before the news: ask again the next second
+                if news {
+                    modem::CALL_NEWS.store(true, Relaxed);
+                }
                 return;
             }
             let before = s.call.as_ref().map(|c| c.path.clone());
@@ -1021,12 +1038,16 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             });
         }),
     );
+    let waited = std::cell::Cell::new(0u32);
     let sms = slint::Timer::default();
     sms.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(15),
+        std::time::Duration::from_secs(3),
         with!(ui, st, |_ui, s| {
-            if s.modem_ok && modem_usable() {
+            waited.set(waited.get() + 3);
+            let due = if modem::listening() { 60 } else { 15 };
+            if s.modem_ok && modem_usable() && (waited.get() >= due || modem::SMS_NEWS.swap(false, Relaxed)) {
+                waited.set(0);
                 poll(&SMS_BUSY, modem::received_sms, store_incoming);
             }
         }),

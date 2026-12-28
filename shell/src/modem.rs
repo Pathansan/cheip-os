@@ -2,7 +2,9 @@
 //! quando il modem dei Lumia funzionerà in mainline la shell è già pronta.
 
 use std::collections::HashMap;
-use std::process::Command;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn mmcli(args: &[&str]) -> Option<String> {
     let out = Command::new("mmcli").args(args).output().ok()?;
@@ -270,6 +272,57 @@ pub fn call_from(path: &str, kv: &HashMap<String, String>) -> Call {
     }
 }
 
+/// The modem's announcements are being listened to
+static EAR: AtomicBool = AtomicBool::new(false);
+/// Something about a call, or about a message, was announced
+pub static CALL_NEWS: AtomicBool = AtomicBool::new(false);
+pub static SMS_NEWS: AtomicBool = AtomicBool::new(false);
+
+/// Listens to ModemManager's announcements of calls and messages. Asking with
+/// `mmcli` instead starts a program every second, which keeps the CPU awake
+pub fn listen() {
+    let _ = std::thread::Builder::new().name("modem-ear".into()).spawn(|| loop {
+        let child = Command::new("gdbus")
+            .args(["monitor", "--system", "--dest", "org.freedesktop.ModemManager1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        if let Ok(mut child) = child {
+            for line in child.stdout.take().into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
+                // its first lines say whether ModemManager is there
+                if line.contains(" is owned by ") {
+                    EAR.store(true, Ordering::Relaxed);
+                } else if line.contains("does not have an owner") {
+                    EAR.store(false, Ordering::Relaxed);
+                }
+                let (call, sms) = news_in(&line);
+                if call {
+                    CALL_NEWS.store(true, Ordering::Relaxed);
+                }
+                if sms {
+                    SMS_NEWS.store(true, Ordering::Relaxed);
+                }
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        EAR.store(false, Ordering::Relaxed);
+        std::thread::sleep(std::time::Duration::from_secs(20));
+    });
+}
+
+/// (about a call, about a message). A new owner of the name counts for both:
+/// ModemManager was started again
+fn news_in(line: &str) -> (bool, bool) {
+    let owner = line.contains(" is owned by ");
+    (owner || line.contains("/Call/"), owner || line.contains("/SMS/"))
+}
+
+pub fn listening() -> bool {
+    EAR.load(Ordering::Relaxed)
+}
+
 pub fn calls() -> Vec<Call> {
     let Some(list) = mmcli(&["-m", "any", "--voice-list-calls"]) else { return vec![] };
     parse_paths(&list, "Call")
@@ -394,6 +447,17 @@ mod tests {
 modem.generic.signal-quality.value           : 67
 modem.generic.access-technologies.value[1]   : lte
 modem.3gpp.operator-name                     : TIM";
+
+    #[test]
+    fn announcements_are_told_apart() {
+        let added = "/org/freedesktop/ModemManager1/Modem/0: org.freedesktop.ModemManager1.Modem.Voice.CallAdded (objectpath '/org/freedesktop/ModemManager1/Call/2',)";
+        let text = "/org/freedesktop/ModemManager1/Modem/0: org.freedesktop.ModemManager1.Modem.Messaging.Added (objectpath '/org/freedesktop/ModemManager1/SMS/7', true)";
+        let signal = "/org/freedesktop/ModemManager1/Modem/0: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.ModemManager1.Modem', {'SignalQuality': <(uint32 53, true)>}, @as [])";
+        assert_eq!(news_in(added), (true, false));
+        assert_eq!(news_in(text), (false, true));
+        assert_eq!(news_in(signal), (false, false));
+        assert_eq!(news_in("The name org.freedesktop.ModemManager1 is owned by :1.12"), (true, true));
+    }
 
     #[test]
     fn modem_status() {
