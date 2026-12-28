@@ -141,14 +141,19 @@ export component PhoneApp inherits Rectangle {
 
     StatusBar { y: 0; width: parent.width; }
     Text {
-        x: 24px + root.cx; y: root.land ? 30px : 40px; width: root.cw - 24px - 68px - (Phone.modem-ok ? 0px : warn.width + 8px);
+        x: 24px + root.cx; y: root.land ? 30px : 40px; width: root.cw - 24px - 68px - (Phone.tab == 2 ? 48px : 0px) - (Phone.modem-ok ? 0px : warn.width + 8px);
         text: Phone.tab == 0 ? @tr("Phone") : Phone.tab == 1 ? @tr("Recents") : @tr("Contacts"); overflow: elide;
         color: Theme.on-surface; font-family: Theme.display; font-size: root.land ? 24px : 30px; font-weight: 500;
     }
     AppGear { x: parent.width - 60px; y: root.land ? 26px : 38px; app: "phone"; }
+    if Phone.tab == 2: RoundButton {
+        x: parent.width - 108px; y: root.land ? 26px : 38px; icon: Icons.download;
+        accessible-role: button; accessible-label: @tr("Import contacts");
+        clicked => { Phone.import-contacts(); }
+    }
     warn := Rectangle {
         visible: !Phone.modem-ok;
-        x: parent.width - self.width - 68px; y: root.land ? 30px : 46px; height: 28px;
+        x: parent.width - self.width - 68px - (Phone.tab == 2 ? 48px : 0px); y: root.land ? 30px : 46px; height: 28px;
         width: min(wt.preferred-width + 24px, root.width * 0.45);
         border-radius: 14px; background: Theme.container-high;
         wt := Text { x: 12px; width: parent.width - 24px; text: Phone.modem-label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 11px; overflow: elide; horizontal-alignment: center; }
@@ -325,6 +330,11 @@ export component PhoneApp inherits Rectangle {
         }
         if Phone.contacts.length == 0: EmptyState {
             icon: Icons.user; title: @tr("No contacts yet"); hint: @tr("Tap Contact to add one");
+        }
+        if Phone.contacts.length == 0 && parent.height >= 240px: PillButton {
+            x: (parent.width - self.width) / 2; y: parent.height / 2 + 84px;
+            icon: Icons.download; label: @tr("Import contacts"); active: true;
+            clicked => { Phone.import-contacts(); }
         }
         Fab {
             x: parent.width - self.width - 20px; y: parent.height - self.height - 16px;

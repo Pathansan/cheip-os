@@ -48,8 +48,7 @@ fn digits(s: &str) -> String {
 
 /// The country code goes in front, unless the number already has one
 fn with_prefix(ui: &AppWindow, number: &str) -> String {
-    let n: String = number.chars().filter(|c| !c.is_whitespace()).collect();
-    if n.is_empty() || n.starts_with('+') || n.starts_with("00") { n } else { format!("{}{}", ui.global::<Phone>().get_prefix(), n) }
+    crate::vcard::with_country(&ui.global::<Phone>().get_prefix(), number)
 }
 
 /// The numbers being typed in the contact form
@@ -484,9 +483,72 @@ fn push_countries(ui: &AppWindow, q: &str) {
     ui.global::<Phone>().set_countries(crate::controller::model(v));
 }
 
+/// The country for new numbers: the one of the clock's time zone
+fn home_country(ui: &AppWindow) {
+    let cc = crate::system::country_code();
+    if let Some((cc, _, dial)) = COUNTRIES.iter().find(|c| c.0 == cc) {
+        let p = ui.global::<Phone>();
+        p.set_prefix((*dial).into());
+        p.set_prefix_cc((*cc).into());
+    }
+}
+
+/// Contacts from a .vcf file chosen by the person: read off the interface
+/// thread, added to the ones here, and a toast says how many
+fn import_contacts(ui: &AppWindow) {
+    crate::ctl_pick::ask(ui, &crate::i18n::tr("Choose a contacts file (.vcf)"), false, false, "Downloads", |v| {
+        let Some(path) = v.and_then(|v| v.into_iter().next()) else { return };
+        std::thread::spawn(move || {
+            let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= crate::vcard::MAX_BYTES);
+            let (cards, without) = match std::fs::read(&path) {
+                Ok(b) if small => crate::vcard::read(&crate::vcard::text(&b)),
+                _ => Default::default(),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = crate::controller::ui_handle() {
+                    crate::controller::toast(&ui, &imported(&ui, &cards, without));
+                }
+            });
+        });
+    });
+}
+
+fn imported(ui: &AppWindow, cards: &[crate::vcard::Card], without: usize) -> String {
+    use crate::i18n::tr;
+    if cards.is_empty() {
+        return if without > 0 { tr("No phone numbers in this file") } else { tr("No contacts in this file") };
+    }
+    let prefix = ui.global::<Phone>().get_prefix();
+    let Some(st) = crate::controller::shared() else { return String::new() };
+    let Ok(mut s) = st.try_borrow_mut() else { return tr("Import didn't work: try again") };
+    let d = s.store.import_contacts(cards, &prefix);
+    if d.added + d.updated == 0 {
+        return tr("These contacts are already here");
+    }
+    s.store.save();
+    push_phone(ui, &s);
+    push_threads(ui, &s);
+    if d.updated == 0 {
+        tr("Contacts added: %1").replace("%1", &d.added.to_string())
+    } else {
+        tr("Contacts added: %1, updated: %2").replace("%1", &d.added.to_string()).replace("%2", &d.updated.to_string())
+    }
+}
+
 pub fn wire(ui: &AppWindow, st: &Shared) {
     let p = ui.global::<Phone>();
     push_countries(ui, "");
+    if st.borrow().live {
+        home_country(ui);
+    }
+    {
+        let w = ui.as_weak();
+        p.on_import_contacts(move || {
+            if let Some(ui) = w.upgrade() {
+                import_contacts(&ui);
+            }
+        });
+    }
     {
         let w = ui.as_weak();
         p.on_country_search(move |q| {

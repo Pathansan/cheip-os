@@ -600,6 +600,8 @@ export global Phone {
     // the saved contact that has this number, with all its numbers (empty name: none)
     callback lookup(string) -> ContactRow;
     callback remove-contact(string);
+    // contacts from a .vcf file (what Google Contacts exports)
+    callback import-contacts();
     callback toggle-favorite(string);
     // blocked numbers: calls rejected, texts hidden
     pure callback is-blocked(string) -> bool;

@@ -260,11 +260,27 @@ fn main() {
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
+        // with a SIM in: signal and 4G at the right edge, beside the battery
+        let sys = ui.global::<Sys>();
+        sys.set_has_cell(true);
+        sys.set_cell_tech("4G".into());
+        sys.set_cell_bars(3);
+        ctx.advance(300);
+        ctx.shot("contacts-home-sim");
         open("phone");
         ctx.advance(900);
         ui.global::<Phone>().set_tab(2);
         ctx.advance(400);
         ctx.shot("contacts-list");
+        // no contacts yet: the import button in the middle
+        {
+            let all = ui.global::<Phone>().get_contacts();
+            ui.global::<Phone>().set_contacts(Default::default());
+            ctx.advance(300);
+            ctx.shot("contacts-empty");
+            ui.global::<Phone>().set_contacts(all);
+            ctx.advance(300);
+        }
         // Marco, the favorite: the first row, with two numbers
         let (cx, top) = if land { (88.0, 72.0) } else { (0.0, 96.0) };
         tap(cx + (w - cx) / 2.0, top + 80.0);

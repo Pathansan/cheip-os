@@ -294,12 +294,29 @@ pub fn move_item(list: &mut Vec<String>, from: usize, to: usize) {
 
 /// Confronto numeri ignorando spazi e prefisso internazionale italiano
 pub fn same_number(a: &str, b: &str) -> bool {
-    let norm = |s: &str| {
-        let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
-        d.strip_prefix("0039").or_else(|| d.strip_prefix("39").filter(|r| r.len() >= 9)).unwrap_or(&d).to_string()
-    };
-    let (x, y) = (norm(a), norm(b));
+    let (x, y) = (number_key(a), number_key(b));
     !x.is_empty() && x == y
+}
+
+/// What two ways of writing one number have in common: the digits, without
+/// the country in front where the networks leave it out (Italy, +1)
+fn number_key(s: &str) -> String {
+    let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+    if d.len() == 11 && d.starts_with('1') {
+        return d[1..].to_string();
+    }
+    d.strip_prefix("0039").or_else(|| d.strip_prefix("39").filter(|r| r.len() >= 9)).unwrap_or(&d).to_string()
+}
+
+/// What an import did
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Imported {
+    /// new contacts
+    pub added: usize,
+    /// contacts already here that got more numbers
+    pub updated: usize,
+    /// contacts already here with all their numbers
+    pub known: usize,
 }
 
 pub struct Store {
@@ -581,6 +598,62 @@ impl Store {
         gone
     }
 
+    /// Contacts from a file. Nothing here is changed or lost: a number that
+    /// is already saved stays with its contact, and the new numbers of the
+    /// same person are added to it
+    pub fn import_contacts(&mut self, cards: &[crate::vcard::Card], prefix: &str) -> Imported {
+        let mut done = Imported::default();
+        // number to contact: thousands of them are compared at once
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for (i, c) in self.data.contacts.iter().enumerate() {
+            for n in &c.numbers {
+                at.entry(number_key(&n.number)).or_insert(i);
+            }
+        }
+        let before = self.data.contacts.len();
+        let mut grown = std::collections::HashSet::new();
+        for card in cards {
+            let mut new: Vec<PhoneNumber> = Vec::new();
+            let mut keys: Vec<String> = Vec::new();
+            let mut owner = None;
+            for n in &card.numbers {
+                let full = crate::vcard::with_country(prefix, &n.number);
+                let key = number_key(&full);
+                if let Some(i) = at.get(&key) {
+                    owner = owner.or(Some(*i));
+                } else if !key.is_empty() && !keys.contains(&key) {
+                    keys.push(key);
+                    new.push(PhoneNumber::new(&full, &n.label));
+                }
+            }
+            let i = match owner {
+                Some(i) if new.is_empty() => {
+                    if i < before {
+                        done.known += 1;
+                    }
+                    continue;
+                }
+                Some(i) => {
+                    self.data.contacts[i].numbers.extend(new);
+                    if i < before {
+                        grown.insert(i);
+                    }
+                    i
+                }
+                None if new.is_empty() => continue,
+                None => {
+                    self.data.contacts.push(Contact::new(&card.name, new));
+                    done.added += 1;
+                    self.data.contacts.len() - 1
+                }
+            };
+            at.extend(keys.into_iter().map(|k| (k, i)));
+        }
+        done.updated = grown.len();
+        self.data.contacts.sort_by_cached_key(|c| c.name.to_lowercase());
+        done
+    }
+
     /// Removes the whole contact that has this number
     pub fn remove_contact(&mut self, number: &str) {
         self.data.contacts.retain(|c| !c.has(number));
@@ -782,6 +855,31 @@ mod tests {
         assert_eq!(s.data.contacts.len(), 2);
         let old: Data = serde_json::from_str(r#"{"contacts":[{"name":"a","number":"1"}]}"#).unwrap();
         assert!(!old.contacts[0].favorite);
+    }
+
+    #[test]
+    fn import_adds_without_losing() {
+        use crate::vcard::Card;
+        let mut s = Store::memory(Data::default());
+        s.save_contact("", "Mum", &[PhoneNumber::new("+15550100001", "mobile")]);
+        let card = |name: &str, n: &[&str]| Card { name: name.into(), numbers: n.iter().map(|x| PhoneNumber::new(x, "mobile")).collect() };
+        let file = [
+            card("Mother", &["(555) 010-0001", "5550100002"]),
+            card("bob", &["5550100003", "+1 555 010 0003"]),
+            card("Bob again", &["15550100003"]),
+            card("Al", &["+393331234567"]),
+        ];
+        let d = s.import_contacts(&file, "+1");
+        assert_eq!(d, Imported { added: 2, updated: 1, known: 0 });
+        // her name here stays, the second number comes in
+        let mum = s.contact("+15550100002").unwrap();
+        assert_eq!((mum.name.as_str(), mum.numbers.len()), ("Mum", 2));
+        assert_eq!(s.contact("5550100003").unwrap().numbers.len(), 1);
+        assert_eq!(s.data.contacts.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Al", "bob", "Mum"]);
+        // the same file again changes nothing
+        let saved = s.data.contacts.clone();
+        assert_eq!(s.import_contacts(&file, "+1"), Imported { added: 0, updated: 0, known: 4 });
+        assert_eq!(s.data.contacts, saved);
     }
 
     #[test]

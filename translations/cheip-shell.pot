@@ -114,7 +114,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: shell/ui/apps.slint:202 shell/ui/phone.slint:454 shell/ui/remote.slint:116
+#: shell/ui/apps.slint:202 shell/ui/phone.slint:464 shell/ui/remote.slint:116
 msgid "Save"
 msgstr ""
 
@@ -130,7 +130,7 @@ msgstr ""
 msgid "Pinned"
 msgstr ""
 
-#: shell/ui/apps.slint:384 shell/ui/phone.slint:222 shell/ui/store.slint:343
+#: shell/ui/apps.slint:384 shell/ui/phone.slint:227 shell/ui/store.slint:343
 msgid " more"
 msgstr ""
 
@@ -330,11 +330,11 @@ msgstr ""
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:947 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:949 shell/ui/files.slint:142 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr ""
 
-#: shell/ui/data.slint:1078 shell/ui/settings.slint:281 shell/ui/webchrome.slint:277
+#: shell/ui/data.slint:1080 shell/ui/settings.slint:281 shell/ui/webchrome.slint:277
 msgid "Settings"
 msgstr ""
 
@@ -406,7 +406,7 @@ msgstr ""
 msgid "Tap for the night clock, hold to leave"
 msgstr ""
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:476 shell/ui/settings.slint:1170
+#: shell/ui/files.slint:87 shell/ui/phone.slint:486 shell/ui/settings.slint:1170
 msgid "Name"
 msgstr ""
 
@@ -862,7 +862,7 @@ msgstr ""
 msgid "Nothing matches "
 msgstr ""
 
-#: shell/ui/messages.slint:243 apps/novagram/src/tg.rs:1888 shell/src/ctl_comm.rs:101
+#: shell/ui/messages.slint:243 apps/novagram/src/tg.rs:1888 shell/src/ctl_comm.rs:100
 msgid "Blocked"
 msgstr ""
 
@@ -878,7 +878,7 @@ msgstr ""
 msgid "Send to "
 msgstr ""
 
-#: shell/ui/messages.slint:382 shell/ui/phone.slint:327
+#: shell/ui/messages.slint:382 shell/ui/phone.slint:332
 msgid "No contacts yet"
 msgstr ""
 
@@ -886,7 +886,7 @@ msgstr ""
 msgid "Type a number in To"
 msgstr ""
 
-#: shell/ui/messages.slint:409 shell/ui/phone.slint:378 shell/ui/phone.slint:406
+#: shell/ui/messages.slint:409 shell/ui/phone.slint:388 shell/ui/phone.slint:416
 msgid "Message"
 msgstr ""
 
@@ -918,155 +918,159 @@ msgstr ""
 msgid "Phone"
 msgstr ""
 
-#: shell/ui/phone.slint:145 shell/ui/phone.slint:345
+#: shell/ui/phone.slint:145 shell/ui/phone.slint:355
 msgid "Recents"
 msgstr ""
 
-#: shell/ui/phone.slint:145 shell/ui/phone.slint:346 apps/novagram/ui/app.slint:1064
+#: shell/ui/phone.slint:145 shell/ui/phone.slint:356 apps/novagram/ui/app.slint:1064
 msgid "Contacts"
 msgstr ""
 
-#: shell/ui/phone.slint:180
+#: shell/ui/phone.slint:151 shell/ui/phone.slint:336
+msgid "Import contacts"
+msgstr ""
+
+#: shell/ui/phone.slint:185
 msgid "Enter a number"
 msgstr ""
 
-#: shell/ui/phone.slint:250 shell/ui/phone.slint:377 shell/ui/phone.slint:411
+#: shell/ui/phone.slint:255 shell/ui/phone.slint:387 shell/ui/phone.slint:421
 msgid "Call"
 msgstr ""
 
-#: shell/ui/phone.slint:290
+#: shell/ui/phone.slint:295
 msgid "No calls yet"
 msgstr ""
 
-#: shell/ui/phone.slint:290
+#: shell/ui/phone.slint:295
 msgid "Calls you make and receive show up here"
 msgstr ""
 
-#: shell/ui/phone.slint:327
+#: shell/ui/phone.slint:332
 msgid "Tap Contact to add one"
 msgstr ""
 
-#: shell/ui/phone.slint:331 apps/novagram/src/tg.rs:360
+#: shell/ui/phone.slint:341 apps/novagram/src/tg.rs:360
 msgid "Contact"
 msgstr ""
 
-#: shell/ui/phone.slint:344 shell/ui/phone.slint:691
+#: shell/ui/phone.slint:354 shell/ui/phone.slint:701
 msgid "Keypad"
 msgstr ""
 
-#: shell/ui/phone.slint:370
+#: shell/ui/phone.slint:380
 msgid "Not in your contacts"
 msgstr ""
 
-#: shell/ui/phone.slint:380
+#: shell/ui/phone.slint:390
 msgid "Favorite"
 msgstr ""
 
-#: shell/ui/phone.slint:383
+#: shell/ui/phone.slint:393
 msgid "Edit"
 msgstr ""
 
-#: shell/ui/phone.slint:384
+#: shell/ui/phone.slint:394
 msgid "Add contact"
 msgstr ""
 
-#: shell/ui/phone.slint:386 apps/novagram/ui/app.slint:972
+#: shell/ui/phone.slint:396 apps/novagram/ui/app.slint:972
 msgid "Unblock"
 msgstr ""
 
-#: shell/ui/phone.slint:386 apps/novagram/ui/app.slint:972
+#: shell/ui/phone.slint:396 apps/novagram/ui/app.slint:972
 msgid "Block"
 msgstr ""
 
-#: shell/ui/phone.slint:423
+#: shell/ui/phone.slint:433
 msgid "Delete contact"
 msgstr ""
 
-#: shell/ui/phone.slint:431
+#: shell/ui/phone.slint:441
 msgid "Keep"
 msgstr ""
 
-#: shell/ui/phone.slint:450
+#: shell/ui/phone.slint:460
 msgid "New contact"
 msgstr ""
 
-#: shell/ui/phone.slint:450
+#: shell/ui/phone.slint:460
 msgid "Edit contact"
 msgstr ""
 
-#: shell/ui/phone.slint:490
+#: shell/ui/phone.slint:500
 msgid "Numbers starting with + or 00 keep their own country code"
 msgstr ""
 
-#: shell/ui/phone.slint:501
+#: shell/ui/phone.slint:511
 msgid "Kind of number"
 msgstr ""
 
-#: shell/ui/phone.slint:510
+#: shell/ui/phone.slint:520
 msgid "Number"
 msgstr ""
 
-#: shell/ui/phone.slint:517
+#: shell/ui/phone.slint:527
 msgid "Remove number"
 msgstr ""
 
-#: shell/ui/phone.slint:524
+#: shell/ui/phone.slint:534
 msgid "Add number"
 msgstr ""
 
-#: shell/ui/phone.slint:532
+#: shell/ui/phone.slint:542
 msgid "Country code"
 msgstr ""
 
-#: shell/ui/phone.slint:535
+#: shell/ui/phone.slint:545
 msgid "Search country or code"
 msgstr ""
 
-#: shell/ui/phone.slint:614
+#: shell/ui/phone.slint:624
 msgid "Incoming call, silent"
 msgstr ""
 
-#: shell/ui/phone.slint:614
+#: shell/ui/phone.slint:624
 msgid "Incoming call"
 msgstr ""
 
-#: shell/ui/phone.slint:615
+#: shell/ui/phone.slint:625
 msgid "On hold"
 msgstr ""
 
-#: shell/ui/phone.slint:630 shell/ui/phone.slint:636 apps/novagram/ui/app.slint:1334
+#: shell/ui/phone.slint:640 shell/ui/phone.slint:646 apps/novagram/ui/app.slint:1334
 msgid "Decline"
 msgstr ""
 
-#: shell/ui/phone.slint:649 shell/ui/phone.slint:655 apps/novagram/ui/app.slint:1335
+#: shell/ui/phone.slint:659 shell/ui/phone.slint:665 apps/novagram/ui/app.slint:1335
 msgid "Answer"
 msgstr ""
 
-#: shell/ui/phone.slint:690
+#: shell/ui/phone.slint:700
 msgid "Unmute"
 msgstr ""
 
-#: shell/ui/phone.slint:690 shell/ui/remote.slint:25 apps/novagram/ui/app.slint:1353
+#: shell/ui/phone.slint:700 shell/ui/remote.slint:25 apps/novagram/ui/app.slint:1353
 msgid "Mute"
 msgstr ""
 
-#: shell/ui/phone.slint:692 apps/novagram/ui/app.slint:1354
+#: shell/ui/phone.slint:702 apps/novagram/ui/app.slint:1354
 msgid "Speaker"
 msgstr ""
 
-#: shell/ui/phone.slint:693
+#: shell/ui/phone.slint:703
 msgid "Resume"
 msgstr ""
 
-#: shell/ui/phone.slint:693
+#: shell/ui/phone.slint:703
 msgid "Hold"
 msgstr ""
 
-#: shell/ui/phone.slint:703
+#: shell/ui/phone.slint:713
 msgid "End call"
 msgstr ""
 
-#: shell/ui/phone.slint:711
+#: shell/ui/phone.slint:721
 msgid "Hide keypad"
 msgstr ""
 
@@ -4070,47 +4074,75 @@ msgstr ""
 msgid "Open a folder"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:100
+#: shell/src/ctl_comm.rs:99
 msgid "Missed"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:102
+#: shell/src/ctl_comm.rs:101
 msgid "Incoming"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:103
+#: shell/src/ctl_comm.rs:102
 msgid "Outgoing"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:572
+#: shell/src/ctl_comm.rs:499
+msgid "Choose a contacts file (.vcf)"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:519
+msgid "No phone numbers in this file"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:519
+msgid "No contacts in this file"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:523
+msgid "Import didn't work: try again"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:526
+msgid "These contacts are already here"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:532
+msgid "Contacts added: %1"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:534
+msgid "Contacts added: %1, updated: %2"
+msgstr ""
+
+#: shell/src/ctl_comm.rs:634
 msgid "Number moved from %1"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:730
+#: shell/src/ctl_comm.rs:792
 msgid "Modem not available, message not sent"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:752
+#: shell/src/ctl_comm.rs:814
 msgid "Sending failed"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:852
+#: shell/src/ctl_comm.rs:914
 msgid "Message copied"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:852
+#: shell/src/ctl_comm.rs:914
 msgid "Messages copied"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:599
+#: shell/src/ctl_comm.rs:661
 msgid "Number blocked"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:601
+#: shell/src/ctl_comm.rs:663
 msgid "Number unblocked"
 msgstr ""
 
-#: shell/src/ctl_comm.rs:872
+#: shell/src/ctl_comm.rs:934
 msgid "SIM unlocked"
 msgstr ""
 
@@ -4122,7 +4154,7 @@ msgstr ""
 msgid "Detox on. To leave, hold the button at the bottom"
 msgstr ""
 
-#: shell/src/ctl_files.rs:663
+#: shell/src/ctl_files.rs:728
 msgid "That name can't be used"
 msgstr ""
 
@@ -4786,11 +4818,11 @@ msgstr ""
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr ""
 
-#: shell/src/lib.rs:140
+#: shell/src/lib.rs:141
 msgid "Sesto Calende"
 msgstr ""
 
-#: shell/src/lib.rs:141
+#: shell/src/lib.rs:142
 msgid "Mostly sunny"
 msgstr ""
 

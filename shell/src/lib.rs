@@ -91,6 +91,7 @@ pub mod ctl_audio;
 pub mod sensorproxy;
 pub mod system;
 pub mod update;
+pub mod vcard;
 pub mod web;
 #[cfg(feature = "native")]
 pub mod wl;
