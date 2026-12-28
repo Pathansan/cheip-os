@@ -1156,6 +1156,14 @@ PY
 		[ -x /usr/libexec/cheip/cheip-sleep ] || exit 1
 		hand_over /usr/libexec/cheip/cheip-sleep "$2"
 		;;
+	tapwake)
+		# Two taps on the dark screen turn it on: the touch controller looks
+		# for them by itself
+		case "${2:-}" in on) v=1 ;; off) v=0 ;; *) echo "uso: tapwake on|off" >&2; exit 2 ;; esac
+		for f in /sys/bus/rmi4/devices/*/gestures/double_tap; do
+			[ -w "$f" ] && echo "$v" > "$f"
+		done
+		;;
 	boost)
 		mkdir -p /etc/cheip
 		case "${2:-}" in

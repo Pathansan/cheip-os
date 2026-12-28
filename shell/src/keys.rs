@@ -7,6 +7,8 @@ pub enum Key {
     VolumeDown,
     Power,
     PowerLong,
+    /// Two taps on the dark screen: on, never off
+    Wake,
     /// Power and volume down together: a screenshot
     Screenshot,
     /// Hardware Home key (KEY_HOME, KEY_HOMEPAGE): back to the home screen
@@ -68,16 +70,21 @@ pub fn touch_activity() {
 
 #[cfg(feature = "native")]
 pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
-    use crate::evdev_lite::{enumerate, EV_KEY, KEY_APPSELECT, KEY_BACK, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
+    use crate::evdev_lite::{enumerate, EV_KEY, KEY_APPSELECT, KEY_BACK, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_WAKEUP};
     touch_activity();
     for mut dev in enumerate() {
         if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT)) {
-            // Touchscreen and the rest: only note that the user is there
+            // Touchscreen and the rest: only note that the user is there, and
+            // two taps on the dark screen (Settings > Display & touch)
+            let on_key = on_key.clone();
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || loop {
-                if dev.read_events().is_err() {
-                    return;
-                }
+                let Ok(events) = dev.read_events() else { return };
                 touch_activity();
+                // in a pocket the cloth taps too: not with something before
+                // the glass
+                if events.iter().any(|e| e.kind == EV_KEY && e.code == KEY_WAKEUP && e.value == 1) && !crate::ctl_near::covered_now() {
+                    on_key(Key::Wake);
+                }
             });
             continue;
         }

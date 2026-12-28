@@ -826,6 +826,12 @@ pub fn on_key(k: crate::keys::Key) {
                 g.invoke_close_app();
             }
         }
+        crate::keys::Key::Wake => {
+            if s.screen_off {
+                drop(s);
+                on_key(crate::keys::Key::Power);
+            }
+        }
         // Touch keys beside Home (Galaxy S4): they do not wake the screen,
         // a brush in the pocket must not turn it on
         crate::keys::Key::Back | crate::keys::Key::Recents => {
@@ -4348,6 +4354,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         sysg.set_auto_rotate(rot);
         if rot && s.live {
             crate::ctl_rotate::apply(ui, true);
+        }
+        // the touch controller forgets it with every start of the phone
+        if s.live && pf("tapwake").is_some_and(|v| v > 0.5) {
+            std::thread::spawn(|| crate::system::helper(&["tapwake", "on"]));
         }
         let ab = pf("autobright").map(|v| v > 0.5).unwrap_or(false);
         sysg.set_auto_bright(ab);

@@ -524,13 +524,14 @@ fn shortcut_glyph(ui: &AppWindow, id: &str) -> slint::SharedString {
 struct Hw {
     light: bool,
     accel: bool,
+    tap_wake: bool,
     gps: bool,
 }
 
 /// What this device has, read once (sensors don't come and go)
 fn hw() -> Hw {
     static HW: std::sync::OnceLock<Hw> = std::sync::OnceLock::new();
-    *HW.get_or_init(|| Hw { light: sys::has_light_sensor(), accel: sys::has_accelerometer(), gps: sys::has_gps() })
+    *HW.get_or_init(|| Hw { light: sys::has_light_sensor(), accel: sys::has_accelerometer(), tap_wake: sys::has_tap_wake(), gps: sys::has_gps() })
 }
 
 fn night_label(st: &State) -> String {
@@ -713,23 +714,29 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         }
         // The Display page on screen is drawn by hand in settings.slint: these
         // rows mirror it, so that search finds its entries
-        "display" => ("Display & touch".into(), vec![
-            sl("sl:brightness", "Brightness", ui.global::<Sys>().get_brightness()),
-            sw("x:autobright", "Adaptive brightness", if hw().light { "Follows the light around you" } else { "Bright by day, dim at night" }, pb(st, "autobright", false)),
-            if hw().accel || !st.live { sw("x:autorotate", "Auto-rotate screen", crate::system::dev_str("Apps turn with the phone, the home stays upright"), pb(st, "autorotate", false)) } else { off("Auto-rotate screen", "Needs a sensor driver") },
-            nav("nav:nightlight", "Night Light", &night_label(st), i.get_nightlight_f()),
-            val("", "System navigation", "3-button or gesture navigation"),
-            nav("nav:gestures", "Gestures", "What pressing power twice opens", i.get_gesture_f()),
-            {
-                let d = ui.global::<Sys>().get_display_size().clamp(0, 2);
-                sl("sl:dispsize", &format!("Display size: {}", ["Small", "Default", "Large"][d as usize]), d as f32 / 2.0)
-            },
-            note("Makes everything on the screen smaller or larger"),
-            val("", "Screen timeout", "Turn the screen off after a while"),
-            val("", "Frame rate", "Dynamic, 30 or 60 fps (more on faster screens)"),
-            val("opt:gridcols", "Home grid", &opt(st, "gridcols")),
-            val("opt:iconsize", "Icon size", &opt(st, "iconsize")),
-        ]),
+        "display" => ("Display & touch".into(), {
+            let mut v = vec![
+                sl("sl:brightness", "Brightness", ui.global::<Sys>().get_brightness()),
+                sw("x:autobright", "Adaptive brightness", if hw().light { "Follows the light around you" } else { "Bright by day, dim at night" }, pb(st, "autobright", false)),
+                if hw().accel || !st.live { sw("x:autorotate", "Auto-rotate screen", crate::system::dev_str("Apps turn with the phone, the home stays upright"), pb(st, "autorotate", false)) } else { off("Auto-rotate screen", "Needs a sensor driver") },
+                nav("nav:nightlight", "Night Light", &night_label(st), i.get_nightlight_f()),
+                val("", "System navigation", "3-button or gesture navigation"),
+                nav("nav:gestures", "Gestures", "What pressing power twice opens", i.get_gesture_f()),
+                {
+                    let d = ui.global::<Sys>().get_display_size().clamp(0, 2);
+                    sl("sl:dispsize", &format!("Display size: {}", ["Small", "Default", "Large"][d as usize]), d as f32 / 2.0)
+                },
+                note("Makes everything on the screen smaller or larger"),
+                val("", "Screen timeout", "Turn the screen off after a while"),
+                val("", "Frame rate", "Dynamic, 30 or 60 fps (more on faster screens)"),
+                val("opt:gridcols", "Home grid", &opt(st, "gridcols")),
+                val("opt:iconsize", "Icon size", &opt(st, "iconsize")),
+            ];
+            if hw().tap_wake {
+                v.insert(3, sw("x:tapwake", "Double tap to wake", "Two taps turn the dark screen on", pb(st, "tapwake", false)));
+            }
+            v
+        }),
         "nightlight" => {
             let mut v = vec![
                 sw("p:nightlight", "Use Night Light", "Tints the screen amber, easier on the eyes at night", pb(st, "nightlight", false)),
@@ -1713,6 +1720,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             crate::ctl_bright::set(&ui, on);
         } else if key == "x:autorotate" {
             crate::ctl_rotate::set(&ui, on);
+        } else if key == "x:tapwake" {
+            crate::controller::remember("tapwake", if on { "1" } else { "0" }.into());
+            std::thread::spawn(move || crate::system::helper(&["tapwake", if on { "on" } else { "off" }]));
         } else if key == "usb:files" {
             crate::controller::set_usb_files(&ui, on);
         } else if key == "style:dark" {

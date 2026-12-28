@@ -667,6 +667,12 @@ pub fn has_accelerometer() -> bool {
     iio_has("in_accel") || crate::sensorproxy::has("HasAccelerometer")
 }
 
+/// The touch controller can tell two taps while the screen is off (Synaptics
+/// RMI4 with the gesture patches: Lumia 950 XL)
+pub fn has_tap_wake() -> bool {
+    fs::read_dir("/sys/bus/rmi4/devices").map(|d| d.flatten().any(|e| e.path().join("gestures/double_tap").exists())).unwrap_or(false)
+}
+
 /// A GNSS receiver the kernel exposes
 pub fn has_gps() -> bool {
     fs::read_dir("/dev").map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("gnss"))).unwrap_or(false)

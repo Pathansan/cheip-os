@@ -19,6 +19,8 @@ pub const KEY_HOME: u16 = 102;
 pub const KEY_HOMEPAGE: u16 = 172;
 pub const KEY_MENU: u16 = 139;
 pub const KEY_BACK: u16 = 158;
+/// What a touch controller says after two taps on a dark screen
+pub const KEY_WAKEUP: u16 = 143;
 pub const KEY_APPSELECT: u16 = 0x244;
 
 const LONG: usize = std::mem::size_of::<libc::c_long>();

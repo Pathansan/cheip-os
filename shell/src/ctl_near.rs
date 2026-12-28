@@ -34,6 +34,11 @@ fn sensor() -> Option<std::path::PathBuf> {
         .find(|p| p.exists())
 }
 
+/// Something right before the glass now (no sensor: never)
+pub fn covered_now() -> bool {
+    sensor().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|v| v.trim().parse().ok()).is_some_and(|raw| covered(raw, false))
+}
+
 fn show(near: bool) {
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = ui_handle() {
