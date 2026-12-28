@@ -226,18 +226,33 @@ pub fn with_country(prefix: &str, number: &str) -> String {
         return format!("+{rest}");
     }
     if prefix == "+1" {
-        // 1 555..., and 011 to call abroad
-        if let Some(rest) = n.strip_prefix("011") {
+        // 011 to call abroad: a country and a number, so a long one
+        if let Some(rest) = n.strip_prefix("011").filter(|_| digits >= 13) {
             return format!("+{rest}");
         }
-        if digits == 11 && n.starts_with('1') {
-            return format!("+{n}");
-        }
+        let local = if digits == 11 { n.strip_prefix('1').unwrap_or(&n) } else { n.as_str() };
+        // one that can't be from here (a friend abroad, saved without the
+        // country) stays as it is written: a wrong country is worse
+        return if north_american(local) { format!("+1{local}") } else { n };
     }
     // the 0 in front is only for calls inside the country, but Italy and a
     // few others keep it
-    let n = if matches!(prefix, "+39" | "+378" | "+1") { n.as_str() } else { n.strip_prefix('0').unwrap_or(&n) };
+    let n = if matches!(prefix, "+39" | "+378") { n.as_str() } else { n.strip_prefix('0').unwrap_or(&n) };
     format!("{prefix}{n}")
+}
+
+/// Ten digits; the area code and the exchange start from 2, and an area code
+/// has no 9 in the middle and is not 211, 911...
+fn north_american(n: &str) -> bool {
+    let b = n.as_bytes();
+    b.len() == 10 && b.iter().all(u8::is_ascii_digit) && b[0] >= b'2' && b[1] != b'9' && b[1..3] != *b"11" && b[3] >= b'2'
+}
+
+/// The last ten digits: what a number written with and without its country
+/// has in common
+pub fn tail(number: &str) -> Option<String> {
+    let d: Vec<char> = number.chars().filter(char::is_ascii_digit).collect();
+    (d.len() >= 10).then(|| d[d.len() - 10..].iter().collect())
 }
 
 #[cfg(test)]
@@ -289,8 +304,12 @@ mod tests {
 
     #[test]
     fn countries() {
-        assert_eq!(with_country("+1", "5550100199"), "+15550100199");
-        assert_eq!(with_country("+1", "15550100199"), "+15550100199");
+        assert_eq!(with_country("+1", "5552100199"), "+15552100199");
+        assert_eq!(with_country("+1", "15552100199"), "+15552100199");
+        // not from here: 0 in front, an area code that does not exist
+        assert_eq!(with_country("+1", "09812345678"), "09812345678");
+        assert_eq!(with_country("+1", "01123456789"), "01123456789");
+        assert_eq!(with_country("+1", "9912345678"), "9912345678");
         assert_eq!(with_country("+1", "011393331234567"), "+393331234567");
         assert_eq!(with_country("+44", "07700900123"), "+447700900123");
         assert_eq!(with_country("+39", "0255501234"), "+390255501234");

@@ -610,6 +610,16 @@ impl Store {
                 at.entry(number_key(&n.number)).or_insert(i);
             }
         }
+        // one person is often there twice, with the country and without: the
+        // number that has it tells the country of the other
+        let mut whole: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for n in self.data.contacts.iter().flat_map(|c| &c.numbers).chain(cards.iter().flat_map(|c| &c.numbers)) {
+            if n.number.starts_with('+') {
+                if let Some(t) = crate::vcard::tail(&n.number) {
+                    whole.entry(t).or_insert_with(|| n.number.clone());
+                }
+            }
+        }
         let before = self.data.contacts.len();
         let mut grown = std::collections::HashSet::new();
         for card in cards {
@@ -617,7 +627,8 @@ impl Store {
             let mut keys: Vec<String> = Vec::new();
             let mut owner = None;
             for n in &card.numbers {
-                let full = crate::vcard::with_country(prefix, &n.number);
+                let twin = if n.number.starts_with('+') { None } else { crate::vcard::tail(&n.number).and_then(|t| whole.get(&t)) };
+                let full = twin.cloned().unwrap_or_else(|| crate::vcard::with_country(prefix, &n.number));
                 let key = number_key(&full);
                 if let Some(i) = at.get(&key) {
                     owner = owner.or(Some(*i));
@@ -861,25 +872,28 @@ mod tests {
     fn import_adds_without_losing() {
         use crate::vcard::Card;
         let mut s = Store::memory(Data::default());
-        s.save_contact("", "Mum", &[PhoneNumber::new("+15550100001", "mobile")]);
+        s.save_contact("", "Mum", &[PhoneNumber::new("+15552100001", "mobile")]);
         let card = |name: &str, n: &[&str]| Card { name: name.into(), numbers: n.iter().map(|x| PhoneNumber::new(x, "mobile")).collect() };
         let file = [
-            card("Mother", &["(555) 010-0001", "5550100002"]),
-            card("bob", &["5550100003", "+1 555 010 0003"]),
-            card("Bob again", &["15550100003"]),
+            card("Mother", &["(555) 210-0001", "5552100002"]),
+            card("bob", &["5552100003", "+1 555 210 0003"]),
+            card("Bob again", &["15552100003"]),
             card("Al", &["+393331234567"]),
         ];
         let d = s.import_contacts(&file, "+1");
         assert_eq!(d, Imported { added: 2, updated: 1, known: 0 });
         // her name here stays, the second number comes in
-        let mum = s.contact("+15550100002").unwrap();
+        let mum = s.contact("+15552100002").unwrap();
         assert_eq!((mum.name.as_str(), mum.numbers.len()), ("Mum", 2));
-        assert_eq!(s.contact("5550100003").unwrap().numbers.len(), 1);
+        assert_eq!(s.contact("5552100003").unwrap().numbers.len(), 1);
         assert_eq!(s.data.contacts.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Al", "bob", "Mum"]);
         // the same file again changes nothing
         let saved = s.data.contacts.clone();
         assert_eq!(s.import_contacts(&file, "+1"), Imported { added: 0, updated: 0, known: 4 });
         assert_eq!(s.data.contacts, saved);
+        // the same number without its country, or with a 0 in front
+        s.save_contact("", "Ravi", &[PhoneNumber::new("+919812345678", "mobile")]);
+        assert_eq!(s.import_contacts(&[card("Ravi", &["09812345678", "9812345678"])], "+1"), Imported { added: 0, updated: 0, known: 1 });
     }
 
     #[test]
