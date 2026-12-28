@@ -1,3 +1,4 @@
+import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Msg, Phone, Shell, ThreadRow, ContactLabel } from "data.slint";
 import { Icon, Icons, StatusBar, RoundButton, Title, Avatar, Field, Fab, EmptyState, AppGear, PillButton } from "components.slint";
@@ -346,9 +347,9 @@ export component MessagesApp inherits Rectangle {
         if root.composing: Rectangle {
             y: 84px; height: th.height - 84px - th.bar-h;
             background: Theme.surface;
-            pf := Flickable {
+            pf := Rectangle {
                 x: 16px; width: parent.width - 32px; height: parent.height;
-                content-height: (Msg.picks.length + (root.typed-number ? 1 : 0)) * 70px + 16px;
+                property <length> top: root.typed-number ? 70px : 0px;
                 if root.typed-number: Rectangle {
                     y: 0; height: 66px; width: pf.width; border-radius: 28px;
                     background: nt.pressed ? Theme.container-highest : Theme.primary-container;
@@ -359,23 +360,30 @@ export component MessagesApp inherits Rectangle {
                     Text { x: 72px; width: pf.width - 88px; overflow: elide; text: @tr("Send to ") + root.to-number; color: Theme.on-primary-container; font-family: Theme.body; font-size: 16px; font-weight: 600; vertical-alignment: center; }
                     nt := TouchArea { clicked => { Msg.open-thread(root.to-number); root.composing = false; } }
                 }
-                for c[i] in Msg.picks: Rectangle {
-                    y: (i + (root.typed-number ? 1 : 0)) * 70px; height: 66px; width: pf.width;
-                    border-top-left-radius: i == 0 ? 28px : 6px;
-                    border-top-right-radius: i == 0 ? 28px : 6px;
-                    border-bottom-left-radius: i == Msg.picks.length - 1 ? 28px : 6px;
-                    border-bottom-right-radius: i == Msg.picks.length - 1 ? 28px : 6px;
-                    background: pt.pressed ? Theme.container-highest : Theme.container-high;
-                    Avatar { x: 14px; y: 11px; initial: c.initial; size: 44px; hue: i; }
-                    VerticalLayout {
-                        x: 72px; width: pf.width - 88px; alignment: center; spacing: 2px;
-                        Text { text: c.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; overflow: elide; }
-                        Text {
-                            text: (c.numbers.length > 1 ? ContactLabel.text(c.label) + "  ·  " : "") + c.number;
-                            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
+                // only the rows on the screen exist
+                ListView {
+                    y: pf.top; width: pf.width; height: pf.height - pf.top;
+                    for c[i] in Msg.picks: Rectangle {
+                        height: i == Msg.picks.length - 1 ? 82px : 70px;
+                        Rectangle {
+                            y: 0; height: 66px; width: pf.width;
+                            border-top-left-radius: i == 0 ? 28px : 6px;
+                            border-top-right-radius: i == 0 ? 28px : 6px;
+                            border-bottom-left-radius: i == Msg.picks.length - 1 ? 28px : 6px;
+                            border-bottom-right-radius: i == Msg.picks.length - 1 ? 28px : 6px;
+                            background: pt.pressed ? Theme.container-highest : Theme.container-high;
+                            Avatar { x: 14px; y: 11px; initial: c.initial; size: 44px; hue: i; }
+                            VerticalLayout {
+                                x: 72px; width: pf.width - 88px; alignment: center; spacing: 2px;
+                                Text { text: c.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; overflow: elide; }
+                                Text {
+                                    text: (c.numbers.length > 1 ? ContactLabel.text(c.label) + "  ·  " : "") + c.number;
+                                    color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
+                                }
+                            }
+                            pt := TouchArea { clicked => { Msg.open-thread(c.number); root.composing = false; } }
                         }
                     }
-                    pt := TouchArea { clicked => { Msg.open-thread(c.number); root.composing = false; } }
                 }
             }
             if Msg.picks.length == 0 && root.to-number == "": EmptyState {

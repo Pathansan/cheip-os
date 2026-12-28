@@ -278,7 +278,35 @@ fn main() {
             ui.global::<Phone>().set_contacts(Default::default());
             ctx.advance(300);
             ctx.shot("contacts-empty");
+            // a full address book, after a swipe: rows, headers, no holes
+            let many: Vec<ContactRow> = (0..400)
+                .map(|i| {
+                    let l = char::from(b'A' + (i / 16) as u8).to_string();
+                    let name = format!("{l}nna {i}");
+                    let number = format!("+3933300{i:05}");
+                    ContactRow { name: name.into(), number: number.into(), initial: l.clone().into(), section: if i % 16 == 0 { l.into() } else { "".into() }, first: i % 16 == 0, last: i % 16 == 15, ..Default::default() }
+                })
+                .collect();
+            ui.global::<Phone>().set_contacts(slint::ModelRc::new(slint::VecModel::from(many)));
+            ctx.advance(300);
+            let b = slint::platform::PointerEventButton::Left;
+            for _ in 0..3 {
+                let at = |f: f32| slint::LogicalPosition::new(w / 2.0, h * f);
+                window.dispatch_event(WindowEvent::PointerPressed { position: at(0.75), button: b });
+                for k in 1..=8 {
+                    window.dispatch_event(WindowEvent::PointerMoved { position: at(0.75 - 0.06 * k as f32) });
+                    ctx.advance(16);
+                }
+                window.dispatch_event(WindowEvent::PointerReleased { position: at(0.27), button: b });
+                ctx.advance(700);
+            }
+            ctx.shot("contacts-many");
             ui.global::<Phone>().set_contacts(all);
+            ctx.advance(300);
+            // back to the top of the list
+            ui.global::<Phone>().set_tab(0);
+            ctx.advance(300);
+            ui.global::<Phone>().set_tab(2);
             ctx.advance(300);
         }
         // Marco, the favorite: the first row, with two numbers

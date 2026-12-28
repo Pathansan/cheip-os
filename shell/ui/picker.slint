@@ -81,7 +81,8 @@ export component PickSheet inherits Rectangle {
                 Text { text: @tr("Cancel"); color: Theme.primary; font-family: Theme.body; font-size: 15px; font-weight: 600; }
                 cn := TouchArea { clicked => { Pick.cancel(); } }
             }
-            Rectangle {
+            // one file: the tap on it is the choice
+            if Pick.folder-mode || Pick.multiple: Rectangle {
                 property <bool> ready: Pick.folder-mode || Pick.chosen > 0;
                 width: Pick.folder-mode ? 160px : 130px; border-radius: 24px;
                 background: !self.ready ? Theme.container-highest : ok.pressed ? Theme.primary.darker(0.15) : Theme.primary;
