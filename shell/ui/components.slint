@@ -157,11 +157,13 @@ export component StatusBar inherits Rectangle {
         // apps with notifications, as on Android (at most four, then a dot)
         // in Detox only the apps that may still reach you (filtered in Rust)
         if root.notifs: HorizontalLayout {
-            padding-left: 4px; spacing: 5px;
+            padding-left: 4px; spacing: 5px; horizontal-stretch: 0;
             for g[i] in Sys.notif-icons: Icon { visible: i < 4; width: i < 4 ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; }
             if Sys.notif-icons.length > 4: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
         }
-        Rectangle { }
+        // the only thing that takes the free space: the rest stays at the right
+        // edge (a layout with a text in it stretches too, unless told not to)
+        Rectangle { horizontal-stretch: 1; }
         if Sys.ringer == 1: Icon { d: Icons.vibrate-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.ringer == 2: Icon { d: Icons.bell-off-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 15px; tint: root.fg; y: 6.5px; }
@@ -169,7 +171,7 @@ export component StatusBar inherits Rectangle {
         if Sys.bt-connected: Icon { d: Icons.bluetooth-f; size: 15px; tint: root.fg; y: 6.5px; }
         // mobile network: the generation, then four bars like Android
         if Sys.has-cell: HorizontalLayout {
-            spacing: 2px;
+            spacing: 2px; horizontal-stretch: 0;
             if Sys.cell-tech != "": Text { text: Sys.cell-tech; color: root.fg; font-family: Theme.body; font-size: 10px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle {
                 width: 15px; height: 28px;
