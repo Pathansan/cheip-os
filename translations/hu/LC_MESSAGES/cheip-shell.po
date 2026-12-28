@@ -194,7 +194,7 @@ msgstr "Zene"
 msgid "Looking for your songs…"
 msgstr "Zenék keresése…"
 
-#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:493
+#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:501
 msgid "Shuffle"
 msgstr "Véletlen sorrend"
 
@@ -442,7 +442,7 @@ msgstr "Összes kijelölése"
 msgid "Empty folder. Paste here, or open another one"
 msgstr "Üres mappa. Illeszd be ide, vagy nyiss meg egy másikat."
 
-#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:445
+#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:452
 msgid "Nothing here"
 msgstr "Itt nincs semmi"
 
@@ -522,7 +522,7 @@ msgstr "Frissítés…"
 msgid "Installing…"
 msgstr "Telepítés…"
 
-#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:505
+#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:513
 msgid "Try again"
 msgstr "Próbáld újra"
 
@@ -2574,7 +2574,7 @@ msgstr "Csevegések"
 msgid "Groups"
 msgstr "Csoportok"
 
-#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:560
+#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:568
 msgid "Channels"
 msgstr "Csatornák"
 
@@ -2990,187 +2990,187 @@ msgstr "A fájl nem mentett módosításokat tartalmaz."
 msgid "Discard"
 msgstr "Elvetés"
 
-#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:649
+#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:657
 msgid "Sound"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:311 apps/pipe/ui/app.slint:359
+#: apps/pipe/ui/app.slint:312 apps/pipe/ui/app.slint:360
 msgid "likes"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:326 apps/pipe/ui/app.slint:479
+#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:487
 msgid "Following"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:326 apps/pipe/ui/app.slint:479
+#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:487
 msgid "Follow"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:334 apps/pipe/ui/app.slint:492
+#: apps/pipe/ui/app.slint:335 apps/pipe/ui/app.slint:500
 msgid "Sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:335 apps/pipe/ui/app.slint:610 apps/pipe/ui/app.slint:647
+#: apps/pipe/ui/app.slint:336 apps/pipe/ui/app.slint:618 apps/pipe/ui/app.slint:655
 msgid "Download"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:342
+#: apps/pipe/ui/app.slint:343
 msgid "Related"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:342
+#: apps/pipe/ui/app.slint:343
 msgid "Comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:342
+#: apps/pipe/ui/app.slint:343
 msgid "About"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:359
+#: apps/pipe/ui/app.slint:360
 msgid "replies"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:362
+#: apps/pipe/ui/app.slint:363
 msgid "No comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:366
+#: apps/pipe/ui/app.slint:367
 msgid "More comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:419 apps/pipe/ui/app.slint:655
+#: apps/pipe/ui/app.slint:421 apps/pipe/ui/app.slint:663
 msgid "Picture"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:424
-msgid "Smaller pictures play more smoothly. Downloads take the same size."
+#: apps/pipe/ui/app.slint:431
+msgid "Smaller pictures use less data. Downloads take the same size."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:425
+#: apps/pipe/ui/app.slint:432
 msgid "Go on with a related video"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:425
+#: apps/pipe/ui/app.slint:432
 msgid "When a video ends"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:426
+#: apps/pipe/ui/app.slint:433
 msgid "Keep playing out of sight"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:426
-msgid "The sound goes on, the picture rests"
+#: apps/pipe/ui/app.slint:433
+msgid "Only the sound goes on"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:427
+#: apps/pipe/ui/app.slint:434
 msgid "Remember what I watch"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:427
+#: apps/pipe/ui/app.slint:434
 msgid "On this phone only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:428
+#: apps/pipe/ui/app.slint:435
 msgid "Delete the history"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:428
+#: apps/pipe/ui/app.slint:435
 msgid "Watched videos and searches"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:429
+#: apps/pipe/ui/app.slint:436
 msgid "Bring in channels"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:429
+#: apps/pipe/ui/app.slint:436
 msgid "From NewPipe or Google Takeout"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:430
+#: apps/pipe/ui/app.slint:437
 msgid "Save my channels to a file"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:430
+#: apps/pipe/ui/app.slint:437
 msgid "NewPipe can read it"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:431
+#: apps/pipe/ui/app.slint:438
 msgid "No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:445
+#: apps/pipe/ui/app.slint:452
 msgid "No downloads yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:445
+#: apps/pipe/ui/app.slint:452
 msgid "No channels yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:446
+#: apps/pipe/ui/app.slint:453
 msgid "Follow one, or bring yours in from Settings"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:458
+#: apps/pipe/ui/app.slint:466
 msgid "New videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:459
+#: apps/pipe/ui/app.slint:467
 msgid "Live now"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:484 apps/pipe/ui/app.slint:560
+#: apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:492 apps/pipe/ui/app.slint:568
 msgid "Videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:465 apps/pipe/ui/app.slint:484
+#: apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:492
 msgid "Playlists"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:484
+#: apps/pipe/ui/app.slint:492
 msgid "Live"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:491
+#: apps/pipe/ui/app.slint:499
 msgid "Play all"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:550 apps/pipe/ui/app.slint:582
+#: apps/pipe/ui/app.slint:558 apps/pipe/ui/app.slint:590
 msgid "Search YouTube"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:560
+#: apps/pipe/ui/app.slint:568
 msgid "Library"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:607
+#: apps/pipe/ui/app.slint:615
 msgid "Play the sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:608
+#: apps/pipe/ui/app.slint:616
 msgid "Add to the queue"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:609 apps/pipe/ui/app.slint:620
+#: apps/pipe/ui/app.slint:617 apps/pipe/ui/app.slint:628
 msgid "Save in a playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:611
+#: apps/pipe/ui/app.slint:619
 msgid "Go to the channel"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:613
+#: apps/pipe/ui/app.slint:621
 msgid "Remove from this list"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:623 apps/pipe/ui/app.slint:631 apps/pipe/src/ui.rs:389
+#: apps/pipe/ui/app.slint:631 apps/pipe/ui/app.slint:639 apps/pipe/src/ui.rs:389
 msgid "New playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:638
+#: apps/pipe/ui/app.slint:646
 msgid "Create"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:648 apps/novagram/src/tg.rs:355
+#: apps/pipe/ui/app.slint:656 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr "Videó"
 

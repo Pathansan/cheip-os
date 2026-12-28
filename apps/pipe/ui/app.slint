@@ -301,6 +301,7 @@ component VideoPage inherits Rectangle {
     moving := Timer { interval: 400ms; running: false; triggered => { self.running = false; } }
     fl := Flickable {
         width: parent.width; height: parent.height;
+        content-width: self.width;
         content-height: head.height + (PipeG.vtab == 0 ? rl.height + tl.height : PipeG.vtab == 1 ? cl.preferred-height + 24px : ab.preferred-height + 40px);
         changed content-y => { PipeG.scrolled = -self.content-y / 1px; moving.running = true; moving.restart(); }
         property <string> which: PipeG.vtitle;
@@ -415,15 +416,21 @@ component Line inherits Rectangle {
 }
 
 component SettingsPage inherits Flickable {
+    content-width: self.width;
     content-height: 640px;
     T { x: 22px; y: 8px; text: @tr("Picture"); color: Theme.primary; font-size: 14px; font-weight: 600; }
-    HorizontalLayout {
-        x: 20px; y: 34px; height: 36px; spacing: 8px; width: self.preferred-width;
-        for q in PipeG.best > 480 ? [240, 360, 480, 720, 1080] : [144, 240, 360, 480]: Chip { label: q + "p"; selected: PipeG.quality == q; clicked => { PipeG.setting("quality", q); } }
+    // the sizes scroll by themselves, the page stays; the chosen one is in sight
+    Flickable {
+        x: 0; y: 34px; width: parent.width; height: 36px; content-width: qs.preferred-width; content-height: 36px;
+        init => { if (PipeG.quality > 480) { self.content-x = min(0px, self.width - self.content-width); } }
+        qs := HorizontalLayout {
+            padding-left: 20px; padding-right: 20px; spacing: 8px;
+            for q in PipeG.best > 480 ? [240, 360, 480, 720, 1080] : [144, 240, 360, 480]: Chip { label: q + "p"; selected: PipeG.quality == q; clicked => { PipeG.setting("quality", q); } }
+        }
     }
-    T { x: 22px; y: 78px; width: parent.width - 44px; height: 36px; wrap: word-wrap; text: @tr("Smaller pictures play more smoothly. Downloads take the same size."); color: Theme.on-surface-variant; font-size: 13px; }
+    T { x: 22px; y: 78px; width: parent.width - 44px; height: 36px; wrap: word-wrap; text: @tr("Smaller pictures use less data. Downloads take the same size."); color: Theme.on-surface-variant; font-size: 13px; }
     Line { x: 0; y: 122px; width: parent.width; icon: Icons.play; title: @tr("Go on with a related video"); hint: @tr("When a video ends"); has-switch: true; on: PipeG.autoplay; clicked => { PipeG.setting("autoplay", PipeG.autoplay ? 0 : 1); } }
-    Line { x: 0; y: 190px; width: parent.width; icon: Icons.music; title: @tr("Keep playing out of sight"); hint: @tr("The sound goes on, the picture rests"); has-switch: true; on: PipeG.background; clicked => { PipeG.setting("background", PipeG.background ? 0 : 1); } }
+    Line { x: 0; y: 190px; width: parent.width; icon: Icons.music; title: @tr("Keep playing out of sight"); hint: @tr("Only the sound goes on"); has-switch: true; on: PipeG.background; clicked => { PipeG.setting("background", PipeG.background ? 0 : 1); } }
     Line { x: 0; y: 258px; width: parent.width; icon: Icons.history; title: @tr("Remember what I watch"); hint: @tr("On this phone only"); has-switch: true; on: PipeG.history-on; clicked => { PipeG.setting("history", PipeG.history-on ? 0 : 1); } }
     Line { x: 0; y: 326px; width: parent.width; icon: Icons.trash; title: @tr("Delete the history"); hint: @tr("Watched videos and searches"); clicked => { PipeG.setting("forget", 0); } }
     Line { x: 0; y: 394px; width: parent.width; icon: Icons.download; title: @tr("Bring in channels"); hint: @tr("From NewPipe or Google Takeout"); clicked => { PipeG.setting("import", 0); } }
@@ -447,6 +454,7 @@ component ListPage inherits Rectangle {
     }
     fl := Flickable {
         width: parent.width; height: parent.height;
+        content-width: self.width;
         content-height: max(self.height, root.hh + PipeG.rows.length * 92px + tail.height);
         changed content-y => {
             PipeG.scrolled = -self.content-y / 1px;

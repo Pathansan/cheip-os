@@ -1972,6 +1972,9 @@ pub fn demo(ui: &Win, mode: &str) {
         "settings" => {
             home_tab(ui, 0);
             push(ui, View::new(Page::Settings, "", "Settings"));
+            // the longest row of sizes, the last one chosen
+            g.set_best(1080);
+            g.set_quality(1080);
         }
         "video" | "full" | "comments" | "menu" => {
             home_tab(ui, 0);
