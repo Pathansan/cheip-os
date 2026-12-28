@@ -1,0 +1,172 @@
+#!/usr/bin/python3
+"""Lumia 950 XL: bring the SIM card into service.
+
+This modem waits for its client at two points where others do not:
+ - a USIM at "check personalization" goes on only after UIM Subscription OK
+ - it looks for a network only after it was told which slots are in use
+   (NAS dual standby preference)
+Both found in the LineageOS port by giannoccarol (radio/src/RadioSim.cpp and
+Qmi.cpp). Works beside ModemManager through qmi-proxy and sleeps until the
+modem reports a change of the card. Never logs card numbers.
+"""
+import socket, struct, subprocess, sys, time
+
+DEV = "/dev/wwan0qmi0"
+CTL, WDS, NAS, UIM = 0, 0x01, 0x03, 0x0B
+PRESENT, SIM, USIM = 1, 1, 2
+CHECK_PERSO, PERSO_READY = 4, 2
+PIN_VERIFIED, PIN_OFF = 2, 3
+
+
+def log(t):
+    print(t, flush=True)
+    subprocess.run(["logger", "-t", "cityman-sim", t], check=False)
+
+
+def tlv(t, v):
+    return struct.pack("<BH", t, len(v)) + v
+
+
+class Qmi:
+    def __init__(self):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect("\0qmi-proxy")
+        self.buf, self.txn, self.cid, self.event = b"", 0, {CTL: 0}, False
+        self.call(CTL, 0xFF00, tlv(1, DEV.encode()))
+        for svc in (WDS, NAS, UIM):
+            self.cid[svc] = self.call(CTL, 0x0022, tlv(1, bytes([svc])))[1][1]
+
+    def frame(self, wait):
+        """One message: (service, kind, message, tlvs)"""
+        self.s.settimeout(wait)
+        while len(self.buf) < 3 or len(self.buf) < 1 + struct.unpack("<H", self.buf[1:3])[0]:
+            d = self.s.recv(4096)
+            if not d:
+                raise OSError("qmi-proxy is gone")
+            self.buf += d
+        n = 1 + struct.unpack("<H", self.buf[1:3])[0]
+        f, self.buf = self.buf[:n], self.buf[n:]
+        svc, kind, off = f[4], f[6], 8 if f[4] == CTL else 9
+        txn = f[7] if svc == CTL else struct.unpack("<H", f[7:9])[0]
+        msg, p, out = struct.unpack("<H", f[off:off + 2])[0], off + 4, {}
+        while p + 3 <= len(f):
+            t, l = struct.unpack("<BH", f[p:p + 3])
+            out[t] = f[p + 3:p + 3 + l]
+            p += 3 + l
+        if svc == UIM and kind & 4 and msg == 0x0032:
+            self.event = True
+        return svc, txn, kind, msg, out
+
+    def call(self, svc, msg, tlvs=b""):
+        self.txn = self.txn % 250 + 1
+        txn = self.txn
+        sdu = struct.pack("<BB" if svc == CTL else "<BH", 0, txn) + struct.pack("<HH", msg, len(tlvs)) + tlvs
+        self.s.sendall(struct.pack("<BHBBB", 1, len(sdu) + 5, 0, svc, self.cid[svc]) + sdu)
+        end = time.monotonic() + 15
+        while True:
+            s, t, kind, m, out = self.frame(max(0.1, end - time.monotonic()))
+            if (s, t, m) == (svc, txn, msg) and not kind & 4:
+                break
+        res, err = struct.unpack("<HH", out.get(2, b"\1\0\xff\xff")[:4])
+        if res:
+            raise ValueError("message %02x/%04x: error %d" % (svc, msg, err))
+        return out
+
+
+def cards(v):
+    """Card status: (primary session, [(state, [(type, state, perso, aid, pin1)])])"""
+    gw, n, p, out = struct.unpack("<H", v[:2])[0], v[8], 9, []
+    for _ in range(n):
+        state, napp, p, apps = v[p], v[p + 5], p + 6, []
+        for _ in range(napp):
+            typ, st, perso, ln = v[p], v[p + 1], v[p + 2], v[p + 6]
+            aid = v[p + 7:p + 7 + ln]
+            p += 7 + ln
+            apps.append((typ, st, perso, aid, v[p + 1]))
+            p += 7
+        out.append((state, apps))
+    return gw, out
+
+
+def step(q):
+    """Do what the card is waiting for. True: something was sent"""
+    gw, slots = cards(q.call(UIM, 0x002F)[0x10])
+    if not slots or slots[0][0] != PRESENT:
+        return False
+    apps = slots[0][1]
+    if gw == 0xFFFF or gw >> 8 != 0:
+        for want in (USIM, SIM):
+            for typ, st, perso, aid, pin1 in apps:
+                if typ == want:
+                    q.call(UIM, 0x0038, tlv(1, b"\0\1") + tlv(0x10, bytes([1, len(aid)]) + aid))
+                    log("SIM application selected")
+                    return True
+        return False
+    if gw & 0xFF >= len(apps):
+        return False
+    typ, st, perso, aid, pin1 = apps[gw & 0xFF]
+    if st == CHECK_PERSO and perso == PERSO_READY and pin1 in (PIN_VERIFIED, PIN_OFF):
+        q.call(UIM, 0x0040, tlv(1, b"\0\0") + tlv(2, b"\1"))
+        log("subscription accepted")
+        return True
+    return False
+
+
+def settle(q):
+    # a few tries for each change of the card, not for ever
+    for _ in range(6):
+        try:
+            if not step(q):
+                return
+        except ValueError as e:
+            log(str(e))
+        time.sleep(1)
+
+
+def attach_apn(q):
+    """The modem's own settings ask 4G for the APN of a Chinese network, which
+    every other network refuses: an empty one takes what the network gives.
+    The change lives until the next start (rmtfs keeps nothing)"""
+    try:
+        if q.call(WDS, 0x002B, tlv(1, b"\0\1")).get(0x14) == b"cmnet":
+            q.call(WDS, 0x0028, tlv(1, b"\0\1") + tlv(0x14, b""))
+            log("4G: the network chooses the APN")
+    except ValueError as e:
+        log(str(e))
+
+
+def run(once):
+    # starts qmi-proxy when it is not there yet
+    subprocess.run(["qmicli", "-p", "-d", DEV, "--uim-noop"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=30, check=False)
+    q = Qmi()
+    q.call(UIM, 0x002E, tlv(1, struct.pack("<I", 1)))
+    try:
+        q.call(NAS, 0x004B, tlv(0x14, struct.pack("<Q", 1)))
+        log("slot 1 in use")
+    except ValueError as e:
+        log(str(e))
+    attach_apn(q)
+    settle(q)
+    if once:
+        for svc in (WDS, NAS, UIM):
+            q.call(CTL, 0x0023, tlv(1, bytes([svc, q.cid[svc]])))
+        return
+    while True:
+        if not q.event:
+            q.frame(None)
+            continue
+        q.event = False
+        settle(q)
+
+
+if __name__ == "__main__":
+    if "--once" in sys.argv:
+        run(True)
+    else:
+        while True:
+            try:
+                run(False)
+            except (OSError, ValueError, IndexError, KeyError, struct.error, subprocess.SubprocessError) as e:
+                log("again in 20 s: %s" % e)
+            time.sleep(20)
