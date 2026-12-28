@@ -509,7 +509,12 @@ export component SettingsApp inherits Rectangle {
         SwitchItem { label: @tr("Charging sound"); detail: @tr("When you plug in the charger"); on: Sys.snd-charge; toggled(v) => { Sys.pref("snd_charge", v ? 1 : 0); } }
         SwitchItem { label: @tr("Low battery alert"); detail: @tr("A sound with the low battery warning"); on: Sys.snd-lowbat; toggled(v) => { Sys.pref("snd_lowbat", v ? 1 : 0); } }
         SwitchItem { label: @tr("Screen lock sound"); detail: @tr("Power key on and off"); on: Sys.snd-lock; toggled(v) => { Sys.pref("snd_lock", v ? 1 : 0); } }
-        SwitchItem { last: true; label: @tr("Touch vibration"); detail: @tr("A light buzz on buttons and switches"); on: Sys.touch-vib; toggled(v) => { Sys.touch-vib = v; Sys.pref("touchvib", v ? 1 : 0); } }
+        SwitchItem { label: @tr("Touch vibration"); detail: @tr("A light buzz on buttons and switches"); on: Sys.touch-vib; toggled(v) => { Sys.touch-vib = v; Sys.pref("touchvib", v ? 1 : 0); } }
+        GroupItem {
+            last: true; height: 112px;
+            Text { x: 20px; y: 14px; width: parent.width - 40px; overflow: elide; text: @tr("Vibration strength"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; }
+            Segmented { x: 16px; y: 50px; width: parent.width - 32px; items: [@tr("Light"), @tr("Medium"), @tr("Strong")]; selected: Sys.vib-level; picked(i) => { Sys.pref("vib_level", i); Sys.try-tick(); } }
+        }
     }
 
     Page {
@@ -522,6 +527,18 @@ export component SettingsApp inherits Rectangle {
         Header { text: @tr("   Typing"); }
         SwitchItem { first: true; label: @tr("Vibrate on keypress"); detail: @tr("A light tick on every key"); on: Sys.kbd-vibrate; toggled(v) => { Sys.pref("kbd_vibrate", v ? 1 : 0); } }
         SwitchItem { last: true; label: @tr("Popup on keypress"); detail: @tr("Show the letter above your finger"); on: Kbd.preview; toggled(v) => { Sys.pref("kbd_preview", v ? 1 : 0); } }
+        Header { text: @tr("   Height"); }
+        GroupItem {
+            first: true; height: 112px;
+            Text { x: 20px; y: 14px; width: parent.width - 150px; overflow: elide; text: @tr("Keyboard height"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+            Text { x: parent.width - 100px; y: 14px; width: 80px; horizontal-alignment: right; text: Kbd.size + "%"; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+            // 80 to 140 percent in steps of 5; an open keyboard follows the finger
+            Slider { x: 16px; y: 44px; width: parent.width - 32px; track: 48px; icon: Icons.keyboard; value: (Kbd.size - 80) / 60; changed(v) => { Kbd.size = 80 + round(v * 12) * 5; } released(v) => { Kbd.size = 80 + round(v * 12) * 5; Sys.pref("kbd_size", Kbd.size); } }
+        }
+        GroupItem {
+            last: true; height: 76px;
+            Field { x: 12px; y: 12px; width: parent.width - 24px; placeholder: @tr("Tap here to try it"); }
+        }
     }
 
     Page {

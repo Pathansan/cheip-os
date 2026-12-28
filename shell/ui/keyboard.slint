@@ -18,6 +18,8 @@ export global Kbd {
     in-out property <length> kw: 400px;
     // Settings > Keyboard
     in-out property <bool> preview: true;
+    // the height of the keys, in percent
+    in-out property <int> size: 100;
     // the last texts copied, newest first (at most 5)
     in property <[string]> clips;
     // after Select all: Copy and Cut show until the next key
@@ -235,7 +237,8 @@ export component Keyboard inherits Rectangle {
     // above stay in view
     in property <bool> compact: false;
     property <length> bar-h: root.compact ? 32px : 40px;
-    property <length> key-h: root.compact ? 34px : 50px;
+    // the chosen height; sideways there is room for a little more only
+    property <length> key-h: root.compact ? 34px * min(Kbd.size, 115) / 100 : 50px * Kbd.size / 100;
     property <length> gap: root.compact ? 5px : 8px;
     background: Theme.container;
     init => { Kbd.kw = root.width; }

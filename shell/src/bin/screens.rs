@@ -891,6 +891,17 @@ fn main() {
         ctx.shot("settings-lock-setpin");
         set.set_lock_setup_open(false);
         ctx.advance(300);
+        set.invoke_open_page("keyboard".into());
+        ctx.advance(700);
+        ctx.shot("settings-keyboard");
+        ui.global::<cheip_shell::Kbd>().set_size(140);
+        shell.set_wl_app(true);
+        shell.set_wl_kb(true);
+        ctx.advance(900);
+        ctx.shot("settings-keyboard-tall");
+        shell.set_wl_kb(false);
+        shell.set_wl_app(false);
+        ui.global::<cheip_shell::Kbd>().set_size(100);
         set.invoke_open_page("display".into());
         ctx.advance(700);
         ctx.shot("settings-display");

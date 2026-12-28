@@ -2905,6 +2905,11 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
         "snd_lock" => s.set_snd_lock(v != 0),
         "kbd_vibrate" => s.set_kbd_vibrate(v != 0),
         "touchvib" => s.set_touch_vib(v != 0),
+        "vib_level" => {
+            s.set_vib_level(v.clamp(0, 2));
+            crate::feedback::set_strength(v.clamp(0, 2) as u8);
+        }
+        "kbd_size" => ui.global::<Kbd>().set_size(v.clamp(80, 140)),
         "vibrate_ring" => s.set_vibrate_on_ring(v != 0),
         "kbd_preview" => ui.global::<Kbd>().set_preview(v != 0),
         "boost" => s.set_boost(v != 0),
@@ -3226,6 +3231,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             }
         });
         let w = ui.as_weak();
+        ui.global::<Sys>().on_try_tick(|| crate::feedback::vibrate(7));
         ui.global::<Kbd>().on_click(move || {
             if let Some(ui) = w.upgrade() {
                 if ui.global::<Sys>().get_kbd_vibrate() {

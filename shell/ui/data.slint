@@ -87,6 +87,8 @@ export global Sys {
     in-out property <bool> snd-lowbat: true;
     in-out property <bool> snd-lock: true;
     in-out property <bool> kbd-vibrate: false;
+    // how strong the ticks of buttons and keys are: 0 light, 1 medium, 2 strong
+    in-out property <int> vib-level: 1;
     in-out property <bool> boost: false;
     // Battery page: estimates, health, cycles; Battery Saver automation
     in property <string> bat-time: "";
@@ -158,6 +160,8 @@ export global Sys {
     in-out property <bool> h24-on: true;
     callback set-h24(bool);
     callback pref(string, int);
+    // one tick, to feel the chosen strength
+    callback try-tick();
     callback preview-tone(int);
     // Diagnostic line on the lock screen (empty = hidden)
     in property <string> diag: "";

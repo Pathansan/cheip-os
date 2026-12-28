@@ -194,7 +194,7 @@ msgstr "Музыка"
 msgid "Looking for your songs…"
 msgstr "Ищу ваши песни…"
 
-#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:501
+#: shell/ui/audio.slint:131 apps/pipe/ui/app.slint:505
 msgid "Shuffle"
 msgstr "Вперемешку"
 
@@ -314,27 +314,27 @@ msgstr "Стоп"
 msgid "Snooze"
 msgstr "Отложить"
 
-#: shell/ui/data.slint:551
+#: shell/ui/data.slint:555
 msgid "Home"
 msgstr ""
 
-#: shell/ui/data.slint:552
+#: shell/ui/data.slint:556
 msgid "Work"
 msgstr ""
 
-#: shell/ui/data.slint:553
+#: shell/ui/data.slint:557
 msgid "Other"
 msgstr ""
 
-#: shell/ui/data.slint:554
+#: shell/ui/data.slint:558
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:949 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:953 shell/ui/files.slint:142 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Файлы"
 
-#: shell/ui/data.slint:1080 shell/ui/settings.slint:281 shell/ui/webchrome.slint:277
+#: shell/ui/data.slint:1084 shell/ui/settings.slint:281 shell/ui/webchrome.slint:277
 msgid "Settings"
 msgstr "Настройки"
 
@@ -406,7 +406,7 @@ msgstr "Держите, чтобы выйти"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Нажмите для ночных часов, держите, чтобы выйти"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1170
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1187
 msgid "Name"
 msgstr "Имя"
 
@@ -434,7 +434,7 @@ msgstr "Или откройте внутреннюю память и смотр�
 msgid " selected"
 msgstr " выбрано"
 
-#: shell/ui/files.slint:224 shell/ui/keyboard.slint:265 shell/ui/messages.slint:121
+#: shell/ui/files.slint:224 shell/ui/keyboard.slint:268 shell/ui/messages.slint:121
 msgid "Select all"
 msgstr "Выбрать всё"
 
@@ -442,11 +442,11 @@ msgstr "Выбрать всё"
 msgid "Empty folder. Paste here, or open another one"
 msgstr "Пустая папка. Вставьте сюда или откройте другую"
 
-#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:452
+#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:456
 msgid "Nothing here"
 msgstr "Здесь пусто"
 
-#: shell/ui/files.slint:349 shell/ui/keyboard.slint:266 shell/ui/messages.slint:457
+#: shell/ui/files.slint:349 shell/ui/keyboard.slint:269 shell/ui/messages.slint:457
 msgid "Copy"
 msgstr "Копировать"
 
@@ -510,7 +510,7 @@ msgstr "Новая папка"
 msgid "No preview for this file type"
 msgstr "Для такого файла предпросмотра нет"
 
-#: shell/ui/files.slint:735 shell/ui/settings.slint:853 shell/ui/store.slint:36
+#: shell/ui/files.slint:735 shell/ui/settings.slint:870 shell/ui/store.slint:36
 msgid "Open"
 msgstr "Открыть"
 
@@ -522,7 +522,7 @@ msgstr "Обновляю…"
 msgid "Installing…"
 msgstr "Устанавливаю…"
 
-#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:513
+#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:517
 msgid "Try again"
 msgstr "Ещё раз"
 
@@ -578,23 +578,23 @@ msgstr "Высота "
 msgid "  ·  Best "
 msgstr "  ·  Рекорд "
 
-#: shell/ui/keyboard.slint:267
+#: shell/ui/keyboard.slint:270
 msgid "Cut"
 msgstr "Вырезать"
 
-#: shell/ui/keyboard.slint:268
+#: shell/ui/keyboard.slint:271
 msgid "Paste"
 msgstr "Вставить"
 
-#: shell/ui/keyboard.slint:270
+#: shell/ui/keyboard.slint:273
 msgid "Clipboard"
 msgstr "Буфер обмена"
 
-#: shell/ui/keyboard.slint:313
+#: shell/ui/keyboard.slint:316
 msgid "ABC"
 msgstr "АБВ"
 
-#: shell/ui/keyboard.slint:315
+#: shell/ui/keyboard.slint:318
 msgid "space"
 msgstr "пробел"
 
@@ -802,7 +802,7 @@ msgstr ", чтобы закончить обновление. Приложени
 msgid "Later"
 msgstr "Позже"
 
-#: shell/ui/main.slint:1059 shell/ui/settings.slint:815
+#: shell/ui/main.slint:1059 shell/ui/settings.slint:832
 msgid "Restart now"
 msgstr "Перезапустить сейчас"
 
@@ -1454,11 +1454,11 @@ msgstr "Добавить в док"
 msgid "Remove from dock"
 msgstr "Убрать из дока"
 
-#: shell/ui/screens.slint:1794 shell/ui/settings.slint:839
+#: shell/ui/screens.slint:1794 shell/ui/settings.slint:856
 msgid "App info"
 msgstr "О приложении"
 
-#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:854
+#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:871
 msgid "Uninstall"
 msgstr "Удалить"
 
@@ -1642,7 +1642,7 @@ msgstr "Без звука"
 msgid " · Volume "
 msgstr " · громкость "
 
-#: shell/ui/settings.slint:324 shell/ui/settings.slint:533 shell/src/ctl_settings.rs:717
+#: shell/ui/settings.slint:324 shell/ui/settings.slint:550 shell/src/ctl_settings.rs:717
 msgid "Display & touch"
 msgstr "Экран и касания"
 
@@ -1650,7 +1650,7 @@ msgstr "Экран и касания"
 msgid "Brightness, navigation, screen timeout"
 msgstr "Яркость, навигация, время до гашения"
 
-#: shell/ui/settings.slint:325 shell/ui/settings.slint:890
+#: shell/ui/settings.slint:325 shell/ui/settings.slint:907
 msgid "Wallpaper & home"
 msgstr "Обои и главный экран"
 
@@ -1682,31 +1682,31 @@ msgstr "Местоположение"
 msgid "GPS"
 msgstr "GPS"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:740 shell/ui/settings.slint:749
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:757 shell/ui/settings.slint:766
 msgid "Android apps"
 msgstr "Приложения Android"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Downloading"
 msgstr "Скачиваю"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Setting up"
 msgstr "Настраиваю"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Starting"
 msgstr "Запускаю"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Running"
 msgstr "Работает"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Suspended"
 msgstr "Приостановлено"
 
-#: shell/ui/settings.slint:331 shell/ui/settings.slint:761
+#: shell/ui/settings.slint:331 shell/ui/settings.slint:778
 msgid "Not set up"
 msgstr "Не настроено"
 
@@ -1718,7 +1718,7 @@ msgstr "Система"
 msgid "Languages, time, reset"
 msgstr "Языки, время, сброс"
 
-#: shell/ui/settings.slint:333 shell/ui/settings.slint:799 shell/src/ctl_settings.rs:786
+#: shell/ui/settings.slint:333 shell/ui/settings.slint:816 shell/src/ctl_settings.rs:786
 msgid "System update"
 msgstr "Обновление системы"
 
@@ -1854,359 +1854,387 @@ msgstr "Отклик на касание"
 msgid "A light buzz on buttons and switches"
 msgstr "Лёгкая отдача на кнопках и переключателях"
 
-#: shell/ui/settings.slint:521 shell/src/ctl_settings.rs:784
+#: shell/ui/settings.slint:515
+msgid "Vibration strength"
+msgstr ""
+
+#: shell/ui/settings.slint:516
+msgid "Light"
+msgstr ""
+
+#: shell/ui/settings.slint:516
+msgid "Medium"
+msgstr ""
+
+#: shell/ui/settings.slint:516
+msgid "Strong"
+msgstr ""
+
+#: shell/ui/settings.slint:526 shell/src/ctl_settings.rs:784
 msgid "Keyboard"
 msgstr "Клавиатура"
 
-#: shell/ui/settings.slint:522
+#: shell/ui/settings.slint:527
 msgid "   Typing"
 msgstr "   Набор"
 
-#: shell/ui/settings.slint:523
+#: shell/ui/settings.slint:528
 msgid "Vibrate on keypress"
 msgstr "Вибрация при нажатии"
 
-#: shell/ui/settings.slint:523
+#: shell/ui/settings.slint:528
 msgid "A light tick on every key"
 msgstr "Лёгкий щелчок на каждой клавише"
 
-#: shell/ui/settings.slint:524
+#: shell/ui/settings.slint:529
 msgid "Popup on keypress"
 msgstr "Всплывающая буква"
 
-#: shell/ui/settings.slint:524
+#: shell/ui/settings.slint:529
 msgid "Show the letter above your finger"
 msgstr "Показывать букву над пальцем"
 
-#: shell/ui/settings.slint:534
+#: shell/ui/settings.slint:530
+msgid "   Height"
+msgstr ""
+
+#: shell/ui/settings.slint:533
+msgid "Keyboard height"
+msgstr ""
+
+#: shell/ui/settings.slint:540
+msgid "Tap here to try it"
+msgstr ""
+
+#: shell/ui/settings.slint:551
 msgid "   Brightness"
 msgstr "   Яркость"
 
-#: shell/ui/settings.slint:539 shell/src/controller.rs:326 shell/src/ctl_settings.rs:720
+#: shell/ui/settings.slint:556 shell/src/controller.rs:326 shell/src/ctl_settings.rs:720
 msgid "Adaptive brightness"
 msgstr "Автояркость"
 
-#: shell/ui/settings.slint:539 shell/src/ctl_settings.rs:720
+#: shell/ui/settings.slint:556 shell/src/ctl_settings.rs:720
 msgid "Follows the light around you"
 msgstr "Следит за светом вокруг"
 
-#: shell/ui/settings.slint:539 shell/src/ctl_settings.rs:720
+#: shell/ui/settings.slint:556 shell/src/ctl_settings.rs:720
 msgid "Bright by day, dim at night"
 msgstr "Ярче днём, тусклее ночью"
 
-#: shell/ui/settings.slint:540 shell/src/ctl_settings.rs:736
+#: shell/ui/settings.slint:557 shell/src/ctl_settings.rs:736
 msgid "Double tap to wake"
 msgstr ""
 
-#: shell/ui/settings.slint:540 shell/src/ctl_settings.rs:736
+#: shell/ui/settings.slint:557 shell/src/ctl_settings.rs:736
 msgid "Two taps turn the dark screen on"
 msgstr ""
 
-#: shell/ui/settings.slint:541
+#: shell/ui/settings.slint:558
 msgid "   Rotation"
 msgstr "   Поворот"
 
-#: shell/ui/settings.slint:543 shell/src/ctl_settings.rs:721 shell/src/ctl_settings.rs:721
+#: shell/ui/settings.slint:560 shell/src/ctl_settings.rs:721 shell/src/ctl_settings.rs:721
 msgid "Auto-rotate screen"
 msgstr "Автоповорот экрана"
 
-#: shell/ui/settings.slint:545
+#: shell/ui/settings.slint:562
 msgid "Apps turn with the "
 msgstr "Приложения поворачиваются вместе с "
 
-#: shell/ui/settings.slint:545
+#: shell/ui/settings.slint:562
 msgid ", the home stays upright"
 msgstr ", главный экран остаётся прямо"
 
-#: shell/ui/settings.slint:545 shell/src/ctl_settings.rs:721
+#: shell/ui/settings.slint:562 shell/src/ctl_settings.rs:721
 msgid "Needs a sensor driver"
 msgstr "Нужен драйвер датчика"
 
-#: shell/ui/settings.slint:548
+#: shell/ui/settings.slint:565
 msgid "   Night Light"
 msgstr "   Ночной свет"
 
-#: shell/ui/settings.slint:549 shell/src/controller.rs:324 shell/src/ctl_settings.rs:722
+#: shell/ui/settings.slint:566 shell/src/controller.rs:324 shell/src/ctl_settings.rs:722
 msgid "Night Light"
 msgstr "Ночной свет"
 
-#: shell/ui/settings.slint:549
+#: shell/ui/settings.slint:566
 msgid "Tints the screen amber, easier on the eyes"
 msgstr "Подкрашивает экран янтарным, глазам легче"
 
-#: shell/ui/settings.slint:550
+#: shell/ui/settings.slint:567
 msgid "Night Light settings"
 msgstr "Настройки ночного света"
 
-#: shell/ui/settings.slint:550
+#: shell/ui/settings.slint:567
 msgid "Intensity and schedule"
 msgstr "Насыщенность и расписание"
 
-#: shell/ui/settings.slint:551
+#: shell/ui/settings.slint:568
 msgid "   System navigation"
 msgstr "   Навигация"
 
-#: shell/ui/settings.slint:552 shell/src/ctl_settings.rs:858
+#: shell/ui/settings.slint:569 shell/src/ctl_settings.rs:858
 msgid "3-button navigation"
 msgstr "Три кнопки"
 
-#: shell/ui/settings.slint:553 shell/src/ctl_settings.rs:859
+#: shell/ui/settings.slint:570 shell/src/ctl_settings.rs:859
 msgid "Gesture navigation"
 msgstr "Жесты"
 
-#: shell/ui/settings.slint:554 shell/src/ctl_settings.rs:724 shell/src/ctl_settings.rs:783
+#: shell/ui/settings.slint:571 shell/src/ctl_settings.rs:724 shell/src/ctl_settings.rs:783
 msgid "Gestures"
 msgstr "Жесты"
 
-#: shell/ui/settings.slint:554 shell/src/ctl_settings.rs:724
+#: shell/ui/settings.slint:571 shell/src/ctl_settings.rs:724
 msgid "What pressing power twice opens"
 msgstr "Что открывает двойное нажатие питания"
 
-#: shell/ui/settings.slint:555
+#: shell/ui/settings.slint:572
 msgid "   Display size"
 msgstr "   Размер интерфейса"
 
-#: shell/ui/settings.slint:562
+#: shell/ui/settings.slint:579
 msgid "   Screen timeout"
 msgstr "   Гашение экрана"
 
-#: shell/ui/settings.slint:568
+#: shell/ui/settings.slint:585
 msgid "   Frame rate"
 msgstr "   Частота кадров"
 
-#: shell/ui/settings.slint:598 shell/src/ctl_settings.rs:801
+#: shell/ui/settings.slint:615 shell/src/ctl_settings.rs:801
 msgid "Battery Saver on"
 msgstr "Экономия включена"
 
-#: shell/ui/settings.slint:598
+#: shell/ui/settings.slint:615
 msgid "On battery"
 msgstr "От батареи"
 
-#: shell/ui/settings.slint:610
+#: shell/ui/settings.slint:627
 msgid "   Since last charge"
 msgstr "   С последней зарядки"
 
-#: shell/ui/settings.slint:619
+#: shell/ui/settings.slint:636
 msgid "Use the "
 msgstr "Попользуйтесь "
 
-#: shell/ui/settings.slint:619
+#: shell/ui/settings.slint:636
 msgid " on battery for a while to see the apps here"
 msgstr " от батареи, и здесь появятся приложения"
 
-#: shell/ui/settings.slint:636
+#: shell/ui/settings.slint:653
 msgid "   Battery Saver"
 msgstr "   Экономия заряда"
 
-#: shell/ui/settings.slint:638 shell/src/controller.rs:323
+#: shell/ui/settings.slint:655 shell/src/controller.rs:323
 msgid "Battery Saver"
 msgstr "Экономия заряда"
 
-#: shell/ui/settings.slint:639
+#: shell/ui/settings.slint:656
 msgid "slower graphics"
 msgstr "медленнее графика"
 
-#: shell/ui/settings.slint:644
+#: shell/ui/settings.slint:661
 msgid "Turn on automatically"
 msgstr "Включать самому"
 
-#: shell/ui/settings.slint:647
+#: shell/ui/settings.slint:664
 msgid "Never"
 msgstr "Никогда"
 
-#: shell/ui/settings.slint:647
+#: shell/ui/settings.slint:664
 msgid "At "
 msgstr "При "
 
-#: shell/ui/settings.slint:647
+#: shell/ui/settings.slint:664
 msgid "%, off again on the charger"
 msgstr "%, выключится на зарядке"
 
-#: shell/ui/settings.slint:656
+#: shell/ui/settings.slint:673
 msgid "   Alerts"
 msgstr "   Предупреждения"
 
-#: shell/ui/settings.slint:659
+#: shell/ui/settings.slint:676
 msgid "Low battery warning"
 msgstr "Предупреждение о разряде"
 
-#: shell/ui/settings.slint:662
+#: shell/ui/settings.slint:679
 msgid "A notification at "
 msgstr "Уведомление при "
 
-#: shell/ui/settings.slint:671
+#: shell/ui/settings.slint:688
 msgid "   Standby"
 msgstr "   Ожидание"
 
-#: shell/ui/settings.slint:673
+#: shell/ui/settings.slint:690
 msgid "Close apps in standby"
 msgstr "Закрывать приложения в ожидании"
 
-#: shell/ui/settings.slint:674
+#: shell/ui/settings.slint:691
 msgid "A minute after the screen goes off"
 msgstr "Через минуту после гашения экрана"
 
-#: shell/ui/settings.slint:679
+#: shell/ui/settings.slint:696
 msgid "Keep running"
 msgstr "Оставлять работать"
 
-#: shell/ui/settings.slint:687
+#: shell/ui/settings.slint:704
 msgid "   Battery health"
 msgstr "   Состояние батареи"
 
-#: shell/ui/settings.slint:688
+#: shell/ui/settings.slint:705
 msgid "Health"
 msgstr "Состояние"
 
-#: shell/ui/settings.slint:689
+#: shell/ui/settings.slint:706
 msgid "Charge cycles"
 msgstr "Циклов заряда"
 
-#: shell/ui/settings.slint:708
+#: shell/ui/settings.slint:725
 msgid "used of "
 msgstr "занято из "
 
-#: shell/ui/settings.slint:725
+#: shell/ui/settings.slint:742
 msgid "   What uses the space"
 msgstr "   Что занимает место"
 
-#: shell/ui/settings.slint:731
+#: shell/ui/settings.slint:748
 msgid "Measuring apps and files"
 msgstr "Считаю приложения и файлы"
 
-#: shell/ui/settings.slint:738
+#: shell/ui/settings.slint:755
 msgid "   Memory"
 msgstr "   Память"
 
-#: shell/ui/settings.slint:739
+#: shell/ui/settings.slint:756
 msgid "Memory (RAM)"
 msgstr "Память (ОЗУ)"
 
-#: shell/ui/settings.slint:761
+#: shell/ui/settings.slint:778
 msgid "Suspending"
 msgstr "Приостанавливаю"
 
-#: shell/ui/settings.slint:761
+#: shell/ui/settings.slint:778
 msgid "Set up failed"
 msgstr "Настроить не вышло"
 
-#: shell/ui/settings.slint:778
+#: shell/ui/settings.slint:795
 msgid "Please wait…"
 msgstr "Подождите…"
 
-#: shell/ui/settings.slint:778
+#: shell/ui/settings.slint:795
 msgid "Set up"
 msgstr "Настроить"
 
-#: shell/ui/settings.slint:778
+#: shell/ui/settings.slint:795
 msgid "Suspend"
 msgstr "Приостановить"
 
-#: shell/ui/settings.slint:778 apps/maps/ui/app.slint:444
+#: shell/ui/settings.slint:795 apps/maps/ui/app.slint:444
 msgid "Start"
 msgstr "Запустить"
 
-#: shell/ui/settings.slint:786
+#: shell/ui/settings.slint:803
 msgid "Ready at start"
 msgstr "Готов при включении"
 
-#: shell/ui/settings.slint:787
+#: shell/ui/settings.slint:804
 msgid "Android starts by itself after the "
 msgstr "Android запускается сам после того, как "
 
-#: shell/ui/settings.slint:787
+#: shell/ui/settings.slint:804
 msgid " turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
 msgstr " включится, а потом засыпает. Первое приложение Android открывается за секунды вместо примерно минуты, но Android держит память занятой"
 
-#: shell/ui/settings.slint:815
+#: shell/ui/settings.slint:832
 msgid "Download and install"
 msgstr "Скачать и установить"
 
-#: shell/ui/settings.slint:815
+#: shell/ui/settings.slint:832
 msgid "Check for update"
 msgstr "Проверить обновления"
 
-#: shell/ui/settings.slint:857
+#: shell/ui/settings.slint:874
 msgid "Version"
 msgstr "Версия"
 
-#: shell/ui/settings.slint:860
+#: shell/ui/settings.slint:877
 msgid "      Permissions"
 msgstr "      Разрешения"
 
-#: shell/ui/settings.slint:1012
+#: shell/ui/settings.slint:1029
 msgid "   Home screen"
 msgstr "   Главный экран"
 
-#: shell/ui/settings.slint:1013
+#: shell/ui/settings.slint:1030
 msgid "App names"
 msgstr "Подписи приложений"
 
-#: shell/ui/settings.slint:1013
+#: shell/ui/settings.slint:1030
 msgid "Show the name under each app"
 msgstr "Показывать имя под каждым значком"
 
-#: shell/ui/settings.slint:1014
+#: shell/ui/settings.slint:1031
 msgid "Home widgets"
 msgstr "Виджеты на экране"
 
-#: shell/ui/settings.slint:1014
+#: shell/ui/settings.slint:1031
 msgid "Hold an empty spot on the home to add or move them"
 msgstr "Держите пустое место на экране, чтобы добавить или подвинуть"
 
-#: shell/ui/settings.slint:1017 shell/ui/settings.slint:1018 shell/src/ctl_settings.rs:732
+#: shell/ui/settings.slint:1034 shell/ui/settings.slint:1035 shell/src/ctl_settings.rs:732
 msgid "Home grid"
 msgstr "Сетка экрана"
 
-#: shell/ui/settings.slint:1019 shell/src/ctl_settings.rs:733
+#: shell/ui/settings.slint:1036 shell/src/ctl_settings.rs:733
 msgid "Icon size"
 msgstr "Размер значков"
 
-#: shell/ui/settings.slint:1020
+#: shell/ui/settings.slint:1037
 msgid "   Wallpaper"
 msgstr "   Обои"
 
-#: shell/ui/settings.slint:1033
+#: shell/ui/settings.slint:1050
 msgid "   Color palette"
 msgstr "   Палитра"
 
-#: shell/ui/settings.slint:1054
+#: shell/ui/settings.slint:1071
 msgid "   Color style"
 msgstr "   Стиль цвета"
 
-#: shell/ui/settings.slint:1060
+#: shell/ui/settings.slint:1077
 msgid "AMOLED black"
 msgstr "Чёрный AMOLED"
 
-#: shell/ui/settings.slint:1060
+#: shell/ui/settings.slint:1077
 msgid "Black everywhere, wallpaper included, with Lumia colours"
 msgstr "Чёрное везде, вместе с обоями, с цветами Lumia"
 
-#: shell/ui/settings.slint:1064
+#: shell/ui/settings.slint:1081
 msgid "   Theme"
 msgstr "   Тема"
 
-#: shell/ui/settings.slint:1066
+#: shell/ui/settings.slint:1083
 msgid "   Icon shape"
 msgstr "   Форма значков"
 
-#: shell/ui/settings.slint:1082
+#: shell/ui/settings.slint:1099
 msgid "   Icon pack"
 msgstr "   Набор значков"
 
-#: shell/ui/settings.slint:1120
+#: shell/ui/settings.slint:1137
 msgid "Keep running in standby"
 msgstr "Оставлять работать в ожидании"
 
-#: shell/ui/settings.slint:1121
+#: shell/ui/settings.slint:1138
 msgid "The others close a minute after the screen goes off"
 msgstr "Остальные закрываются через минуту после гашения"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1151
 msgid "  ·  always"
 msgstr "  ·  всегда"
 
-#: shell/ui/settings.slint:1219
+#: shell/ui/settings.slint:1236
 msgid "Changing language…"
 msgstr "Меняю язык…"
 
@@ -2574,7 +2602,7 @@ msgstr "Чаты"
 msgid "Groups"
 msgstr "Группы"
 
-#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:568
+#: apps/novagram/ui/app.slint:446 apps/pipe/ui/app.slint:477 apps/pipe/ui/app.slint:572
 msgid "Channels"
 msgstr "Каналы"
 
@@ -2990,7 +3018,7 @@ msgstr "В этом файле есть несохранённые измене�
 msgid "Discard"
 msgstr "Отбросить"
 
-#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:657
+#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:661
 msgid "Sound"
 msgstr ""
 
@@ -2998,19 +3026,19 @@ msgstr ""
 msgid "likes"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:487
+#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:491
 msgid "Following"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:487
+#: apps/pipe/ui/app.slint:327 apps/pipe/ui/app.slint:491
 msgid "Follow"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:335 apps/pipe/ui/app.slint:500
+#: apps/pipe/ui/app.slint:335 apps/pipe/ui/app.slint:504
 msgid "Sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:336 apps/pipe/ui/app.slint:618 apps/pipe/ui/app.slint:655
+#: apps/pipe/ui/app.slint:336 apps/pipe/ui/app.slint:622 apps/pipe/ui/app.slint:659
 msgid "Download"
 msgstr ""
 
@@ -3038,139 +3066,139 @@ msgstr ""
 msgid "More comments"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:421 apps/pipe/ui/app.slint:663
+#: apps/pipe/ui/app.slint:421 apps/pipe/ui/app.slint:667
 msgid "Picture"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:431
+#: apps/pipe/ui/app.slint:435
 msgid "Smaller pictures use less data. Downloads take the same size."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:432
+#: apps/pipe/ui/app.slint:436
 msgid "Go on with a related video"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:432
+#: apps/pipe/ui/app.slint:436
 msgid "When a video ends"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:433
+#: apps/pipe/ui/app.slint:437
 msgid "Keep playing out of sight"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:433
+#: apps/pipe/ui/app.slint:437
 msgid "Only the sound goes on"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:434
+#: apps/pipe/ui/app.slint:438
 msgid "Remember what I watch"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:434
+#: apps/pipe/ui/app.slint:438
 msgid "On this phone only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:435
+#: apps/pipe/ui/app.slint:439
 msgid "Delete the history"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:435
+#: apps/pipe/ui/app.slint:439
 msgid "Watched videos and searches"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:436
+#: apps/pipe/ui/app.slint:440
 msgid "Bring in channels"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:436
+#: apps/pipe/ui/app.slint:440
 msgid "From NewPipe or Google Takeout"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:437
+#: apps/pipe/ui/app.slint:441
 msgid "Save my channels to a file"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:437
+#: apps/pipe/ui/app.slint:441
 msgid "NewPipe can read it"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:438
+#: apps/pipe/ui/app.slint:442
 msgid "No account, no ads, nothing sent about you beyond what you ask for. Made after the example of NewPipe."
 msgstr ""
 
-#: apps/pipe/ui/app.slint:452
+#: apps/pipe/ui/app.slint:456
 msgid "No downloads yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:452
+#: apps/pipe/ui/app.slint:456
 msgid "No channels yet"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:453
+#: apps/pipe/ui/app.slint:457
 msgid "Follow one, or bring yours in from Settings"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:466
+#: apps/pipe/ui/app.slint:470
 msgid "New videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:467
+#: apps/pipe/ui/app.slint:471
 msgid "Live now"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:492 apps/pipe/ui/app.slint:568
+#: apps/pipe/ui/app.slint:477 apps/pipe/ui/app.slint:496 apps/pipe/ui/app.slint:572
 msgid "Videos"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:473 apps/pipe/ui/app.slint:492
+#: apps/pipe/ui/app.slint:477 apps/pipe/ui/app.slint:496
 msgid "Playlists"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:492
+#: apps/pipe/ui/app.slint:496
 msgid "Live"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:499
+#: apps/pipe/ui/app.slint:503
 msgid "Play all"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:558 apps/pipe/ui/app.slint:590
+#: apps/pipe/ui/app.slint:562 apps/pipe/ui/app.slint:594
 msgid "Search YouTube"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:568
+#: apps/pipe/ui/app.slint:572
 msgid "Library"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:615
+#: apps/pipe/ui/app.slint:619
 msgid "Play the sound only"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:616
+#: apps/pipe/ui/app.slint:620
 msgid "Add to the queue"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:617 apps/pipe/ui/app.slint:628
+#: apps/pipe/ui/app.slint:621 apps/pipe/ui/app.slint:632
 msgid "Save in a playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:619
+#: apps/pipe/ui/app.slint:623
 msgid "Go to the channel"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:621
+#: apps/pipe/ui/app.slint:625
 msgid "Remove from this list"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:631 apps/pipe/ui/app.slint:639 apps/pipe/src/ui.rs:389
+#: apps/pipe/ui/app.slint:635 apps/pipe/ui/app.slint:643 apps/pipe/src/ui.rs:389
 msgid "New playlist"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:646
+#: apps/pipe/ui/app.slint:650
 msgid "Create"
 msgstr ""
 
-#: apps/pipe/ui/app.slint:656 apps/novagram/src/tg.rs:355
+#: apps/pipe/ui/app.slint:660 apps/novagram/src/tg.rs:355
 msgid "Video"
 msgstr "Видео"
 
@@ -3894,43 +3922,43 @@ msgstr "Зарядка: экономия выключена"
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Приложения обновлены. Экран вернётся через миг"
 
-#: shell/src/controller.rs:3004
+#: shell/src/controller.rs:3009
 msgid "The screen comes back in a moment with the new size"
 msgstr "Экран вернётся через миг с новым размером"
 
-#: shell/src/controller.rs:3493
+#: shell/src/controller.rs:3499
 msgid "Could not change it"
 msgstr "Изменить не вышло"
 
-#: shell/src/controller.rs:3501
+#: shell/src/controller.rs:3507
 msgid "Android is not part of this system image"
 msgstr "Android нет в этой сборке системы"
 
-#: shell/src/controller.rs:3506
+#: shell/src/controller.rs:3512
 msgid "Android is busy, wait a moment"
 msgstr "Android занят, подождите"
 
-#: shell/src/controller.rs:3511
+#: shell/src/controller.rs:3517
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Скачиваю Android, около 600 МБ. Следите в уведомлениях"
 
-#: shell/src/controller.rs:3521
+#: shell/src/controller.rs:3527
 msgid "Starting Android"
 msgstr "Запускаю Android"
 
-#: shell/src/controller.rs:3790
+#: shell/src/controller.rs:3796
 msgid "Three at most: take one off first"
 msgstr "Больше трёх нельзя: сначала уберите один"
 
-#: shell/src/controller.rs:3842
+#: shell/src/controller.rs:3848
 msgid "Add the app from the Store first"
 msgstr "Сначала поставьте приложение из магазина"
 
-#: shell/src/controller.rs:4168
+#: shell/src/controller.rs:4174
 msgid "Give the event a title"
 msgstr "Дайте событию название"
 
-#: shell/src/controller.rs:4188
+#: shell/src/controller.rs:4194
 msgid "Event deleted"
 msgstr "Событие удалено"
 
