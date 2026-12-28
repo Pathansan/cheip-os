@@ -4,7 +4,7 @@
 set -eu
 apk add -q --no-cache build-base ccache meson ninja-build py3-mako py3-yaml py3-packaging bison flex glslang wayland-dev \
 	wayland-protocols libdrm-dev expat-dev zlib-dev zstd-dev elfutils-dev linux-headers libx11-dev libxext-dev libxfixes-dev \
-	libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-dev xcb-util-keysyms-dev xorgproto spirv-tools-dev zstd tar binutils
+	libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-dev xcb-util-keysyms-dev xorgproto spirv-tools-dev libxml2-dev libarchive-dev zstd tar binutils
 export CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G CC="ccache gcc" CXX="ccache g++"
 PATH=$PATH:/usr/lib/ninja-build/bin
 P=/opt/mesa-a4xx
@@ -17,6 +17,11 @@ ninja -k 0 -C /b
 DESTDIR=/d ninja -C /b install >/dev/null
 rm -rf /d$P/include /d$P/lib/pkgconfig
 find /d -name '*.so*' -type f -exec strip --strip-unneeded {} +
-find /d -type f -o -type l | sort; cat /d$P/share/vulkan/icd.d/*.json
-tar -C /d -cf - opt | zstd -q -10 -o /out/mesa-a4xx.tar.zst
-sha256sum /out/mesa-a4xx.tar.zst; ccache -s
+find /d -type f -o -type l | sort
+# this driver comes without a manifest for the Vulkan loader
+mkdir -p /d$P/share/vulkan/icd.d
+cat > /d$P/share/vulkan/icd.d/freedreno_icd.aarch64.json <<J
+{ "file_format_version": "1.0.0", "ICD": { "library_path": "$P/lib/libvulkan_freedreno.so", "api_version": "1.3.0" } }
+J
+tar -C /d -cf - opt | gzip -9 > /out/mesa-a4xx.tar.gz
+sha256sum /out/mesa-a4xx.tar.gz; ccache -s
