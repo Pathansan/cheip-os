@@ -5,14 +5,17 @@
 # The GPU shares the RAM. Without this file the shell takes the Lumia 735's
 # 64 MB for the graphics memory and shuts Android down when that seems full.
 awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo > /run/cheip-vram
-# The GPU has no memory of its own for tiles (OCMEM, see the device tree).
-# Android's Mesa then counts tiles for ever and Android never starts: told to
-# draw straight to memory, as the shell does.
+# Memory of its own for tiles (OCMEM) the GPU has only with Linux 7.3. Without
+# it Android's Mesa counts tiles for ever and Android never starts: told to draw
+# straight to memory. With it tiles are much faster.
 C=/var/lib/waydroid/waydroid.cfg
 [ -f $C ] || exit 0
-grep -q '^mesa.fd.mesa.debug = sysmem$' $C && exit 0
+want=
+[ -e /proc/device-tree/soc@0/gpu@fdb00000/sram ] || want=sysmem
+have=$(sed -n 's/^mesa.fd.mesa.debug = //p' $C)
+[ "$have" = "$want" ] && exit 0
 grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
 sed -i '/^\(debug\.\|vendor\.\)\?mesa.fd.mesa.debug/d' $C
-sed -i '/^\[properties\]/a mesa.fd.mesa.debug = sysmem\ndebug.mesa.fd.mesa.debug = sysmem\nvendor.mesa.fd.mesa.debug = sysmem' $C
+[ -z "$want" ] || sed -i "/^\[properties\]/a mesa.fd.mesa.debug = $want\ndebug.mesa.fd.mesa.debug = $want\nvendor.mesa.fd.mesa.debug = $want" $C
 waydroid upgrade --offline >/dev/null 2>&1
 exit 0
