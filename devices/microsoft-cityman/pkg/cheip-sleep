@@ -63,6 +63,9 @@ fi
 # Anything playing or recording
 ! grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status || no "sound is playing or recording"
 
+# Others are on the internet through this phone
+[ ! -e /run/cheip-hotspot ] || no "the hotspot is on"
+
 # Flashlight on
 for f in /sys/class/leds/*flash*/brightness /sys/class/leds/*torch*/brightness; do
 	[ ! -e "$f" ] || [ "$(cat "$f")" = 0 ] || no "the flashlight is on"
