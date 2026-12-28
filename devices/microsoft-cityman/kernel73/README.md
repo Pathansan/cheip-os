@@ -9,6 +9,7 @@ and the authors named in its `.github/README.md`. GPL-2.0.
 - `display-handover.patch`: stops the display refresh the UEFI leaves on, before the display is set up again
 - `modem-windows-firmware.patch`: starts the modem with the firmware of the phone's own Windows
 - `sound-dmix.patch`: several apps play at once, and no endless queue after a stutter
+- `motion-sensor.patch`: rotation, the driver of the 6.16 kernel
 - `config`: the settings of the 6.16 kernel of Cheip OS
 - `chip.config`: drivers of the chip, from the LineageOS device tree
 - `lumia.config`: what the phone and the start from UEFI need

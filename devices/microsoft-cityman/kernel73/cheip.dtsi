@@ -51,3 +51,20 @@
 &venus {
 	firmware-name = "qcom/msm8994/cityman/qcvss8994.mbn";
 };
+
+/*
+ * Not an MPU6500: the identity is 0xAB and the registers are those of the
+ * ICM-20648.
+ */
+&mpu6050 {
+	compatible = "microsoft,cityman-imu";
+	mount-matrix = "1", "0", "0",
+		       "0", "1", "0",
+		       "0", "0", "1";
+};
+
+/* the PC (SSH, files): the chip that tells host from device is not used yet */
+&usb3_dwc3 {
+	dr_mode = "peripheral";
+	/delete-property/ usb-role-switch;
+};
