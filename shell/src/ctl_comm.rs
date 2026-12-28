@@ -345,6 +345,7 @@ fn end_call(ui: &AppWindow, st: &mut State) {
     let Some(c) = st.call.take() else { return };
     if st.voice_on {
         st.voice_on = false;
+        ui.global::<Sys>().set_in_voice(false);
         std::thread::spawn(crate::voice::stop);
     }
     let p = ui.global::<Phone>();

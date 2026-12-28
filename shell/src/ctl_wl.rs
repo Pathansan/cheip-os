@@ -332,7 +332,19 @@ static WAITING: Waiting = Waiting(std::sync::Mutex::new(None));
 /// Pixels per point in the apps' pictures: as many as the shell itself has,
 /// so their text is as sharp (never fewer than two)
 fn app_scale(ui: &AppWindow) -> i32 {
-    std::env::var("CHEIP_WL_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or((ui.window().scale_factor() + 0.01) as i32).clamp(2, 3)
+    let var = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    if let Some(v) = var("CHEIP_WL_SCALE") {
+        return (v as i32).clamp(1, 4);
+    }
+    // the window knows its scale only once it is on the screen: until then it
+    // says 1, and the apps were drawn with two and stretched
+    let gpu = std::env::var("CHEIP_RENDERER").is_ok_and(|r| r == "gpu");
+    app_scale_for(ui.window().scale_factor().max(var("SLINT_SCALE_FACTOR").unwrap_or(1.0)), gpu)
+}
+
+/// Four only where the GPU carries the pictures
+fn app_scale_for(own: f32, gpu: bool) -> i32 {
+    ((own + 0.01) as i32).clamp(2, if gpu { 4 } else { 3 })
 }
 
 pub fn start(ui: &AppWindow) {
@@ -2101,4 +2113,14 @@ pub fn keeps_screen_on() -> bool {
 /// The screen is off (standby): background work that only serves the screen waits
 pub fn standby() -> bool {
     SCREEN_OFF.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod scale_tests {
+    #[test]
+    fn apps_are_as_sharp_as_the_shell() {
+        let f = super::app_scale_for;
+        assert_eq!([f(1.0, true), f(2.0, true), f(3.0, true), f(4.0, true), f(5.0, true)], [2, 2, 3, 4, 4]);
+        assert_eq!(f(4.0, false), 3);
+    }
 }

@@ -892,7 +892,7 @@ export component AppWindow inherits Window {
     // sounds on the right, media on its left while something plays. The
     // sliders button under the bar opens all of them, alarms too
     hud := Rectangle {
-        property <bool> two: Sys.media-active || Shell.volume-more;
+        property <bool> two: Sys.in-voice || Sys.media-active || Shell.volume-more;
         x: Shell.volume-hud ? root.width - self.width - 16px : root.width + 10px;
         // all of it on the screen when the phone is on its side too
         y: max(8px, min(root.height * 0.2, (root.height - self.height) / 2));
@@ -921,7 +921,12 @@ export component AppWindow inherits Window {
             set(v) => { Shell.hud-touch(); Sys.alarm-volume = max(0.05, v); Sys.pref("alarm_vol", round(Sys.alarm-volume * 100)); }
         }
         // media
-        if hud.two: VolumeBar {
+        if Sys.in-voice: VolumeBar {
+            x: parent.width - 136px; y: 72px;
+            level: Sys.call-volume; fill: Theme.tertiary; ink: Theme.on-tertiary; glyph: Icons.phone-f; foot: Icons.phone;
+            set(v) => { Shell.hud-touch(); Sys.call-volume = v; Sys.call-volume-changed(v); }
+        }
+        if hud.two && !Sys.in-voice: VolumeBar {
             x: parent.width - 136px; y: 72px;
             level: Sys.media-volume; fill: Theme.tertiary; ink: Theme.on-tertiary; glyph: Sys.media-volume < 0.01 ? Icons.mute-f : Icons.music-f; foot: Icons.music;
             set(v) => { Shell.hud-touch(); Sys.media-volume = v; Sys.media-volume-changed(v); }

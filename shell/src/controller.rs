@@ -81,6 +81,8 @@ pub struct State {
     pub call: Option<CallState>,
     /// call audio path open (voice::start ran for this call)
     pub voice_on: bool,
+    /// loudness of calls, 0..1
+    pub call_volume: f32,
     pub missed: i32,
     pub open_thread: String,
     /// Messages multi-select: ticked conversations (numbers) and ticked
@@ -330,6 +332,7 @@ impl State {
             modem_ok: false,
             call: None,
             voice_on: false,
+            call_volume: 0.8,
             missed: 0,
             open_thread: String::new(),
             msg_sel: Vec::new(),
@@ -589,6 +592,19 @@ fn show_hud(ui: &AppWindow, st: &mut State) {
 
 fn volume_step(ui: &AppWindow, st: &mut State, dir: i32) {
     let sys = ui.global::<Sys>();
+    // in a call the keys set the loudness of the call, where the phone can:
+    // six steps, shown in the bar of the media
+    if st.voice_on {
+        let v = ((st.call_volume * 5.0).round() / 5.0 + dir as f32 / 5.0).clamp(0.0, 1.0);
+        if crate::voice::volume(v) {
+            st.call_volume = v;
+            sys.set_call_volume(v);
+            sys.set_in_voice(true);
+            show_hud(ui, st);
+            return;
+        }
+    }
+    sys.set_in_voice(false);
     let media = media_active(ui);
     sys.set_media_active(media);
     if media {
@@ -3351,6 +3367,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         drop(s);
         apply_volumes(&ui);
         remember("media_volume", format!("{:.3}", v));
+    }));
+    sysg.on_call_volume_changed(with!(ui, st, |ui, s, v| {
+        s.call_volume = v;
+        crate::voice::volume(v);
     }));
     sysg.on_check_update(with!(ui, st, |ui, s| { check_update(&ui, s.live); }));
     sysg.on_install_update(with!(ui, st, |ui, s| { install_update(&ui, s.live); }));

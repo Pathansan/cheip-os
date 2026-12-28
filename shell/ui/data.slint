@@ -236,6 +236,10 @@ export global Sys {
     in-out property <bool> has-accel: true;
     in-out property <bool> bat-ready: true;
     in-out property <bool> media-active: false;
+    // the volume panel shows the loudness of the call
+    in-out property <bool> in-voice: false;
+    in-out property <float> call-volume: 0.8;
+    callback call-volume-changed(float);
     callback media-volume-changed(float);
     in property <string> model: "Nokia Lumia 735";
     in property <string> kernel: "";

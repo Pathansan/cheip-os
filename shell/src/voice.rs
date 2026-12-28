@@ -84,8 +84,51 @@ fn pcm() -> Option<(u32, u32)> {
     voice_pcm(&std::fs::read_to_string("/proc/asound/pcm").ok()?)
 }
 
+/// The Lumia 950 XL: a service of its own knows the paths of its sound card,
+/// moves calls to a headset and holds the call streams. It reads commands.
+const SERVICE: &str = "/run/cityman-sound";
+
+#[cfg(not(unix))]
+fn service(_cmd: &str) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn service(cmd: &str) -> bool {
+    use std::io::Write;
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    if !std::fs::metadata(SERVICE).is_ok_and(|m| m.file_type().is_fifo()) {
+        return false;
+    }
+    // without a reader the open fails at once and does not wait for one
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(0o4000 /* O_NONBLOCK */)
+        .open(SERVICE)
+        .and_then(|mut f| f.write_all(format!("{cmd}\n").as_bytes()))
+        .is_ok()
+}
+
+fn out_name(speaker: bool) -> &'static str {
+    if speaker { "speaker" } else { "earpiece" }
+}
+
+/// Loudness of the call, 0..1: true when this phone sets it apart from the
+/// volume of music
+pub fn volume(v: f32) -> bool {
+    service(&format!("volume {}", volume_step(v)))
+}
+
+/// The six steps of the DSP, 0 is the loudest
+fn volume_step(v: f32) -> u8 {
+    5 - (v.clamp(0.0, 1.0) * 5.0).round() as u8
+}
+
 /// Call audio on, through the earpiece or the loudspeaker. Safe to call again.
 pub fn start(speaker: bool) {
+    if service(&format!("call {}", out_name(speaker))) {
+        return;
+    }
     let Some((card, dev)) = pcm() else { return };
     let mut h = HOLDER.lock().unwrap();
     if let Some(c) = h.as_mut() {
@@ -104,6 +147,9 @@ pub fn start(speaker: bool) {
 
 /// Earpiece or loudspeaker during the call
 pub fn route(speaker: bool) {
+    if service(&format!("route {}", out_name(speaker))) {
+        return;
+    }
     let Some((card, _)) = pcm() else { return };
     if speaker {
         cset(card, EARPIECE_OFF);
@@ -115,11 +161,17 @@ pub fn route(speaker: bool) {
 }
 
 pub fn mute(on: bool) {
+    if service(if on { "mute on" } else { "mute off" }) {
+        return;
+    }
     let Some((card, _)) = pcm() else { return };
     cset(card, if on { MIC_OFF } else { MIC_ON });
 }
 
 pub fn stop() {
+    if service("call off") {
+        return;
+    }
     if let Some(mut c) = HOLDER.lock().unwrap().take() {
         let _ = c.kill();
         let _ = c.wait();
@@ -134,6 +186,11 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_volume_steps() {
+        assert_eq!([0.0, 0.2, 0.5, 0.8, 1.0, 7.0].map(volume_step), [5, 4, 2, 1, 0, 0]);
+    }
 
     #[test]
     fn finds_voice_pcm() {
