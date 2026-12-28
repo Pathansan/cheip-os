@@ -974,17 +974,22 @@ pub fn gpu_pressure() {
     gpu_pressure_free(free_mb);
 }
 
-/// Graphics memory left in the carveout (MB), from the GPU's own count
-fn gpu_free_mb() -> Option<u64> {
+/// The GPU carveout's size (MB); None: an IOMMU GPU that uses normal memory
+pub fn gpu_carveout_mb() -> Option<u64> {
     // msm.vram on the kernel command line wins over the modprobe option
-    let vram_mb = std::fs::read_to_string("/proc/cmdline")
+    std::fs::read_to_string("/proc/cmdline")
         .ok()
         .and_then(|c| {
             c.split_whitespace()
                 .find_map(|a| a.strip_prefix("msm.vram="))
                 .and_then(|v| v.trim_end_matches(['m', 'M']).parse::<u64>().ok())
         })
-        .or_else(|| std::fs::read_to_string("/run/cheip-vram").ok().and_then(|v| v.trim().parse::<u64>().ok()))?;
+        .or_else(|| std::fs::read_to_string("/run/cheip-vram").ok().and_then(|v| v.trim().parse::<u64>().ok()))
+}
+
+/// Graphics memory left in the carveout (MB), from the GPU's own count
+fn gpu_free_mb() -> Option<u64> {
+    let vram_mb = gpu_carveout_mb()?;
     // no carveout (an IOMMU GPU, such as the Adreno 613 in the Redmi 12 5G):
     // nothing to run out of, and the old 64 MB guess stopped Android at boot
     let used_mb = std::fs::read_dir("/sys/kernel/debug/dri")

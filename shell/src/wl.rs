@@ -2029,9 +2029,14 @@ fn is_browser(pid: i32) -> bool {
 /// without a copy. Every other app (Linux apps, Waydroid, Firefox) keeps v3
 /// exactly as before: the Adreno has 64 MB of graphics memory in all, and a
 /// GL app nobody tuned for that could starve the shell's own drawing.
-/// CHEIP_WL_DMABUF_V4=0 turns v4 off for the browser too
+/// CHEIP_WL_DMABUF_V4=0 turns v4 off for the browser too, =all gives it to
+/// every app: for a phone whose GPU has an IOMMU and no such limit (Lumia
+/// 950 XL), set in /etc/conf.d/cheip-shell or the start script
 fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
-    let v4_ok = std::env::var("CHEIP_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
+    let v4 = std::env::var("CHEIP_WL_DMABUF_V4").unwrap_or_default();
+    let v4_ok = v4 != "0";
+    // never with a carveout, whatever the setting says
+    let every_app = v4 == "all" && crate::ctl_wl::gpu_carveout_mb().is_none();
     let feedback = if v4_ok {
         render_node().and_then(|dev| smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(dev, formats.clone()).build().ok())
     } else {
@@ -2040,6 +2045,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
     let Some(feedback) = feedback else {
         return dmabuf.create_global::<State>(dh, formats);
     };
+    if every_app {
+        return dmabuf.create_global_with_default_feedback::<State>(dh, &feedback);
+    }
     let v4 = dmabuf.create_global_with_filter_and_default_feedback::<State, _>(dh, &feedback, |c| client_is_browser(c));
     // (the handle is only an id: the global stays as long as the display)
     let _ = dmabuf.create_global_with_filter::<State, _>(dh, formats, |c| !client_is_browser(c));
