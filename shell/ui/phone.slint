@@ -265,6 +265,7 @@ export component PhoneApp inherits Rectangle {
         // only the rows on the screen exist: a long list opens and scrolls
         // like a short one
         ListView {
+            mouse-drag-pan-enabled: true;
             x: 16px; width: parent.width - 32px; height: parent.height;
             for c[i] in Phone.recents: VerticalLayout {
                 spacing: 2px; padding-bottom: i == Phone.recents.length - 1 ? 16px : 2px;
@@ -300,6 +301,7 @@ export component PhoneApp inherits Rectangle {
         x: root.cx; width: root.cw; y: root.top-h; height: root.body-h;
         // hundreds of people: only the rows on the screen exist
         ListView {
+            mouse-drag-pan-enabled: true;
             x: 16px; width: parent.width - 32px; height: parent.height;
             for c[i] in Phone.contacts: VerticalLayout {
                 // the last one stops above the Contact button

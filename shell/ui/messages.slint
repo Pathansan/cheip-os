@@ -362,6 +362,7 @@ export component MessagesApp inherits Rectangle {
                 }
                 // only the rows on the screen exist
                 ListView {
+                    mouse-drag-pan-enabled: true;
                     y: pf.top; width: pf.width; height: pf.height - pf.top;
                     for c[i] in Msg.picks: Rectangle {
                         height: i == Msg.picks.length - 1 ? 82px : 70px;
