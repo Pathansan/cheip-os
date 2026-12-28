@@ -1,0 +1,31 @@
+# The video hardware plugin of GStreamer for the Lumia 950 XL: a jump in a
+# video could wait for its own lock and never return (seek-deadlock.patch).
+# Lies beside the system's plugin; GST_PLUGIN_PATH in shell.env puts it first.
+# With another series of GStreamer it is not loaded and the system's is used.
+pkgname=cheip-gst-v4l2-cityman
+pkgver=1.28.10
+pkgrel=0
+pkgdesc="Cheip OS: GStreamer's V4L2 plugin with a correction for jumps in videos"
+url="https://gstreamer.freedesktop.org"
+arch="aarch64"
+license="LGPL-2.0-or-later"
+options="!check"
+depends="gst-plugins-good"
+makedepends="gst-plugins-base-dev gstreamer-dev libgudev-dev linux-headers meson"
+source="https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-$pkgver.tar.xz
+	seek-deadlock.patch
+"
+builddir="$srcdir/gst-plugins-good-$pkgver"
+
+build() {
+	meson setup --prefix=/usr --buildtype=release -Dauto_features=disabled \
+		-Dv4l2=enabled -Dv4l2-gudev=enabled -Dv4l2-probe=true output
+	meson compile -C output
+}
+
+package() {
+	install -Dm755 output/sys/v4l2/libgstvideo4linux2.so \
+		"$pkgdir"/usr/lib/cheip/gstreamer-1.0/libgstvideo4linux2.so
+}
+
+sha512sums=""

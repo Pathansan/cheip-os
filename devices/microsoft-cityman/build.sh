@@ -10,6 +10,7 @@ pmbootstrap checksum linux-microsoft-cityman
 pmbootstrap checksum device-microsoft-cityman
 pmbootstrap checksum cheip-device-microsoft-cityman
 pmbootstrap checksum cheip-modemmanager-cityman
+pmbootstrap checksum cheip-gst-v4l2-cityman
 pmbootstrap -y build --arch aarch64 linux-microsoft-cityman
 pmbootstrap -y build --arch aarch64 libcamera
-pmbootstrap -y build --arch aarch64 cheip-modemmanager-cityman device-microsoft-cityman cheip-device-microsoft-cityman
+pmbootstrap -y build --arch aarch64 cheip-modemmanager-cityman cheip-gst-v4l2-cityman device-microsoft-cityman cheip-device-microsoft-cityman
