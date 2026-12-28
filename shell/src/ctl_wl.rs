@@ -342,9 +342,15 @@ fn app_scale(ui: &AppWindow) -> i32 {
     app_scale_for(ui.window().scale_factor().max(var("SLINT_SCALE_FACTOR").unwrap_or(1.0)), gpu)
 }
 
-/// Four only where the GPU carries the pictures
+/// Where the GPU carries the pictures the nearest whole number (3.5 is drawn
+/// with four and shrunk, not with three and stretched), else rounded down and
+/// three at most
 fn app_scale_for(own: f32, gpu: bool) -> i32 {
-    ((own + 0.01) as i32).clamp(2, if gpu { 4 } else { 3 })
+    if gpu {
+        (own.round() as i32).clamp(2, 4)
+    } else {
+        ((own + 0.01) as i32).clamp(2, 3)
+    }
 }
 
 pub fn start(ui: &AppWindow) {

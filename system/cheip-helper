@@ -978,9 +978,13 @@ PY
 		# only exist for the policy once boost is 1. Global switch and the
 		# per policy one of newer kernels
 		bv=0; [ -e /var/lib/cheip/oc ] && bv=1
-		[ -w $B ] && echo $bv > $B 2>/dev/null
-		for f in /sys/devices/system/cpu/cpufreq/policy*/boost; do
-			[ -w "$f" ] && echo $bv > "$f" 2>/dev/null
+		# a driver that cannot switch it refuses with two lines in the kernel
+		# log: asked once per start, not every ten seconds
+		for f in $B /sys/devices/system/cpu/cpufreq/policy*/boost; do
+			[ -w "$f" ] && [ "$(cat "$f" 2>/dev/null)" != $bv ] || continue
+			t=/run/cheip-boost-refused$(echo "$f" | tr / _)-$bv
+			[ -e "$t" ] && continue
+			echo $bv 2>/dev/null > "$f" || touch "$t"
 		done
 		# Every phone its own numbers: each CPU cluster (cpufreq policy) is
 		# capped at a share of its own top speed, so the 735's 787 MHz and

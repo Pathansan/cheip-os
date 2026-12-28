@@ -73,6 +73,9 @@ if [ -z "$SLINT_BACKEND" ] && ! pipe_phone; then
 	echo "$n" > "$F"; echo "$now" > "$T"
 	if [ ! -e /var/lib/cheip/gpu-ui-off ] && [ -e /dev/dri/renderD128 ] && [ "$n" -lt 2 ]; then
 		export SLINT_BACKEND=linuxkms-femtovg
+		# Adreno 430: apps draw with the GPU and hand their pictures over
+		# without a copy (scrolling a page: 43 pictures a second, 12 copied)
+		grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null && export CHEIP_RENDERER=gpu
 	else
 		export SLINT_BACKEND=linuxkms-software
 	fi

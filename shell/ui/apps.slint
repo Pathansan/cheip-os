@@ -748,6 +748,10 @@ export component WlView inherits Rectangle {
     // the app area in points, told to the compositor so the app fits it
     property <length> aw: root.width;
     property <length> ah: root.height - root.top - root.bottom;
+    // the app gets whole points: what the rounding left out or added is
+    // spread over the picture, or a strip at the edge stays empty
+    property <float> fx: root.aw / 1px >= 1 ? (root.aw / 1px) / Math.round(root.aw / 1px) : 1;
+    property <float> fy: root.ah / 1px >= 1 ? (root.ah / 1px) / Math.round(root.ah / 1px) : 1;
     changed aw => { Shell.wl-size(self.aw, self.ah); }
     changed ah => { Shell.wl-size(self.aw, self.ah); }
     init => { Shell.wl-size(self.aw, self.ah); }
@@ -760,7 +764,7 @@ export component WlView inherits Rectangle {
         y: root.top; width: root.aw; height: root.ah;
         clip: true;
         for l in Shell.wl-layers: Image {
-            x: l.x; y: l.y; width: l.w; height: l.h;
+            x: l.x * root.fx; y: l.y * root.fy; width: l.w * root.fx; height: l.h * root.fy;
             source: l.img;
             image-fit: fill;
         }
