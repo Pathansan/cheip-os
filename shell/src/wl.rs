@@ -607,6 +607,16 @@ impl CompositorHandler for State {
     }
 }
 
+/// The answer to a window that asked for a state. Before its first commit there
+/// is none: that commit gets it, with the size (`window_commit`). Answered
+/// early the window counted as known already and never came up: Android asks to
+/// be maximized before anything else
+fn answer(surface: &ToplevelSurface) {
+    if surface.is_initial_configure_sent() {
+        surface.send_configure();
+    }
+}
+
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg
@@ -618,11 +628,15 @@ impl XdgShellHandler for State {
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _: Option<wl_output::WlOutput>) {
         // it has all the room there is already: told so, it hides its bars
         surface.with_pending_state(|s| s.states.set(xdg_toplevel::State::Fullscreen));
-        surface.send_configure();
+        answer(&surface);
     }
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         surface.with_pending_state(|s| s.states.unset(xdg_toplevel::State::Fullscreen));
-        surface.send_configure();
+        answer(&surface);
+    }
+    // every window is maximized already
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        answer(&surface);
     }
     // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
     // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
