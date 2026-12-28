@@ -1,0 +1,22 @@
+--- a/gst/mpegtsdemux/tsdemux.c
++++ b/gst/mpegtsdemux/tsdemux.c
+@@ -4056,6 +4056,19 @@
+     if (stream) {
+       res = gst_ts_demux_handle_packet (demux, stream, packet, section);
+     }
++  } else if (demux->program && (packet->data_start[3] & 0x10)) {
++    /* A packet that says it has a payload, all of it stuffing (the packetizer
++     * cleared the flag). Whoever wrote it counted it: count it too, or the next
++     * one looks like a loss and the picture that starts there is thrown away.
++     * The HLS pieces of YouTube end like this, and start with a keyframe. */
++    stream = (TSDemuxStream *) demux->program->streams[packet->pid];
++
++    if (stream && stream->continuity_counter != CONTINUITY_UNSET) {
++      guint8 cc = FLAGS_CONTINUITY_COUNTER (packet->scram_afc_cc);
++
++      if (((stream->continuity_counter + 1) % 16) == cc)
++        stream->continuity_counter = cc;
++    }
+   }
+   return res;
+ }
