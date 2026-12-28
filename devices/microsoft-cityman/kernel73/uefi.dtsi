@@ -1,0 +1,23 @@
+
+/*
+ * Cheip OS: started by the UEFI of the WOA-Project and not by lk2nd. What the firmware goes on using
+ * has to stay out of reach, among it the code the cores start with (from the same file in mainline).
+ */
+/ {
+	reserved-memory {
+		uefi@200000 {
+			reg = <0 0x00200000 0 0x200000>;
+			no-map;
+		};
+
+		display@400000 {
+			reg = <0 0x00400000 0 0x800000>;
+			no-map;
+		};
+
+		uefi-stack@c00000 {
+			reg = <0 0x00c00000 0 0x100000>;
+			no-map;
+		};
+	};
+};

@@ -1,7 +1,7 @@
 # Trial: Linux 7.3 for the Lumia 950 XL
 
-Built from https://github.com/giannoccarol/linux, branch `lineage-24-cityman`, without changes; the
-commit is in the workflow. That branch is based on https://github.com/msm8994-mainline/linux
+Built from https://github.com/giannoccarol/linux, branch `lineage-24-cityman`; the
+commit is in the workflow. One change: `uefi.dtsi`, memory of the UEFI firmware. That branch is based on https://github.com/msm8994-mainline/linux
 (davigamer987) and on the work of Android4Lumia950 (sonic011gamer and others), EpicLPer, hraj9258
 and the authors named in its `.github/README.md`. GPL-2.0.
 

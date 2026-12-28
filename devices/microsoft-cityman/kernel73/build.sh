@@ -5,6 +5,7 @@ set -euo pipefail
 cd /src
 export CCACHE_DIR=/ccache CCACHE_MAXSIZE=2G CCACHE_COMPILERCHECK=content KBUILD_BUILD_USER=cheip KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION="${BUILD_TAG:-ci}"
 m() { make -j"$(nproc)" ARCH=arm64 LLVM=1 CC="ccache clang" HOSTLDFLAGS=-fuse-ld=lld "$@"; }
+cat /k/uefi.dtsi >> arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
 cp /k/config .config
 ./scripts/kconfig/merge_config.sh -m .config /k/chip.config /k/lumia.config >/dev/null
 m olddefconfig
