@@ -1,0 +1,100 @@
+Lumia 950 XL: the memory timing of the big cores
+
+The timing of the memories in the Cortex-A57 cluster has to fit its voltage.
+The downstream kernel sets it at every change between low and higher voltage;
+the firmware leaves a value the downstream kernel never uses, and nothing here
+changed it. Without it the phone froze under heavy load on the big cores, with
+no message.
+
+The registers take only writes through the secure world, a plain read always
+gives 0. Our lowest speed, 768 MHz, already needs the higher setting, so it is
+written once. Off: cityman_cpufreq.mem_acc=0
+
+Found and solved by davigamer987 in https://github.com/msm8994-mainline/linux
+("clk: qcom: clk-cpu-8994: Switch the Cortex-A57 memory accelerator").
+
+New for tests: cityman_cpufreq.margin_uv, what is added to the fused voltages.
+
+--- a/drivers/cpufreq/cityman-cpufreq.c	2026-12-28 00:52:46.555667676 -0500
++++ b/drivers/cpufreq/cityman-cpufreq.c	2026-12-28 00:52:46.560052430 -0500
+@@ -41,6 +41,7 @@
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/energy_model.h>
++#include <linux/firmware/qcom/qcom_scm.h>
+ #include <linux/input.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+@@ -82,7 +83,6 @@
+ 
+ #define VREG_RANGE	0x40
+ #define VREG_VSET	0x41
+-#define UV_MARGIN	15000
+ 
+ struct lumia_opp {
+ 	unsigned int khz;
+@@ -149,6 +149,10 @@
+ module_param(mid, bool, 0444);
+ MODULE_PARM_DESC(mid, "offer the speeds from 1248 to 1440 MHz too");
+ 
++static unsigned int margin_uv = 15000;
++module_param(margin_uv, uint, 0444);
++MODULE_PARM_DESC(margin_uv, "added to the voltages of the fuses, up to the ceilings");
++
+ static bool big = true;
+ module_param(big, bool, 0444);
+ MODULE_PARM_DESC(big, "manage the A57 cores too, instead of leaving them at 384 MHz");
+@@ -697,7 +701,7 @@
+ 			if (!v)
+ 				continue;	/* never written */
+ 			uv = c->fuse[i].ref + (v & BIT(5) ? -1 : 1) * (v & 0x1f) * 10000;
+-			uv += (rev == 3 ? c->fuse[i].rev3 : c->fuse[i].rev4) + UV_MARGIN;
++			uv += (rev == 3 ? c->fuse[i].rev3 : c->fuse[i].rev4) + (int)min(margin_uv, 300000U);
+ 			/* the highest speed has the same fuse, but another ceiling */
+ 			if (i)
+ 				c->opp[OPP_TOP].uv = clamp(uv, 1000000, (int)c->uv_max);
+@@ -744,6 +748,35 @@
+ 	return 0;
+ }
+ 
++static bool mem_acc = true;
++module_param(mem_acc, bool, 0444);
++MODULE_PARM_DESC(mem_acc, "set the memory timing of the A57 cores");
++
++/*
++ * The timing of the memories in the A57 cluster has to fit its voltage. The firmware leaves it at 0,
++ * which the downstream kernel never uses; above 633.6 MHz it sets these values. The registers take
++ * only writes through the secure world. Found and solved by the msm8994-mainline project
++ * (clk-cpu-8994.c, "Switch the Cortex-A57 memory accelerator").
++ */
++static int set_mem_acc(void)
++{
++	static const struct { u32 reg, val; } acc[] = {
++		{ 0xf900f084, 0x06 }, { 0xf900f088, 0x06 }, { 0xf900f08c, 0x06 }, { 0xf900f090, 0x0b },
++	};
++	unsigned int v = 0;
++	int i, ret;
++
++	for (i = 0; i < ARRAY_SIZE(acc); i++) {
++		ret = qcom_scm_io_writel(acc[i].reg, acc[i].val);
++		if (!ret)
++			ret = qcom_scm_io_readl(acc[i].reg, &v);
++		pr_info("A57 memory timing %d: %d, reads %02x\n", i + 1, ret, v);
++		if (ret)
++			return ret;
++	}
++	return 0;
++}
++
+ /* From what the firmware left to the slower speed at its voltage */
+ static int take_over(struct lumia_cluster *c)
+ {
+@@ -839,6 +872,8 @@
+ 		dev_info(dev, "the %s cores stay as they are\n", c->name);
+ 	}
+ 	read_fuses(pdev);
++	if (clusters[1].managed && mem_acc && set_mem_acc())
++		dev_warn(dev, "the memory timing of the A57 cores stays as it is\n");
+ 	for (c = clusters; c < clusters + ARRAY_SIZE(clusters); c++)
+ 		if (c->managed && take_over(c))
+ 			c->managed = false;
