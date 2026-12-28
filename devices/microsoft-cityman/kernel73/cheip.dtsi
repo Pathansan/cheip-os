@@ -87,3 +87,16 @@
 &qpdst900 {
 	status = "okay";
 };
+
+/* both cameras sit half a turn from where the LineageOS tree has them, seen by the owner of the phone */
+&cci_i2c0 {
+	camera@10 {
+		rotation = <90>;
+	};
+};
+
+&cci_i2c1 {
+	camera@10 {
+		rotation = <270>;
+	};
+};
