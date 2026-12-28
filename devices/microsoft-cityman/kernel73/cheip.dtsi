@@ -28,5 +28,15 @@
 };
 
 &mss_pil {
+	/* and the clock of the IPA, which Windows holds at 75 MHz while the modem starts */
+	clocks = <&gcc GCC_MSS_Q6_BIMC_AXI_CLK>,
+		 <&gcc GCC_MSS_CFG_AHB_CLK>,
+		 <&gcc GCC_BOOT_ROM_AHB_CLK>,
+		 <&rpmcc RPM_SMD_XO_CLK_SRC>,
+		 <&gcc GPLL0_OUT_MSSCC>,
+		 <&rpmcc RPM_SMD_MSS_CFG_AHB_CLK>,
+		 <&rpmcc RPM_SMD_IPA_CLK>;
+	clock-names = "iface", "bus", "mem", "xo", "gpll0_mss",
+		      "cfg_ahb", "ipa";
 	firmware-name = "qcom/msm8994/cityman/qcdsp1v28994.mbn", "qcom/msm8994/cityman/qcdsp28994.mbn";
 };
