@@ -1,0 +1,133 @@
+Build the camss IPA of the LineageOS port with meson too (their tree builds it
+with Android.bp only)
+
+diff --git a/meson_options.txt b/meson_options.txt
+index 8457651..5b841ed 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -48,7 +48,7 @@ option('gstreamer',
+ 
+ option('ipas',
+         type : 'array',
+-        choices : ['ipu3', 'mali-c55', 'rkisp1', 'rpi/pisp', 'rpi/vc4',
++        choices : ['camss', 'ipu3', 'mali-c55', 'rkisp1', 'rpi/pisp', 'rpi/vc4',
+                    'softisp', 'vimc'],
+         description : 'Select which IPA modules to build')
+ 
+diff --git a/src/ipa/camss/algorithms/meson.build b/src/ipa/camss/algorithms/meson.build
+new file mode 100644
+index 0000000..82a8c29
+--- /dev/null
++++ b/src/ipa/camss/algorithms/meson.build
+@@ -0,0 +1,16 @@
++# SPDX-License-Identifier: CC0-1.0
++
++camss_ipa_algorithms = files([
++    'af.cpp',
++    'agc.cpp',
++    'awb.cpp',
++    'base.cpp',
++    'bg.cpp',
++    'ccm.cpp',
++    'colour_matrices.cpp',
++    'denoise.cpp',
++    'lsc.cpp',
++    'metering.cpp',
++    'tone.cpp',
++    'tone_mapping.cpp',
++])
+diff --git a/src/ipa/camss/data/meson.build b/src/ipa/camss/data/meson.build
+new file mode 100644
+index 0000000..22c407b
+--- /dev/null
++++ b/src/ipa/camss/data/meson.build
+@@ -0,0 +1,19 @@
++# SPDX-License-Identifier: CC0-1.0
++
++conf_files = files([
++    'imx230-2672x1872.bin',
++    'imx230-5344x3008.bin',
++    'imx230-5344x3744.bin',
++    'imx230-cpp.yaml',
++    'imx230.lsc',
++    'imx230.yaml',
++    'vs6955-1304x972.bin',
++    'vs6955-2600x1944.bin',
++    'vs6955-cpp.yaml',
++    'vs6955.lsc',
++    'vs6955.yaml',
++])
++
++install_data(conf_files,
++             install_dir : ipa_data_dir / 'camss',
++             install_tag : 'runtime')
+diff --git a/src/ipa/camss/meson.build b/src/ipa/camss/meson.build
+new file mode 100644
+index 0000000..634c508
+--- /dev/null
++++ b/src/ipa/camss/meson.build
+@@ -0,0 +1,32 @@
++# SPDX-License-Identifier: CC0-1.0
++
++subdir('algorithms')
++subdir('data')
++
++ipa_name = 'ipa_camss'
++
++camss_ipa_sources = files([
++    'camss.cpp',
++    'params.cpp',
++    'stats.cpp',
++])
++
++camss_ipa_sources += camss_ipa_algorithms
++
++mod = shared_module(ipa_name, camss_ipa_sources,
++                    name_prefix : '',
++                    include_directories : [ipa_includes],
++                    dependencies : [libcamera_private, libipa_dep],
++                    install : true,
++                    install_dir : ipa_install_dir)
++
++if ipa_sign_module
++    custom_target(ipa_name + '.so.sign',
++                  input : mod,
++                  output : ipa_name + '.so.sign',
++                  command : [ipa_sign, ipa_priv_key, '@INPUT@', '@OUTPUT@'],
++                  install : false,
++                  build_by_default : true)
++endif
++
++ipa_names += ipa_name
+diff --git a/src/ipa/meson.build b/src/ipa/meson.build
+index ab4a189..0e9c3de 100644
+--- a/src/ipa/meson.build
++++ b/src/ipa/meson.build
+@@ -25,6 +25,7 @@ subdir('libipa')
+ ipa_sign = files('ipa-sign.sh')
+ 
+ supported_ipas = {
++    'camss':      'camss',
+     'ipu3':       'ipu3',
+     'mali-c55':   'mali-c55',
+     'rkisp1':     'rkisp1',
+diff --git a/src/libcamera/meson.build b/src/libcamera/meson.build
+index 17c1b2c..8ca520b 100644
+--- a/src/libcamera/meson.build
++++ b/src/libcamera/meson.build
+@@ -173,7 +173,15 @@ if ipa_sign_module
+     libcamera_internal_sources += ipa_pub_key_cpp
+ endif
+ 
++# the camss pipeline handler scales and filters with it
++if pipelines.contains('camss')
++    libyuv_camss = cxx.find_library('yuv')
++else
++    libyuv_camss = []
++endif
++
+ libcamera_deps += [
++    libyuv_camss,
+     libatomic,
+     libcamera_base,
+     libcamera_base_private,
