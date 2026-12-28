@@ -91,7 +91,7 @@ jobs:
           r=0
           run() { d=$1; shift; env "$@" HOME="$RUNNER_TEMP/$d" TMPDIR="$RUNNER_TEMP/tmp-$d" $B "../pictures/$d" > "../pictures/$d.log" 2>&1 || { r=1; echo "::error::$d"; tail -5 "../pictures/$d.log"; }; }
           mkdir -p ../pictures
-          for d in all apps switcher preview chrome settings settings-wide apps-wide; do mkdir -p "$RUNNER_TEMP/$d" "$RUNNER_TEMP/tmp-$d"; done
+          for d in all apps switcher preview chrome settings settings-wide apps-wide contacts contacts-wide; do mkdir -p "$RUNNER_TEMP/$d" "$RUNNER_TEMP/tmp-$d"; done
           run apps CHEIP_APPS=1
           run switcher CHEIP_SWTEST=1
           run all X=1
@@ -100,6 +100,8 @@ jobs:
           run settings CHEIP_ONLY=settings
           run settings-wide CHEIP_ONLY=settings CHEIP_W=1280 CHEIP_H=720
           run apps-wide CHEIP_APPS=1 CHEIP_W=1280 CHEIP_H=720
+          run contacts CHEIP_ONLY=contacts
+          run contacts-wide CHEIP_ONLY=contacts CHEIP_W=1280 CHEIP_H=720
           ls ../pictures/*/ | wc -l
           exit $r
       - uses: actions/upload-artifact@v4
