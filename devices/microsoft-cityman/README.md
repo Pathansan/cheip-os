@@ -3,13 +3,14 @@
 Status: **starts on a real phone** (RM-1085, 25 December 2026): screen,
 touch, Wi-Fi, USB, brightness, sensors, battery, charging and the GPU work,
 the loudspeaker plays, the cameras take pictures and films, mobile data works
-and the phone sleeps deeply. A real call was not tried yet.
+and the phone sleeps deeply. The first real call rang; talking was not tried yet.
 
 Since 28 December 2026 it runs Linux 7.3 with the MSM8994 work of
 [giannoccarol/linux](https://github.com/giannoccarol/linux) (branch
 `lineage-24-cityman`, the LineageOS port for this phone), plus the patches in
-`kernel73/`. The table names the patches of the kernel before it (6.16), which
-stays installed as the fallback, where the part has not changed.
+`kernel73/`; `linux-microsoft-cityman/` makes the package of it for the image. The
+table names the patches of the kernel before it (6.16, `kernel/`), where the part
+has not changed.
 
 Snapdragon 810 (MSM8994, 4x Cortex-A53 and 4x Cortex-A57), 3 GB of RAM,
 32 GB eMMC, microSD, 5.7" AMOLED, aarch64. Cheip OS goes on the microSD card
@@ -40,7 +41,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Microphones, earpiece | work, checked with tones. Four digital microphones; apps get the one at the bottom, two may listen at once. Headphones and headset microphone are wired up but not tried | `kernel/0126`, `kernel/0127`, `pkg/60-cityman.conf` |
 | Loudspeaker | works, heard by the owner of the phone. Needs the DSP firmware, copied from the phone's own Windows | `kernel/0113`, `kernel/0117`, `kernel/0122` |
 | Cameras | front 5 MP, rear 20 MP, through the image processor of the chip; video 960x1280 at 15 to 30 a second with sound, coded by the video chip. The focus motor of the rear camera is driven; focus and colours have not been checked in daylight | giannoccarol/linux, `libcamera/`, `kernel73/video-encoder-buffers.patch` |
-| Modem | registers by itself with a SIM; 4G data works. Calls and text messages are wired up, not tried yet | `kernel73/modem-windows-firmware.patch`, `pkg/cityman-modem.start` |
+| Modem | registers by itself with a SIM; 4G data works. An incoming call rings; talking, calling out and text messages are not tried yet | `kernel73/modem-windows-firmware.patch`, `pkg/cityman-modem.start` |
 | Start | a device whose driver got lost in the start is found and started again (`cityman-devices`); a stuck device search no longer holds the start up for two minutes | `pkg/cityman-devices.initd` |
 | Random numbers | from the chip, ready after 3 seconds | `kernel/0115` |
 | Flashlight | the white light at the back, from the button in the shell; checked with the rear camera | `kernel/0124` |
@@ -48,7 +49,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | GPS | the receiver in the modem runs, with time and satellite predictions loaded, and reports every second. Indoors it heard no satellite; not tried outside yet, so whether its antenna path works is open | `pkg/cheip-location` |
 | Battery use | about 4 mA asleep, 140 to 200 mA awake with the screen off, 350 to 500 mA with it on and nothing moving (measured on the battery) | `cpuidle-msm8994` of giannoccarol/linux, `pkg/cheip-sleep` |
 | Brightness | works, by the color stage of the display controller; with the screen off the panel sleeps | `kernel/0107`, `kernel/0120` |
-| Touch | works with 6.16; with 7.3 the controller answers and its interrupts arrive, a finger has not tried it yet. Double tap to wake: Settings > Display & touch. 6.16: with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
+| Touch | works. Double tap to wake: Settings > Display & touch. 6.16: with the DMA of its bus off (the DMA controller fails with error -22) | `kernel/0104` |
 | eMMC, microSD | work | mainline |
 | Power key | works | mainline |
 | Volume down key | works: described in mainline, but left off there | `kernel/0108` |
@@ -63,7 +64,7 @@ Qualcomm UEFI -> Windows Boot Manager -> BootShim.efi (32-bit)
 | Big cores (4x Cortex-A57) | online from boot with `maxcpus=8`, off with the screen. The firmware leaves them at 384 MHz | `kernel/0129`, `kernel/0130` |
 | Charging | up to 4.20 V and 1 A, less when hot. A weak USB port gives less than the phone uses | `kernel/cityman-charge` |
 
-Not proven: calls, SMS, GPS outside, headphones, Bluetooth sound. Missing: USB host.
+Not proven: sound in calls, SMS, GPS outside, headphones, Bluetooth sound. Missing: USB host.
 
 Automatic sleep (`pkg/cheip-sleep`): 30 s after the screen goes off, and only
 without a cable, the phone suspends to idle. The idle driver then switches off
@@ -76,7 +77,7 @@ Settings > System.
 The drivers ported from Linux 5.7 come from
 [netrotion/lumia950xl-linux](https://github.com/netrotion/lumia950xl-linux)
 (GPL-2.0), where they work on an RM-1085. Here they are rewritten for the
-mainline kernel of postmarketOS, `linux-postmarketos-qcom-msm8994`.
+mainline kernel.
 
 ## Build
 

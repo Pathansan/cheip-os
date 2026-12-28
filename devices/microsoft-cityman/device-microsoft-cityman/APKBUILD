@@ -3,7 +3,7 @@
 pkgname=device-microsoft-cityman
 pkgdesc="Microsoft Lumia 950 XL"
 pkgver=1
-pkgrel=2
+pkgrel=3
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 license="MIT"
 arch="aarch64"
@@ -11,7 +11,7 @@ options="!check !archcheck"
 depends="
 	linux-firmware-ath10k
 	linux-firmware-qca
-	linux-postmarketos-qcom-msm8994
+	linux-microsoft-cityman
 	mkbootimg
 	postmarketos-base
 	systemd-boot

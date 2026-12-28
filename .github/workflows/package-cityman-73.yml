@@ -1,0 +1,73 @@
+# Checks that the packages of the Lumia 950 XL for the image build with pmbootstrap: the kernel 7.3 and
+# the two device packages. The result is an artifact of the run: nothing is released.
+name: Lumia 950 XL packages (check)
+
+on:
+  push:
+    branches: ["kernel/microsoft-cityman-73"]
+    paths:
+      - "devices/microsoft-cityman/linux-microsoft-cityman/**"
+      - "devices/microsoft-cityman/device-microsoft-cityman/**"
+      - "devices/microsoft-cityman/build/**"
+      - ".github/workflows/package-cityman-73.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-cityman-73
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone -q --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          python3 tools/patch_pmbootstrap.py "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          yes "" | pmbootstrap init || true
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      # the compiler cache of pmbootstrap: a second run does not start from nothing
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache.tar
+          key: package-cityman-73-${{ github.run_id }}
+          restore-keys: package-cityman-73-
+      - name: Compiler cache in
+        run: |
+          if [ -f ccache.tar ]; then sudo tar -C "$WORK" -xpf ccache.tar; fi
+          sudo ls "$WORK"
+      - name: Kernel and device package
+        run: |
+          sh devices/microsoft-cityman/build/prepare-aports.sh "$APORTS" "$PWD"
+          pmbootstrap config device microsoft-cityman
+          for p in linux-microsoft-cityman device-microsoft-cityman; do pmbootstrap checksum "$p"; done
+          pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          mkdir -p out && find "$WORK/packages" -name '*microsoft-cityman*.apk' -exec cp {} out/ \;
+          ls -la out && tar -tzf out/linux-microsoft-cityman-7*.apk 2>/dev/null | grep -vE '\.ko' | head -40
+      - name: Compiler cache out
+        if: always()
+        run: |
+          pmbootstrap -y shutdown || true
+          (cd "$WORK" && sudo tar -cpf "$GITHUB_WORKSPACE/ccache.tar" cache_ccache_*) && sudo chown "$(id -u)" ccache.tar
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ccache.tar
+          key: package-cityman-73-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cityman-packages-${{ github.run_number }}
+          path: out/
+          retention-days: 14
