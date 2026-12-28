@@ -55,7 +55,7 @@ jobs:
           pmbootstrap config device microsoft-cityman
           for p in linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman; do
             # a download that fails is tried again
-            for i in 1 2 3 4; do pmbootstrap checksum "$p" && break; tail -n 25 "$WORK/log.txt"; [ $i = 4 ] && exit 1; sleep 30; done
+            for i in 1 2; do pmbootstrap checksum "$p" && break; tail -n 120 "$WORK/log.txt" | cut -c1-300; df -h "$WORK"; sudo ls -la "$WORK"/cache_distfiles; [ $i = 2 ] && exit 1; sleep 30; done
           done
           pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman cheip-modemmanager-cityman || { tail -n 150 "$WORK/log.txt"; exit 1; }
           mkdir -p out && find "$WORK/packages" -name '*cityman*.apk' -exec cp {} out/ \;
