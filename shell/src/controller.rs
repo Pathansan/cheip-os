@@ -547,6 +547,11 @@ pub fn wake_screen() {
     STANDBY.with(|x| *x.borrow_mut() = None);
 }
 
+/// The same from where the state is borrowed: as soon as that is over
+pub fn wake_screen_soon() {
+    slint::Timer::single_shot(std::time::Duration::ZERO, wake_screen);
+}
+
 /// Squillo continuo per la chiamata in arrivo
 pub fn start_ring(st: &mut State) {
     if st.ring_timer.is_some() {

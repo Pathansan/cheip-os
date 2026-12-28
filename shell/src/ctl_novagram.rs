@@ -113,7 +113,7 @@ pub fn wire(ui: &Win) {
                 }
             }
         },
-        wake: |_ui| crate::ctl_bright::screen_on(),
+        wake: |_ui| crate::controller::wake_screen_soon(),
         speaker: |_on| {},
     });
     ui::wire(ui, notify);

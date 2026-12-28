@@ -318,6 +318,11 @@ fn show_call(ui: &AppWindow, st: &mut State) {
             p.set_call_name(name.into());
             p.set_call_number(c.number.clone().into());
             let ringing = c.incoming && c.answered_at.is_none();
+            // someone calls: the screen comes on, once (it can be turned off
+            // again while it rings). After this, for the state is in use here
+            if ringing && !p.get_incoming() {
+                crate::controller::wake_screen_soon();
+            }
             p.set_incoming(ringing);
             p.set_in_call(!ringing);
             if st.live {
