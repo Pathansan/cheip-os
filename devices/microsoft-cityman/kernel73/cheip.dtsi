@@ -46,6 +46,11 @@
 	clock-names = "iface", "bus", "mem", "xo", "gpll0_mss",
 		      "cfg_ahb", "ipa";
 	firmware-name = "qcom/msm8994/cityman/qcdsp1v28994.mbn", "qcom/msm8994/cityman/qcdsp28994.mbn";
+
+	/* calls and text messages wake the phone */
+	smd-edge {
+		wakeup-source;
+	};
 };
 
 &venus {
