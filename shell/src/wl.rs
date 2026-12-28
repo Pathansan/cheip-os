@@ -289,6 +289,8 @@ struct Win {
     /// the app: its process group, and whether its connection ended
     group: i32,
     ended: Arc<AtomicBool>,
+    /// the name it gave itself (Android: "waydroid." and the package)
+    app_id: String,
 }
 
 /// A window from its creation to its place on the screen: what it is (app,
@@ -307,7 +309,17 @@ struct Gone {
     id: u32,
     group: i32,
     ended: Arc<AtomicBool>,
+    app_id: String,
     at: Instant,
+}
+
+/// The new window (`group`, `app_id`) takes the place of one that closed a
+/// moment ago: the same app closed and opened its window. All Android apps
+/// are windows of one program, so there the app's name has to be the same
+/// too: an app opened right after another one closed (the system's own, while
+/// Android starts) got that one's place, and was never shown
+fn takes_place(group: i32, app_id: &str, gone_group: i32, gone_app_id: &str) -> bool {
+    group > 0 && gone_group == group && (!app_id.starts_with("waydroid") && !gone_app_id.starts_with("waydroid") || gone_app_id == app_id)
 }
 
 /// Where a window's picture is: screen points = `x`, `y` + window points *
@@ -655,7 +667,7 @@ impl XdgShellHandler for State {
                 return;
             }
             let w = self.wins.remove(i);
-            self.gone.push(Gone { id, group: w.group, ended: w.ended, at: Instant::now() });
+            self.gone.push(Gone { id, group: w.group, ended: w.ended, app_id: w.app_id, at: Instant::now() });
         }
     }
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
@@ -1234,12 +1246,12 @@ impl State {
             }
             self.fresh.remove(i);
             // the app closed its window a moment ago: this one takes its place
-            let old = self.gone.iter().position(|g| group > 0 && g.group == group).map(|g| self.gone.remove(g).id);
+            let old = self.gone.iter().position(|g| takes_place(group, &app_id, g.group, &g.app_id)).map(|g| self.gone.remove(g).id);
             let id = old.unwrap_or_else(|| {
                 self.next_id += 1;
                 self.next_id
             });
-            self.wins.push(Win { id, top, title: String::new(), dirty: true, under: Vec::new(), group, ended });
+            self.wins.push(Win { id, top, title: String::new(), dirty: true, under: Vec::new(), group, ended, app_id: app_id.clone() });
             self.focus(surface.clone());
             if old.is_none() {
                 (self.ui)(ToUi::Opened { id, app_id, title, pid });
@@ -2184,6 +2196,19 @@ pub fn start(scale: i32, ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_window_takes_only_its_own_apps_place() {
+        // the same program closed its window and opened another
+        assert!(takes_place(7, "mpv", 7, "mpv"));
+        assert!(takes_place(7, "", 7, "mpv"));
+        assert!(!takes_place(7, "mpv", 8, "mpv"));
+        assert!(!takes_place(0, "mpv", 0, "mpv"));
+        // Android: one program, a window for every app
+        assert!(takes_place(7, "waydroid.org.fdroid.fdroid", 7, "waydroid.org.fdroid.fdroid"));
+        assert!(!takes_place(7, "waydroid.org.fdroid.fdroid", 7, "waydroid.com.android.settings"));
+        assert!(!takes_place(7, "waydroid.org.fdroid.fdroid", 7, "Waydroid"));
+    }
 
     #[test]
     fn a_window_made_for_a_computer_is_shown_smaller() {
