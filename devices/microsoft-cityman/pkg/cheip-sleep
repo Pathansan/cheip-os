@@ -4,10 +4,12 @@
 #   cheip-sleep SECONDS      sleep at most SECONDS (0: no limit), if nothing
 #                            below needs the phone awake. Run as root
 #
-# The kernel switches off the cores, both L2 caches and the interconnect, and
-# the RPM slows memory and buses down. The crystal stays on, so whatever raises
-# an interrupt can wake the phone: power button, cable, modem, the alarm of the
-# clock chip.
+# The kernel switches off the cores, both L2 caches, the interconnect and the
+# crystal, and the RPM slows memory and buses down (about 4 mA). Power button,
+# cable, modem and the alarm of the clock chip wake the phone.
+#
+# The modem also speaks up when nobody calls (signal, network). Then the phone
+# looks for a call or a message for a moment and goes on sleeping.
 #
 # /var/lib/cheip/no-sleep       never sleep
 # /var/lib/cheip/sleep-plugged  sleep even with a cable in (testing)
@@ -26,6 +28,8 @@ no() {
 	[ "$(cat /run/cheip-sleep-why 2>/dev/null)" = "$*" ] || { echo "$*" > /run/cheip-sleep-why; note "awake: $*"; }
 	exit 3
 }
+
+calling() { timeout 5 mmcli -m any --voice-list-calls 2>/dev/null | grep /Call/ | grep -qv terminated; }
 
 [ ! -e /var/lib/cheip/no-sleep ] || no "switched off (/var/lib/cheip/no-sleep)"
 
@@ -53,7 +57,7 @@ fi
 # A call is running or ringing: the shell keeps the phone awake for that, but
 # do not take the chance
 if command -v mmcli >/dev/null; then
-	! timeout 10 mmcli -m any -K 2>/dev/null | grep -q "voice.call" || no "a call is running"
+	! calling || no "a call is running"
 fi
 
 # Anything playing or recording
@@ -76,20 +80,58 @@ fi
 echo "$count" > /sys/power/wakeup_count 2>/dev/null || { echo 0 > "$RTC/wakealarm"; no "a wake-up event just came"; }
 rm -f /run/cheip-sleep-why
 
-# The chip only rests when all eight cores wait: the big ones, which are
-# unplugged with the screen off, lose their power better this way
+screen_on() {
+	for f in /sys/class/backlight/*/bl_power; do
+		[ -e "$f" ] && [ "$(cat "$f")" = 0 ] && return 0
+	done
+	return 1
+}
+# Woken by the modem (the only other processor that may is the one for sound)
+modem_woke() {
+	irq=$(cat /sys/power/pm_wakeup_irq 2>/dev/null) && [ -n "$irq" ] || return 1
+	grep -qE "^ *$irq: .*smd-edge" /proc/interrupts
+}
+# A call, or a text message the shell has not fetched yet
+wanted() {
+	calling && return 0
+	timeout 5 mmcli -m any --messaging-list-sms 2>/dev/null | grep -qE "received|receiving"
+}
+
+# The chip only rests when all eight cores wait, plugged in
 big=$(cat /sys/devices/system/cpu/offline 2>/dev/null)
 for c in 4 5 6 7; do echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; done
-before=$(cat "$RTC/since_epoch")
+start=$(cat "$RTC/since_epoch")
 note "sleeping (at most ${secs} s)"
 sync
-echo freeze > /sys/power/state
-status=$?
-slept=$(($(cat "$RTC/since_epoch") - before))
+talks=0
+while :; do
+	echo freeze > /sys/power/state
+	status=$?
+	slept=$(($(cat "$RTC/since_epoch") - start))
+	left=$((secs - slept))
+	[ $status = 0 ] && modem_woke && ! screen_on || break
+	[ "$secs" = 0 ] || [ $left -gt 20 ] || break
+	talks=$((talks + 1))
+	quiet=1
+	for i in 1 2 3; do
+		sleep 1
+		if screen_on || wanted; then quiet=0; break; fi
+	done
+	[ $quiet = 1 ] || break
+	count=$(timeout 5 cat /sys/power/wakeup_count) || break
+	! screen_on || break
+	if [ "$secs" -gt 0 ]; then
+		left=$((secs - ($(cat "$RTC/since_epoch") - start)))
+		[ $left -gt 15 ] || break
+		echo 0 > "$RTC/wakealarm"; echo "+$left" > "$RTC/wakealarm" || break
+	fi
+	echo "$count" > /sys/power/wakeup_count 2>/dev/null || break
+done
 echo 0 > "$RTC/wakealarm" 2>/dev/null
 # the screen may be on by now: then the big cores stay
 if [ -n "$big" ] && [ -e /run/cheip-screen-off ]; then
 	for c in 7 6 5 4; do echo 0 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; done
 fi
-note "awake after ${slept} s (status $status), battery $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n 1)%"
+why=$(sed -n "s/^ *$(cat /sys/power/pm_wakeup_irq 2>/dev/null || echo none): .* //p" /proc/interrupts | head -n 1)
+note "awake after ${slept} s (status $status, ${why:-?}, modem $talks times), battery $(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%"
 exit $status
