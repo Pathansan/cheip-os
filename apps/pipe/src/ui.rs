@@ -128,7 +128,15 @@ struct Playing {
     saved: u64,
     /// it broke off here: a new try goes on from it
     from: u64,
+    /// ticks since the pause
+    idle: u32,
+    /// a long pause: the player was let go, at `from` of a video this long
+    rest: Option<u64>,
 }
+
+/// Half seconds of a pause after which the player is let go: a paused one keeps
+/// the sound chip and the video decoder awake, and the phone could never sleep
+const REST_AFTER: u32 = 60;
 
 #[derive(Clone)]
 struct Load {
@@ -963,7 +971,7 @@ fn play(ui: &Win, v: Vid, sound_only: bool) {
     let uid = next_uid();
     let id = v.id.clone();
     let poster = with(|s| {
-        s.now = Some(Playing { v, uid, got: None, sound_only, picture: false, paused: false, loaded: false, tries: 0, saved: 0, from: 0 });
+        s.now = Some(Playing { v, uid, got: None, sound_only, picture: false, paused: false, loaded: false, tries: 0, saved: 0, from: 0, idle: 0, rest: None });
         s.art.get(&yt::video_thumb(&id)).cloned()
     });
     if poster.is_none() {
@@ -1127,6 +1135,15 @@ fn tick() {
     let g = ui.global::<PipeG>();
     let seen = (host().on_screen)(&ui);
     let (pos, len, filling) = (host().at)();
+    let long = with(|s| {
+        let n = s.now.as_mut()?;
+        n.idle = if paused { n.idle + 1 } else { 0 };
+        // a live stream has no place to come back to
+        Some(n.idle >= REST_AFTER && len > 0)
+    });
+    if long == Some(true) && !filling {
+        return rest(&ui, pos, len);
+    }
     match (host().heard)() {
         Heard::End => return ended(&ui),
         Heard::Failed(e) => {
@@ -1203,6 +1220,43 @@ fn tick() {
     }
 }
 
+/// Lets go of the player in a long pause. The page, the last picture and the
+/// controls stay as they are
+fn rest(ui: &Win, pos: u64, len: u64) {
+    keep_place(ui);
+    with(|s| {
+        if let Some(n) = s.now.as_mut() {
+            n.loaded = false;
+            n.from = pos;
+            n.idle = 0;
+            n.rest = Some(len);
+        }
+    });
+    TICK.with(|t| t.stop());
+    (host().stop)(ui);
+    card(ui);
+    (host().progress)(ui, pos, len, false);
+}
+
+/// Where a resting video goes on, after a jump
+fn rest_at(to: impl FnOnce(u64, u64) -> u64) -> bool {
+    let Some((pos, len)) = with(|s| {
+        let n = s.now.as_mut()?;
+        let len = n.rest?;
+        n.from = to(n.from, len).min(len.saturating_sub(2));
+        Some((n.from, len))
+    }) else {
+        return false;
+    };
+    if let Some(ui) = (host().ui)() {
+        let g = ui.global::<PipeG>();
+        g.set_pos(mmss(pos).into());
+        g.set_progress(if len > 0 { pos as f32 / len as f32 } else { 0.0 });
+        (host().progress)(&ui, pos, len, false);
+    }
+    true
+}
+
 fn ended(ui: &Win) {
     let len = (host().at)().1;
     let next = with(|s| {
@@ -1241,6 +1295,9 @@ fn ended(ui: &Win) {
 }
 
 pub fn step(ui: &Win, by: i32) {
+    if by < 0 && rest_at(|_, _| 0) {
+        return;
+    }
     if by < 0 && (host().at)().0 > 4 {
         (host().seek)(0);
         return;
@@ -1280,6 +1337,10 @@ pub fn toggle(ui: &Win) {
         if paused {
             keep_place(ui);
         }
+    } else if let Some(at) = with(|s| s.now.as_mut().filter(|n| !n.paused && n.got.is_some()).and_then(|n| n.rest.take().map(|_| n.from))) {
+        // back from a long pause; addresses that expired are asked for again
+        start(ui, at);
+        TICK.with(|t| t.start(slint::TimerMode::Repeated, Duration::from_millis(500), tick));
     } else if !paused && !g.get_loading() {
         // it had failed: once more
         g.set_play_error("".into());
@@ -1290,6 +1351,9 @@ pub fn toggle(ui: &Win) {
 }
 
 pub fn seek(f: f32) {
+    if rest_at(|_, len| (len as f32 * f.clamp(0.0, 1.0)) as u64) {
+        return;
+    }
     let (_, len, _) = (host().at)();
     if len > 0 {
         (host().seek)((len as f32 * f.clamp(0.0, 1.0)) as u64);
@@ -1297,6 +1361,9 @@ pub fn seek(f: f32) {
 }
 
 fn skip(by: i32) {
+    if rest_at(|pos, _| (pos as i64 + by as i64).max(0) as u64) {
+        return;
+    }
     let (pos, len, _) = (host().at)();
     let to = (pos as i64 + by as i64).max(0) as u64;
     (host().seek)(if len > 2 { to.min(len - 2) } else { to });
@@ -1982,7 +2049,7 @@ pub fn demo(ui: &Win, mode: &str) {
             x.items = l[1..].to_vec();
             with(|s| {
                 s.details = yt::Details { title: l[0].title.clone(), by: l[0].by.clone(), by_id: "UC2".into(), by_sub: "120K subscribers".into(), views: "514,730 views".into(), date: "Dec 22, 2026".into(), likes: "12K".into(), about: "What is it like to use Nokia's last great idea today?\n\n0:00 Swipe\n2:10 The screen\n5:45 Fifteen years on".into(), ..Default::default() };
-                s.now = Some(Playing { v: Vid::of(&l[0]), uid: 0, got: None, sound_only: false, picture: true, paused: false, loaded: false, tries: 0, saved: 0, from: 0 });
+                s.now = Some(Playing { v: Vid::of(&l[0]), uid: 0, got: None, sound_only: false, picture: true, paused: false, loaded: false, tries: 0, saved: 0, from: 0, idle: 0, rest: None });
             });
             push(ui, x);
             show_details(ui);
