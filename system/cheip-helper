@@ -1,6 +1,16 @@
 #!/bin/sh
 # Azioni privilegiate richieste dalla shell, via doas.
 # Accetta solo i comandi elencati qui sotto, con argomenti fissi.
+
+# The screen comes on: the top speeds of before at once, they count for its
+# first pictures ("ui on" below looks at everything again, a quarter of a
+# second later on a clock that is still held down)
+if [ "${1:-} ${2:-}" = "ui on" ] && [ -e /run/cheip-screen-off ] && [ -r /run/cheip-awake-speeds ] && [ ! -e /var/lib/cheip/saver ]; then
+	while read -r v f; do
+		[ -w "$f" ] && echo "$v" 2>/dev/null > "$f"
+	done < /run/cheip-awake-speeds
+fi
+
 # Temporary files in a private directory: fixed names in /tmp could be
 # planted as symlinks by any user and root would write through them
 # (security report, 11/12)
@@ -1167,7 +1177,7 @@ PY
 				[ -w "$f" ] && echo 1 > "$f" 2>/dev/null; on=$((on + 1))
 			fi
 		done
-		max=0
+		max=0; speeds=
 		for P in $pols; do
 			ptop=$(pol_top "$P")
 			if [ -n "$share" ]; then m=$(pol_share "$P" $share $of); [ "$m" -gt 0 ] || m=$ptop; else m=$ptop; fi
@@ -1175,6 +1185,8 @@ PY
 			[ "$m" -gt 0 ] || continue
 			[ "$P" = "$slow" ] && max=$m
 			[ -w "$P/scaling_max_freq" ] && echo "$m" > "$P/scaling_max_freq" 2>/dev/null || true
+			speeds="$speeds$m $P/scaling_max_freq
+"
 		done
 		[ $max -gt 0 ] || max=$top
 		# what Settings shows: cores on, of how many, the slowest cluster's cap
@@ -1194,7 +1206,13 @@ PY
 				g=$(echo "$fr" | tail -n 1)
 			fi
 			echo "$g" > "$d/max_freq" 2>/dev/null
+			speeds="$speeds$g $d/max_freq
+"
 		done
+		# for the moment the screen comes on again (start of this file)
+		if [ ! -e /run/cheip-screen-off ]; then
+			printf %s "$speeds" > /run/cheip-awake-speeds.new && mv /run/cheip-awake-speeds.new /run/cheip-awake-speeds
+		fi
 		K=/sys/class/kgsl/kgsl-3d0
 		if [ -w $K/max_pwrlevel ] && [ -r $K/num_pwrlevels ]; then
 			n=$(cat $K/num_pwrlevels)

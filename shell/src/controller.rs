@@ -541,10 +541,8 @@ pub fn wake_screen() {
     crate::keys::touch_activity();
     light_up(&ui);
     if s.live {
+        screen_speed(true);
         sys::set_screen(true);
-        std::thread::spawn(|| {
-            sys::helper(&["ui", "on"]);
-        });
     }
     drop(s);
     // out of standby: the app on screen draws again, none is closed
@@ -610,6 +608,15 @@ fn light_up(ui: &AppWindow) {
     });
 }
 
+/// Processor and graphics: responsive while the screen is on, at rest when it
+/// is off. Asked before the display comes on, which holds the interface up:
+/// the first pictures were drawn at the speeds of a dark screen
+fn screen_speed(on: bool) {
+    std::thread::spawn(move || {
+        sys::helper(&["ui", if on { "on" } else { "off" }]);
+    });
+}
+
 /// The screen off when it is on, and the other way round
 fn toggle_screen(ui: &AppWindow, s: &mut State) {
     s.screen_off = !s.screen_off;
@@ -628,14 +635,15 @@ fn toggle_screen(ui: &AppWindow, s: &mut State) {
         light_up(ui);
     }
     g.set_power_menu(false);
+    if !s.screen_off {
+        screen_speed(true);
+    }
     if s.live {
         sys::set_screen(!s.screen_off);
     }
-    // CPU floor: responsive while the screen is on, idle when it is off
-    let on = !s.screen_off;
-    std::thread::spawn(move || {
-        sys::helper(&["ui", if on { "on" } else { "off" }]);
-    });
+    if s.screen_off {
+        screen_speed(false);
+    }
     // outside apps stop drawing while the screen is off
     #[cfg(feature = "native")]
     crate::ctl_wl::screen(ui, !s.screen_off);
@@ -966,7 +974,10 @@ pub fn on_key(k: crate::keys::Key) {
                 s.screen_off = false;
                 light_up(&ui);
                 crate::ctl_bright::screen_on();
-                if s.live { sys::set_screen(true); }
+                if s.live {
+                    screen_speed(true);
+                    sys::set_screen(true);
+                }
             }
             ui.global::<Shell>().set_power_menu(true);
         }
@@ -1010,8 +1021,8 @@ pub fn on_key(k: crate::keys::Key) {
                 crate::ctl_bright::screen_on();
                 g.set_controls_open(false);
                 if s.live {
+                    screen_speed(true);
                     sys::set_screen(true);
-                    std::thread::spawn(|| { sys::helper(&["ui", "on"]); });
                 }
                 drop(s);
                 crate::feedback::vibrate(30);
