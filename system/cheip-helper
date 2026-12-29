@@ -406,10 +406,11 @@ case "${1:-}" in
 				# Android Go settings: 1 GB phone. Less memory per app, fewer
 				# background services, so the shell is not starved (0.5.6: the
 				# shell restarted while Android booted)
-				# With 3 GB or more an ordinary phone: Go's limits (96 MB per
-				# app) close big apps, and Go has no picture in picture
+				# With 3 GB or more an app gets the memory of an ordinary phone
+				# (96 MB closed big ones). low_ram stays on there too: without
+				# it Android opens apps in small floating windows
 				LOW=true; GROW=96m; HEAP=192m
-				[ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -ge 2600 ] 2>/dev/null && { LOW=false; GROW=192m; HEAP=512m; }
+				[ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -ge 2600 ] 2>/dev/null && { GROW=192m; HEAP=512m; }
 				if [ -f $C ] && ! { grep -q "^ro.config.low_ram = $LOW" $C && grep -q "^dalvik.vm.heapsize = $HEAP" $C; }; then
 					grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
 					sed -i '/^ro.config.low_ram/d; /^dalvik.vm.heapgrowthlimit/d; /^dalvik.vm.heapsize/d; /^ro.lmk.critical_upgrade/d' $C
