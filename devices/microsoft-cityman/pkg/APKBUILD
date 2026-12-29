@@ -1,12 +1,12 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=21
+pkgrel=22
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="alsa-utils !alsa-plugins-pulse bluez bluez-btmgmt cheip-gst-v4l2-cityman cheip-modemmanager-cityman cheip-shell e2fsprogs-extra font-noto-emoji kmod gst-plugins-good libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc pulseaudio pulseaudio-alsa pulseaudio-utils py3-gobject3 python3 rmtfs"
+depends="alsa-utils !alsa-plugins-pulse bluez bluez-btmgmt cheip-gst-v4l2-cityman cheip-modemmanager-cityman cheip-shell e2fsprogs-extra font-noto-arabic font-noto-bengali font-noto-devanagari font-noto-emoji font-noto-gujarati font-noto-gurmukhi font-noto-tamil font-noto-telugu kmod gst-plugins-good libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc pulseaudio pulseaudio-alsa pulseaudio-utils py3-gobject3 python3 rmtfs"
 makedepends="alsa-lib-dev linux-headers"
 options="!check"
 source="
