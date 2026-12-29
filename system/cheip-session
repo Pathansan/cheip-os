@@ -133,6 +133,19 @@ if [ -z "$SLINT_SCALE_FACTOR" ]; then
 		w=$(head -n 1 "$c/modes" 2>/dev/null | cut -dx -f1)
 		[ -n "$w" ] && break
 	done
+	# Lumia 950 XL: 518 pixels an inch are more than the eye sees and a lot
+	# to draw. 1080 across, enlarged by the display controller; the number
+	# in /var/lib/cheip/draw-width instead when there is one (1440: all).
+	# After a crash the panel's own size
+	if [ "$SLINT_BACKEND" = linuxkms-femtovg ] && [ "${n:-0}" -eq 0 ] && [ "$w" = 1440 ] &&
+		grep -qa 'qcom,msm8994' /proc/device-tree/compatible 2>/dev/null; then
+		d=$(head -c 4 /var/lib/cheip/draw-width 2>/dev/null | tr -cd 0-9)
+		d=${d:-1080}
+		if [ "$d" -ge 720 ] && [ "$d" -lt "$w" ]; then
+			export CHEIP_DRAW_WIDTH=$d
+			w=$d
+		fi
+	fi
 	[ "${w:-0}" -ge 360 ] 2>/dev/null && SLINT_SCALE_FACTOR=$(awk "BEGIN { printf \"%.4f\", $w / 360 }")
 fi
 export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-2}"

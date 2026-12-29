@@ -58,6 +58,7 @@ struct DisplayPower {
     connector: drm::control::connector::Handle,
     crtc: drm::control::crtc::Handle,
     mode: drm::control::Mode,
+    enlarged: Option<Enlarged>,
     newest_frame: Rc<Cell<Option<drm::control::framebuffer::Handle>>>,
 }
 
@@ -99,8 +100,7 @@ pub fn set_display_power(on: bool) -> bool {
         DISPLAY_OFF.set(false);
         let frame = p.newest_frame.get();
         let shown = frame.is_some()
-            && p.drm_device
-                .set_crtc(p.crtc, frame, (0, 0), &[p.connector], Some(p.mode))
+            && show_first(&p.drm_device, p.crtc, p.connector, p.mode, p.enlarged.as_ref(), frame)
                 .inspect_err(|e| eprintln!("display: cannot start with the newest frame: {e}"))
                 .is_ok();
         if !shown && let Err(e) = dpms(DPMS_ON) {
@@ -111,7 +111,140 @@ pub fn set_display_power(on: bool) -> bool {
     })
 }
 
+/// Cheip OS: the frames are smaller than the panel (`CHEIP_DRAW_WIDTH`) and
+/// the display controller enlarges them. A quarter less each way is almost
+/// half the pixels to draw. Only the commit that sets the mode says so: a
+/// legacy page flip changes the frame and leaves both rectangles alone
+#[derive(Clone)]
+struct Enlarged {
+    size: (u32, u32),
+    plane: drm::control::plane::Handle,
+    plane_props: std::collections::HashMap<String, drm::control::property::Info>,
+    crtc_props: std::collections::HashMap<String, drm::control::property::Info>,
+    connector_props: std::collections::HashMap<String, drm::control::property::Info>,
+}
+
+/// The size to draw at for a panel of `mode` pixels: `width` across, the
+/// height in proportion, both even. None for the panel's own size, and for
+/// more than twice as small
+fn draw_size(width: &str, mode: (u16, u16)) -> Option<(u32, u32)> {
+    let (mw, mh) = (mode.0 as u32, mode.1 as u32);
+    let w = width.trim().parse::<u32>().ok()? & !1;
+    (w < mw && w * 2 >= mw).then(|| (w, (mh * w / mw) & !1))
+}
+
+impl Enlarged {
+    fn find(
+        device: &SharedFd,
+        crtc: drm::control::crtc::Handle,
+        connector: drm::control::connector::Handle,
+        mode: drm::control::Mode,
+    ) -> Option<Self> {
+        let size = draw_size(&std::env::var("CHEIP_DRAW_WIDTH").ok()?, mode.size())?;
+        let found = Self::properties(device, crtc, connector, size);
+        if let Err(e) = &found {
+            eprintln!("display: draws at the panel's own size: {e}");
+        }
+        found.ok()
+    }
+
+    fn properties(
+        device: &SharedFd,
+        crtc: drm::control::crtc::Handle,
+        connector: drm::control::connector::Handle,
+        size: (u32, u32),
+    ) -> std::io::Result<Self> {
+        device.set_client_capability(drm::ClientCapability::UniversalPlanes, true)?;
+        device.set_client_capability(drm::ClientCapability::Atomic, true)?;
+        let resources = device.resource_handles()?;
+        for plane in device.plane_handles()? {
+            let info = device.get_plane(plane)?;
+            if !resources.filter_crtcs(info.possible_crtcs()).contains(&crtc) {
+                continue;
+            }
+            let values = device.get_properties(plane)?;
+            let plane_props = values.as_hashmap(device)?;
+            let Some(kind) = plane_props.get("type").map(|p| p.handle()) else { continue };
+            if !values.iter().any(|(handle, value)| {
+                *handle == kind && *value == drm::control::PlaneType::Primary as u32 as u64
+            }) {
+                continue;
+            }
+            return Ok(Self {
+                size,
+                plane,
+                crtc_props: device.get_properties(crtc)?.as_hashmap(device)?,
+                connector_props: device.get_properties(connector)?.as_hashmap(device)?,
+                plane_props,
+            });
+        }
+        Err(std::io::Error::other("no primary plane"))
+    }
+
+    fn show(
+        &self,
+        device: &SharedFd,
+        crtc: drm::control::crtc::Handle,
+        connector: drm::control::connector::Handle,
+        mode: drm::control::Mode,
+        frame: drm::control::framebuffer::Handle,
+    ) -> std::io::Result<()> {
+        use drm::control::property::Value;
+        let of = |props: &std::collections::HashMap<String, drm::control::property::Info>, name: &str| {
+            props
+                .get(name)
+                .map(|p| p.handle())
+                .ok_or_else(|| std::io::Error::other(format!("no property {name}")))
+        };
+        let blob = device.create_property_blob(&mode)?;
+        let mut request = drm::control::atomic::AtomicModeReq::new();
+        request.add_property(connector, of(&self.connector_props, "CRTC_ID")?, Value::CRTC(Some(crtc)));
+        request.add_property(crtc, of(&self.crtc_props, "MODE_ID")?, blob);
+        request.add_property(crtc, of(&self.crtc_props, "ACTIVE")?, Value::Boolean(true));
+        let p = &self.plane_props;
+        request.add_property(self.plane, of(p, "FB_ID")?, Value::Framebuffer(Some(frame)));
+        request.add_property(self.plane, of(p, "CRTC_ID")?, Value::CRTC(Some(crtc)));
+        let (mw, mh) = mode.size();
+        for (name, value) in [
+            ("SRC_X", 0),
+            ("SRC_Y", 0),
+            ("SRC_W", (self.size.0 as u64) << 16),
+            ("SRC_H", (self.size.1 as u64) << 16),
+            ("CRTC_W", mw as u64),
+            ("CRTC_H", mh as u64),
+        ] {
+            request.add_property(self.plane, of(p, name)?, Value::UnsignedRange(value));
+        }
+        for name in ["CRTC_X", "CRTC_Y"] {
+            request.add_property(self.plane, of(p, name)?, Value::SignedRange(0));
+        }
+        let shown =
+            device.atomic_commit(drm::control::AtomicCommitFlags::ALLOW_MODESET, request);
+        // the display keeps its own reference
+        if let Value::Blob(id) = blob {
+            let _ = device.destroy_property_blob(id);
+        }
+        shown
+    }
+}
+
+/// The first frame after a start or a pause, with the mode
+fn show_first(
+    device: &SharedFd,
+    crtc: drm::control::crtc::Handle,
+    connector: drm::control::connector::Handle,
+    mode: drm::control::Mode,
+    enlarged: Option<&Enlarged>,
+    frame: Option<drm::control::framebuffer::Handle>,
+) -> std::io::Result<()> {
+    match (enlarged, frame) {
+        (Some(e), Some(frame)) => e.show(device, crtc, connector, mode, frame),
+        _ => device.set_crtc(crtc, frame, (0, 0), &[connector], Some(mode)),
+    }
+}
+
 pub struct DrmOutput {
+    enlarged: Option<Enlarged>,
     /// See [`set_display_power`]
     newest_frame: Rc<Cell<Option<drm::control::framebuffer::Handle>>>,
     pub drm_device: SharedFd,
@@ -302,7 +435,9 @@ impl DrmOutput {
 
         let newest_frame = Rc::new(Cell::new(None));
         DISPLAY_OFF.set(false);
+        let enlarged = Enlarged::find(&drm_device, crtc, connector.handle(), mode);
         DISPLAY_POWER.set(Some(DisplayPower {
+            enlarged: enlarged.clone(),
             drm_device: drm_device.clone(),
             connector: connector.handle(),
             crtc,
@@ -311,6 +446,7 @@ impl DrmOutput {
         }));
 
         Ok(Self {
+            enlarged,
             newest_frame,
             drm_device,
             connector,
@@ -477,15 +613,15 @@ impl DrmOutput {
                 _buffer_to_keep_alive_until_flip: buffer_to_keep_alive,
             };
         } else {
-            self.drm_device
-                .set_crtc(
-                    self.crtc,
-                    Some(framebuffer_handle),
-                    (0, 0),
-                    &[self.connector.handle()],
-                    Some(self.mode),
-                )
-                .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
+            show_first(
+                &self.drm_device,
+                self.crtc,
+                self.connector.handle(),
+                self.mode,
+                self.enlarged.as_ref(),
+                Some(framebuffer_handle),
+            )
+            .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
             *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
         }
 
@@ -569,7 +705,11 @@ impl DrmOutput {
             .map_err(|e| format!("Error creating gbm device: {e}").into())
     }
 
+    /// What to draw: the panel's size, or less, see [`Enlarged`]
     pub fn size(&self) -> (u32, u32) {
+        if let Some(e) = &self.enlarged {
+            return e.size;
+        }
         let (width, height) = self.mode.size();
         (width as u32, height as u32)
     }

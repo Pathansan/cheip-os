@@ -163,3 +163,14 @@ fn largest_then_fastest_mode_wins_without_preferred_or_current_mode() {
     assert_eq!(select_default_mode(&modes, None), Some(modes[2]));
     assert_eq!(select_default_mode(&[], None), None);
 }
+
+#[test]
+fn draws_smaller_than_the_panel() {
+    use super::draw_size;
+    assert_eq!(draw_size("1080", (1440, 2560)), Some((1080, 1920)));
+    assert_eq!(draw_size("720\n", (1440, 2560)), Some((720, 1280)));
+    // the panel's own size, more, far less, or no number: nothing to enlarge
+    for w in ["1440", "2000", "500", "", "x"] {
+        assert_eq!(draw_size(w, (1440, 2560)), None);
+    }
+}
