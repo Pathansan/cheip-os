@@ -603,6 +603,13 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     }
                 }
             });
+            // an Android app on screen, none being opened, and Android puts
+            // up another one's window
+            if let Some(pkg) = app_id.strip_prefix("waydroid.").filter(|_| !show) {
+                if WL.with(|w| w.borrow().android_shown && w.borrow().shown.is_some() && w.borrow().pending.is_none()) {
+                    follow(pkg.to_string());
+                }
+            }
             if show {
                 send(ToWl::Show(Some(id)));
             } else if WL.with(|w| w.borrow().windows.get("browser") == Some(&id)) {
@@ -861,6 +868,28 @@ fn by_hand(pid: i32, knows: bool) -> bool {
     has("/libSDL") || (!knows && !["/libgtk-", "/libQt6Gui", "/libxul.so", "/chrom", "/electron"].iter().any(|l| has(l)))
 }
 
+/// The next `open` follows Android to another of its apps (see `follow`)
+static HANDOVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// An Android app opened another one ("Open" in a store, a link): the screen
+/// goes with it. Its window is new, and only the app the shell had opened was
+/// ever shown: the home came up, with the other app running unseen
+fn follow(pkg: String) {
+    slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+        let Some(ui) = crate::controller::ui_handle() else { return };
+        let g = ui.global::<Shell>();
+        if !g.get_app_open() || g.get_app_id().as_str() == pkg {
+            return;
+        }
+        if !crate::controller::catalog().iter().any(|(id, _, android, _)| *android && *id == pkg) {
+            return;
+        }
+        HANDOVER.store(true, Ordering::Relaxed);
+        let w = ui.window().size().to_logical(ui.window().scale_factor());
+        g.invoke_open_app(pkg.into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
+    });
+}
+
 /// The shell opens `app`: show its window, start it if it isn't running
 pub fn open(ui: &AppWindow, app: &str, android: bool) {
     let g = ui.global::<Shell>();
@@ -885,7 +914,9 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
     if android && ANDROID_FROZEN.load(Ordering::Relaxed) {
         std::thread::spawn(|| android_freeze(false));
     }
-    if android {
+    // (not when Android itself went to this app from another one: that one
+    // waits for it to come back, after a sign-in for instance)
+    if android && !HANDOVER.swap(false, Ordering::Relaxed) {
         let others = crate::controller::other_android_apps(app);
         if !others.is_empty() {
             for o in &others {
