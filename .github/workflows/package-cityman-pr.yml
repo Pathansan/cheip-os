@@ -1,0 +1,98 @@
+# Checks that the packages of the Lumia 950 XL for the image build with pmbootstrap: the kernel 7.3,
+# ModemManager and the device package. The result is an artifact of the run: nothing is released.
+name: Lumia 950 XL packages (port branch check)
+
+on:
+  push:
+    branches: ["ci/cityman-pr-check"]
+    paths:
+      - "devices/microsoft-cityman/linux-microsoft-cityman/**"
+      - "devices/microsoft-cityman/device-microsoft-cityman/**"
+      - "devices/microsoft-cityman/build/**"
+      - "devices/microsoft-cityman/modemmanager/**"
+      - "devices/microsoft-cityman/gst-v4l2/**"
+      - ".github/workflows/package-cityman-pr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-cityman-pr
+  cancel-in-progress: true
+
+env:
+  COMMIT: fcbd371df84f19fdab079fb8018e060cfa7c0de4
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx xz-utils
+          git clone -q --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          python3 tools/patch_pmbootstrap.py "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          yes "" | pmbootstrap init || true
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      # the compiler cache of pmbootstrap: a second run does not start from nothing
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache.tar
+          key: package-cityman-pr-${{ github.run_id }}
+          restore-keys: package-cityman-pr-
+      - name: Compiler cache in
+        run: |
+          if [ -f ccache.tar ]; then sudo tar -C "$WORK" -xpf ccache.tar; fi
+          sudo ls "$WORK"
+      # GitHub refuses the archive of the source when asked for it often (429): fetched
+      # with git, once, and kept
+      - uses: actions/cache@v4
+        with:
+          path: source
+          key: cityman-73-source-${{ env.COMMIT }}
+      - name: Linux source
+        shell: bash
+        run: |
+          grep -q "^_commit=\"$COMMIT\"" devices/microsoft-cityman/linux-microsoft-cityman/APKBUILD
+          T="source/linux-$COMMIT.tar.gz"
+          if [ ! -s "$T" ]; then
+            mkdir -p source && git init -q /tmp/src
+            git -C /tmp/src fetch -q --depth 1 https://github.com/giannoccarol/linux "$COMMIT"
+            git -C /tmp/src archive --format=tar --prefix="linux-$COMMIT/" "$COMMIT" | gzip -1 > "$T.new" && gzip -t "$T.new" && mv "$T.new" "$T"
+          fi
+          ls -la source
+          sudo mkdir -p "$WORK/cache_distfiles" && sudo cp "$T" "$WORK/cache_distfiles/" && sudo chmod 644 "$WORK/cache_distfiles/linux-$COMMIT.tar.gz"
+      - name: Kernel and device package
+        run: |
+          sh devices/microsoft-cityman/build/prepare-aports.sh "$APORTS" "$PWD"
+          pmbootstrap config device microsoft-cityman
+          for p in linux-microsoft-cityman device-microsoft-cityman cityman-modemmanager cityman-gst-v4l2; do
+            pmbootstrap checksum "$p" || { grep -vE "^ +File" "$WORK/log.txt" | tail -n 60 | cut -c1-300; exit 1; }
+          done
+          pmbootstrap -y build --arch aarch64 linux-microsoft-cityman device-microsoft-cityman cityman-modemmanager cityman-gst-v4l2 || { tail -n 150 "$WORK/log.txt"; exit 1; }
+          mkdir -p out && find "$WORK/packages" -name '*cityman*.apk' -exec cp {} out/ \;
+          ls -la out && tar -tzf out/linux-microsoft-cityman-7*.apk 2>/dev/null | grep -vE '\.ko' | head -40
+      - name: Compiler cache out
+        if: always()
+        run: |
+          pmbootstrap -y shutdown || true
+          (cd "$WORK" && sudo tar -cpf "$GITHUB_WORKSPACE/ccache.tar" cache_ccache_*) && sudo chown "$(id -u)" ccache.tar
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ccache.tar
+          key: package-cityman-pr-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cityman-packages-${{ github.run_number }}
+          path: out/
+          retention-days: 14
