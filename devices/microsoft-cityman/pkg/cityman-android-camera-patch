@@ -1,0 +1,21 @@
+#!/usr/bin/python3 -I
+# cityman-android-camera-patch IN OUT: Waydroid's service for USB webcams
+# (camera.device@3.4-external-impl.so, 32 bit) made to serve a phone's cameras.
+#  1. Side of the camera: "external" for all; many apps want a back camera.
+#     /dev/videoN with an even N says back, an odd one front
+#  2. Preview buffers: YV12, whose colour planes Waydroid's minigbm leaves
+#     undescribed (the service crashed); now YCbCr_420_888, as for videos
+# Another build of the file has other bytes: nothing is written then (exit 1)
+import sys
+CHANGES = (
+    (0x23b98, '052102200df135028df83500c0f208012046012322f058e820b1d649d64a79447a448ee1',
+     '286ac07ac04300f001000daa013210700521c0f208012046012322f056e800bf00bf00bf'),
+    (0x30d2a, '58bf45f2596058bfc3f23120', '00bf' * 6),
+)
+data = bytearray(open(sys.argv[1], 'rb').read())
+for at, old, new in CHANGES:
+    old, new = bytes.fromhex(old), bytes.fromhex(new)
+    if data[at:at + len(old)] != old:
+        sys.exit('other build at 0x%x: %s' % (at, data[at:at + len(old)].hex()))
+    data[at:at + len(new)] = new
+open(sys.argv[2], 'wb').write(data)

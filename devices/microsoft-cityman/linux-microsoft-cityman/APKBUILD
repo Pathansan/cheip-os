@@ -4,7 +4,7 @@
 _flavor="microsoft-cityman"
 pkgname=linux-$_flavor
 pkgver=7.3_rc2
-pkgrel=0
+pkgrel=1
 pkgdesc="Linux of the LineageOS port to the Lumia 950 XL, for Cheip OS"
 arch="aarch64"
 _carch="arm64"
@@ -39,6 +39,10 @@ source="
 	chip.config
 	lumia.config
 	cheip.dtsi
+	v4l2loopback.c
+	v4l2loopback.h
+	v4l2loopback_formats.h
+	v4l2loopback.mk
 	@PATCHES@
 "
 builddir="$srcdir/linux-$_commit"
@@ -58,6 +62,11 @@ prepare() {
 build() {
 	unset LDFLAGS
 	_make KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor"
+	# the phone's cameras for Android apps
+	mkdir -p "$srcdir"/v4l2loopback
+	cp "$srcdir"/v4l2loopback*.[ch] "$srcdir"/v4l2loopback/
+	cp "$srcdir"/v4l2loopback.mk "$srcdir"/v4l2loopback/Makefile
+	_make M="$srcdir"/v4l2loopback modules
 }
 
 package() {
@@ -67,6 +76,9 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
+	_make M="$srcdir"/v4l2loopback modules_install INSTALL_MOD_DIR=extra \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_MOD_STRIP=1
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 	install -D "$builddir"/include/config/kernel.release \
 		"$pkgdir"/usr/share/kernel/"$_flavor"/kernel.release

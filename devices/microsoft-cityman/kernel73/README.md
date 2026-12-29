@@ -16,3 +16,6 @@ and the authors named in its `.github/README.md`. GPL-2.0.
 - `video-encoder-buffers.patch`: the video encoder takes no buffers after it started, its firmware stops then
 - `video-decoder-seek.patch`: the video decoder gives pictures again after a jump, whichever queue starts first
 - `charger-force-discharge.patch`: runs the phone from the battery with the cable in, to measure what it uses
+- `v4l2loopback/`: v4l2loopback 0.15.4 (https://github.com/umlaeute/v4l2loopback, commit 1023148, GPL-2.0, authors in
+  `AUTHORS`), virtual webcams through which Android apps get the phone's cameras. One change: JPEG pictures get a
+  buffer of twice the pixels, Android refuses a bigger one

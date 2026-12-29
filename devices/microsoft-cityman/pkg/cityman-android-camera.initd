@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# Lumia 950 XL: its cameras for Android apps. Started by device-android just
+# before Android, which looks for cameras once at its start.
+description="Cameras for Android apps"
+supervisor=supervise-daemon
+command=/usr/libexec/cheip/cityman-android-camera
+command_args="/dev/video40=/base/soc@0/cci@fda0c000/i2c-bus@1/camera@10:1280x960 /dev/video41=/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10:1280x960:rotate-180"
+command_user=cheip:cheip
+output_log=/run/cityman-android-camera.log
+error_log=/run/cityman-android-camera.log
+respawn_delay=5
+respawn_max=5
+
+start_pre() {
+	checkpath -f -m 0644 -o cheip:cheip /run/cityman-android-camera.log
+	export HOME=/home/cheip
+}

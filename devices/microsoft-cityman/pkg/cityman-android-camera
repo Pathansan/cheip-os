@@ -1,0 +1,158 @@
+#!/usr/bin/python3 -I
+# The phone's cameras for Android apps. Android's camera service only knows
+# USB webcams: each camera is one virtual webcam (v4l2loopback) here. The real
+# camera runs only while an Android app has the picture open.
+# cityman-android-camera NODE=CAMERA:WIDTHxHEIGHT[:TURN] ...
+# SIGUSR1: Android sleeps, camera off even with the picture still open;
+# SIGUSR2: it is awake again
+import sys, os, fcntl, struct, select, time, signal
+import gi
+gi.require_version('Gst', '1.0')
+gi.require_version('GstApp', '1.0')
+from gi.repository import Gst, GstApp
+
+USAGE = 0x08000000 + 0x08E00000 + 1
+S_FMT, S_PARM, SUB, DQ = 0xC0D05605, 0xC0CC5616, 0x4020565A, 0x80885659
+FPS = 30
+
+
+def say(*a):
+    print(time.strftime('%H:%M:%S'), *a, flush=True)
+
+
+class Cam:
+    def __init__(self, arg):
+        self.node, rest = arg.split('=', 1)
+        parts = rest.rsplit(':', 2)
+        self.turn = 'none'
+        if 'x' not in parts[-1]:
+            self.turn = parts.pop()
+        self.id, size = ':'.join(parts).rsplit(':', 1)
+        self.w, self.h = map(int, size.split('x'))
+        self.pipe = None
+        self.frames = 0
+        self.retry = 0
+        self.wanted = False
+        self.fd = os.open(self.node, os.O_RDWR | os.O_NONBLOCK)
+        fmt = bytearray(208)
+        struct.pack_into('I', fmt, 0, 2)  # what we give: video output
+        struct.pack_into('4I', fmt, 8, self.w, self.h, int.from_bytes(b'MJPG', 'little'), 1)
+        struct.pack_into('I', fmt, 28, self.w * self.h * 3 // 2)
+        fcntl.ioctl(self.fd, S_FMT, fmt)
+        par = bytearray(204)
+        struct.pack_into('5I', par, 0, 2, 0, 0, 1, FPS)
+        fcntl.ioctl(self.fd, S_PARM, par)
+        fcntl.ioctl(self.fd, SUB, struct.pack('8I', USAGE, 0, 1, 0, 0, 0, 0, 0))
+        self.blank()
+
+    def blank(self):
+        # one black picture: the node is a camera only once something was
+        # written, and an app must not meet the last picture of the one before
+        p = Gst.parse_launch(f'videotestsrc pattern=black num-buffers=1 ! video/x-raw,format=I420,width={self.w},height={self.h} ! jpegenc ! appsink name=s sync=false')
+        p.set_state(Gst.State.PLAYING)
+        smp = p.get_by_name('s').emit('pull-sample')
+        buf = smp.get_buffer()
+        self.black = buf.extract_dup(0, buf.get_size())
+        p.set_state(Gst.State.NULL)
+        self.put(self.black)
+
+    def put(self, data):
+        try:
+            return os.write(self.fd, data)
+        except OSError as e:
+            say(self.node, 'write', e)
+            return 0
+
+    def event(self):
+        ev = bytearray(136)
+        while True:
+            try:
+                fcntl.ioctl(self.fd, DQ, ev)
+            except OSError:
+                break
+            if struct.unpack_from('I', ev, 0)[0] == USAGE:
+                self.wanted = struct.unpack_from('I', ev, 8)[0] > 0
+            if struct.unpack_from('I', ev, 72)[0] == 0:
+                break
+
+    def start(self):
+        flip = '' if self.turn == 'none' else f'videoflip method={self.turn} ! '
+        self.pipe = Gst.parse_launch(
+            f'libcamerasrc name=c ! video/x-raw,format=NV12,width={self.w},height={self.h} ! '
+            f'queue leaky=downstream max-size-buffers=2 ! {flip}jpegenc quality=88 ! '
+            'appsink name=s emit-signals=true sync=false max-buffers=2 drop=true')
+        self.pipe.get_by_name('c').set_property('camera-name', self.id)
+        self.pipe.get_by_name('s').connect('new-sample', self.sample)
+        self.frames = 0
+        self.t = time.monotonic()
+        self.pipe.set_state(Gst.State.PLAYING)
+        say(self.node, 'on')
+
+    def sample(self, sink):
+        buf = sink.emit('pull-sample').get_buffer()
+        ok, m = buf.map(Gst.MapFlags.READ)
+        if ok:
+            try:
+                os.write(self.fd, m.data)
+                self.frames += 1
+            except OSError as e:
+                if self.frames == 0:
+                    say(self.node, 'write', e)
+            finally:
+                buf.unmap(m)
+        return Gst.FlowReturn.OK
+
+    def stop(self):
+        p, self.pipe = self.pipe, None
+        p.set_state(Gst.State.NULL)
+        s = time.monotonic() - self.t
+        for _ in range(4):  # over every place of the queue
+            self.put(self.black)
+        say(self.node, 'off, %d pictures in %.1f s' % (self.frames, s))
+
+    def tend(self, may):
+        if self.pipe:
+            m = self.pipe.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
+            if m:
+                say(self.node, m.parse_error()[0].message if m.type == Gst.MessageType.ERROR else 'end')
+                self.stop()
+                self.retry = time.monotonic() + 2
+        if self.wanted and may and not self.pipe and time.monotonic() >= self.retry:
+            self.start()
+        elif self.pipe and not (self.wanted and may):
+            self.stop()
+
+
+def main():
+    Gst.init(None)
+    asleep = False
+    # signals end the wait below through this pipe
+    r, w = os.pipe2(os.O_NONBLOCK)
+    signal.set_wakeup_fd(w)
+
+    def sleep(sig, _):
+        nonlocal asleep
+        asleep = sig == signal.SIGUSR1
+    signal.signal(signal.SIGUSR1, sleep)
+    signal.signal(signal.SIGUSR2, sleep)
+    cams = [Cam(a) for a in sys.argv[1:]]
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    p = select.poll()
+    p.register(r, select.POLLIN)
+    for c in cams:
+        p.register(c.fd, select.POLLPRI)
+    say('ready', *[c.node for c in cams])
+    while True:
+        busy = any(c.pipe or c.wanted and not asleep for c in cams)
+        for fd, _ in p.poll(500 if busy else None):
+            if fd == r:
+                os.read(r, 64)
+            for c in cams:
+                if c.fd == fd:
+                    c.event()
+        # one camera at a time: the one let go first, then the new one
+        for c in sorted(cams, key=lambda c: c.wanted):
+            c.tend(not asleep)
+
+
+main()

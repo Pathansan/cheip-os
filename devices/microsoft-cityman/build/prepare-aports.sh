@@ -12,7 +12,8 @@ PMA="$1"; REPO="$2"; DEV="$REPO/devices/microsoft-cityman"
 K="$PMA/device/testing/linux-microsoft-cityman"
 
 rm -rf "$K"; mkdir -p "$K"
-cp "$DEV"/kernel73/*.patch "$DEV"/kernel73/config "$DEV"/kernel73/*.config "$DEV"/kernel73/cheip.dtsi "$K/"
+cp "$DEV"/kernel73/*.patch "$DEV"/kernel73/config "$DEV"/kernel73/*.config "$DEV"/kernel73/cheip.dtsi "$DEV"/kernel73/v4l2loopback/v4l2loopback* "$K/"
+cp "$DEV"/kernel73/v4l2loopback/Makefile "$K/v4l2loopback.mk"
 PATCHES=$(cd "$DEV/kernel73" && ls ./*.patch | sed 's|^\./||' | tr '\n' ' ')
 sed "s|@PATCHES@|$PATCHES|" "$DEV/linux-microsoft-cityman/APKBUILD" > "$K/APKBUILD"
 

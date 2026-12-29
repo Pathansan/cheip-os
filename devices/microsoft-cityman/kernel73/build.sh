@@ -33,6 +33,8 @@ done < /tmp/c | sort -u || true
 [ $bad = 0 ] || exit 1
 m vmlinuz.efi modules
 rm -rf /tmp/mod; m INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 modules_install >/dev/null
+cp -r /k/v4l2loopback /tmp/v4l2loopback; m M=/tmp/v4l2loopback modules
+m M=/tmp/v4l2loopback INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra modules_install >/dev/null
 rm -f /tmp/mod/lib/modules/*/build /tmp/mod/lib/modules/*/source
 cp arch/arm64/boot/vmlinuz.efi /out/; cat include/config/kernel.release | tee /out/release
 tar -C /tmp/mod -cf - lib | zstd -q -T0 -10 -o /out/modules.tar.zst

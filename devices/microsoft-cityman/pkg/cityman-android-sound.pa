@@ -1,0 +1,8 @@
+# Lumia 950 XL: sound for Android apps, a server of their own on the phone's shared output.
+# It lets go of the sound chip when nothing plays. The volume stays the shell's
+.fail
+load-module module-native-protocol-unix socket=/run/user/10000/android/pulse/native auth-anonymous=1
+load-module module-alsa-sink sink_name=phone device=default tsched=0 fragments=4 fragment_size=3840 rate=48000 channels=2 control=none
+.nofail
+load-module module-alsa-source source_name=mic device=default tsched=0 fragments=4 fragment_size=1920 rate=48000 channels=1 control=none
+load-module module-suspend-on-idle timeout=3
