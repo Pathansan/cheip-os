@@ -2340,8 +2340,10 @@ fn is_browser(pid: i32) -> bool {
 fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
     let v4 = std::env::var("CHEIP_WL_DMABUF_V4").unwrap_or_default();
     let v4_ok = v4 != "0";
-    // never with a carveout, whatever the setting says
-    let every_app = v4 == "all" && crate::ctl_wl::gpu_carveout_mb().is_none();
+    // never with a small carveout, whatever the setting says. A device whose
+    // GPU shares the RAM may name all of it in /run/cheip-vram (so that
+    // Android is not shut down for graphics memory): that is no carveout
+    let every_app = v4 == "all" && crate::ctl_wl::gpu_carveout_mb().is_none_or(|mb| mb >= 1024);
     let feedback = if v4_ok {
         render_node().and_then(|dev| smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(dev, formats.clone()).build().ok())
     } else {

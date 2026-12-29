@@ -2018,6 +2018,7 @@ mod gpu {
         unsafe {
             // the shell's GL context stays current on the UI thread between frames
             if (f.ctx)() == 0 {
+                eprintln!("wayland: no GL context to import a {w}x{h} picture into");
                 return None;
             }
             let dpy = (f.dpy)();
@@ -2058,6 +2059,7 @@ mod gpu {
             (f.bind)(0x0DE1, bound as u32);
             (f.active)(active as u32);
             let Some(tex) = NonZeroU32::new(tex) else {
+                eprintln!("wayland: no texture for a {w}x{h} picture");
                 (f.destroy)(dpy, image);
                 return None;
             };
