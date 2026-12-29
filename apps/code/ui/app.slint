@@ -415,7 +415,7 @@ export component CodeApp inherits Rectangle {
     property <length> strip-h: CodeG.has-doc && (CodeG.errors + CodeG.warnings) > 0 && CodeG.panel != 3 && CodeG.panel != 2 ? 32px : 0px;
     property <length> body-y: tabs.y + tabs.height;
     property <length> side: root.wide && CodeG.panel > 0 && CodeG.panel != 2 ? min(380px, root.width * 0.42) : 0px;
-    property <length> term-h: CodeG.panel == 2 ? (root.wide ? root.height - root.body-y : (root.height - root.body-y) * 0.55) : 0px;
+    property <length> term-h: CodeG.panel == 2 ? root.height - root.body-y : 0px;
     Editor {
         x: root.side; y: root.body-y; width: root.width - root.side;
         height: root.height - root.body-y - root.keys-h - root.strip-h - (root.wide ? 0px : root.term-h) - (!root.wide && CodeG.panel > 0 && CodeG.panel != 2 ? 0px : 0px);

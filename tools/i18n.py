@@ -130,6 +130,14 @@ def rust_strings(seen):
 # Words the Rust code picks from tables (dates, the weather): always in the template
 FIXED = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
          "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+         # Settings: storage kinds, choices, states of Android and readings
+         "Android apps", "Linux apps", "Photos and videos", "Music", "Documents", "Downloads", "Android system", "System", "All apps", "Erase all data",
+         "Show all notifications", "Don't show notifications", "None", "Off", "On", "4 columns, rows that fit", "4 x 4 (columns x rows)", "2 columns, big icons",
+         "As many columns as fit", "7 columns", "6 columns", "5 columns", "4 columns", "3 columns", "Sunset to sunrise",
+         "Waydroid not installed", "About 600 MB over Wi-Fi, downloaded once", "About 1.1 GB over Wi-Fi, downloaded once", "Running. It suspends after 2 minutes with no Android apps",
+         "Suspended. It starts by itself when you open an Android app", "Setting up Android…", "Not reported", "Not reported by the driver",
+         "System and updates", "Updates of Cheip OS, Android", "App updates",
+         "Notes, messages, contacts, alarms", "Tap again to erase notes, messages, calls and alarms",
          "In", "nothing", "Once", "Every day", "Weekdays", "Weekends", "Clear", "Mostly clear", "Partly cloudy", "Cloudy", "Fog", "Drizzle", "Rain", "Heavy rain", "Snow", "Showers", "Heavy showers", "Snow showers", "Thunderstorm"]
 
 def entry(k):

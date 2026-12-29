@@ -15,9 +15,47 @@
 //! read with v4l2src instead: the device names that node in its shell.env
 //! with CHEIP_CAMERA_DEV, for its rear camera (and CHEIP_CAMERA_ROTATE,
 //! degrees clockwise, when its frames do not come the way the device tree
-//! rotation says).
+//! rotation says). CHEIP_CAMERA_TURN=90, 180 or 270 turns the pictures of
+//! every camera that much more, clockwise.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Current digital zoom percentage (100 = 1x, 200 = 2x, 400 = 4x)
+static ZOOM_PCT: AtomicU32 = AtomicU32::new(100);
+
+pub fn set_zoom(pct: u32) {
+    ZOOM_PCT.store(pct.clamp(100, 400), Ordering::Relaxed);
+}
+
+pub fn zoom() -> u32 {
+    ZOOM_PCT.load(Ordering::Relaxed)
+}
+
+/// Center-crop RGBA buffer by `zoom_pct` percent (>= 100) for crisp digital zoom
+pub fn apply_zoom_rgba(w: u32, h: u32, rgba: Vec<u8>, zoom_pct: u32) -> (u32, u32, Vec<u8>) {
+    if zoom_pct <= 100 || w < 8 || h < 8 {
+        return (w, h, rgba);
+    }
+    let nw = ((w * 100 / zoom_pct) & !1).max(2);
+    let nh = ((h * 100 / zoom_pct) & !1).max(2);
+    if nw >= w || nh >= h {
+        return (w, h, rgba);
+    }
+    let x0 = ((w - nw) / 2) as usize;
+    let y0 = ((h - nh) / 2) as usize;
+    let src_stride = w as usize * 4;
+    let dst_stride = nw as usize * 4;
+    let mut out = vec![0u8; dst_stride * nh as usize];
+    for y in 0..nh as usize {
+        let s = (y0 + y) * src_stride + x0 * 4;
+        let d = y * dst_stride;
+        if let Some(slice) = rgba.get(s..s + dst_stride) {
+            out[d..d + dst_stride].copy_from_slice(slice);
+        }
+    }
+    (nw, nh, out)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CamInfo {
@@ -88,6 +126,14 @@ pub fn list() -> Vec<CamInfo> {
             },
         );
     }
+    // Where the pictures of every camera come out turned (#265: the device
+    // tree's degrees are counter-clockwise, and some ports already make up for
+    // it in their own), the device's shell.env adds the degrees missing
+    if let Some(t) = std::env::var("CHEIP_CAMERA_TURN").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
+        for c in &mut out {
+            c.rotation = turned(c.rotation, t);
+        }
+    }
     let rank = |c: &CamInfo| (c.front, c.lens_label() != "1×", c.id.clone());
     out.sort_by_key(rank);
     if let Some(dev) = std::env::var("CHEIP_CAMERA_DEV").ok().filter(|d| !d.is_empty() && Path::new(d).exists()) {
@@ -115,6 +161,11 @@ fn push_cam(out: &mut Vec<CamInfo>, cam: CamInfo) {
         return;
     }
     out.push(cam);
+}
+
+/// Degrees clockwise, plus a quarter, half or three quarter turn
+fn turned(rotation: u32, by: u32) -> u32 {
+    (rotation + by % 360 / 90 * 90) % 360
 }
 
 /// A big-endian u32 device tree property
@@ -515,11 +566,27 @@ mod real {
 
     fn software_encoder() -> Result<gst::Element, String> {
         let enc = make("openh264enc")?;
-        enc.set_property("bitrate", 8_000_000u32);
+        enc.set_property("bitrate", 6_000_000u32);
         enc.set_property_from_str("complexity", "low");
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
-        enc.set_property("multi-thread", cores as u32);
-        enc.set_property_from_str("slice-mode", "auto");
+        if enc.find_property("multi-thread").is_some() {
+            enc.set_property("multi-thread", cores as u32);
+        }
+        if enc.find_property("slice-mode").is_some() {
+            enc.set_property_from_str("slice-mode", "auto");
+        }
+        if enc.find_property("usage-type").is_some() {
+            enc.set_property_from_str("usage-type", "camera");
+        }
+        if enc.find_property("background-detection").is_some() {
+            enc.set_property("background-detection", false);
+        }
+        if enc.find_property("adaptive-quantization").is_some() {
+            enc.set_property("adaptive-quantization", false);
+        }
+        if enc.find_property("gop-size").is_some() {
+            enc.set_property("gop-size", 30u32);
+        }
         Ok(enc)
     }
 
@@ -630,7 +697,8 @@ mod real {
             let sink = appsink(move |w, h, data| {
                 seen2.store(true, Ordering::Relaxed);
                 let (w, h, data) = turn(w, h, data, rot, mirror);
-                on_frame(w, h, data)
+                let (zw, zh, zdata) = super::apply_zoom_rgba(w, h, data, super::zoom());
+                on_frame(zw, zh, zdata)
             });
             pipe.add_many([&src, &caps, sink.upcast_ref()]).map_err(|e| e.to_string())?;
             let recording = rec.is_some();
@@ -646,6 +714,9 @@ mod real {
                 let vflip = make("videoflip")?;
                 vflip.set_property_from_str("method", flip_method(r.rot, false));
                 let conv = make("videoconvert")?;
+                if conv.find_property("n-threads").is_some() {
+                    conv.set_property("n-threads", 4u32);
+                }
                 let i420 = make("capsfilter")?;
                 // the video encoder of the chip where there is one
                 let (enc, format) = match hardware_encoder() {
@@ -653,6 +724,10 @@ mod real {
                     None => (software_encoder()?, "I420"),
                 };
                 i420.set_property("caps", gst::Caps::builder("video/x-raw").field("format", format).build());
+                let q_enc = make("queue")?;
+                q_enc.set_property("max-size-time", 2_000_000_000u64);
+                q_enc.set_property("max-size-buffers", 0u32);
+                q_enc.set_property("max-size-bytes", 0u32);
                 let after = make("capsfilter")?;
                 if format == "NV12" {
                     after.set_property("caps", gst::Caps::builder("video/x-h264").field("profile", "high").field("level", "4").build());
@@ -661,7 +736,7 @@ mod real {
                 let mux = make("mp4mux")?;
                 let file = make("filesink")?;
                 file.set_property("location", r.path.to_string_lossy().to_string());
-                pipe.add_many([&tee, &q1, &q2, &vflip, &conv, &i420, &enc, &after, &parse, &mux, &file]).map_err(|e| e.to_string())?;
+                pipe.add_many([&tee, &q1, &q2, &vflip, &conv, &i420, &q_enc, &enc, &after, &parse, &mux, &file]).map_err(|e| e.to_string())?;
                 gst::Element::link_many([&src, &caps, &tee]).map_err(|e| e.to_string())?;
                 gst::Element::link_many([&tee, &q1, sink.upcast_ref()]).map_err(|e| e.to_string())?;
                 // turned after the conversion: videoflip is several times
@@ -976,8 +1051,15 @@ mod real {
 
 #[cfg(test)]
 mod tests {
-    use super::turn;
+    use super::{turn, turned};
     use image::imageops::{flip_horizontal, rotate180, rotate270, rotate90};
+
+    #[test]
+    fn a_device_can_turn_its_cameras() {
+        // the Pixel 3a XL: rear 90 and front 270, both upside down (#265)
+        assert_eq!((turned(90, 180), turned(270, 180)), (270, 90));
+        assert_eq!((turned(90, 0), turned(0, 450)), (90, 90));
+    }
 
     #[test]
     fn turn_matches_the_image_crate() {
@@ -1052,5 +1134,23 @@ mod tests {
         assert_eq!(cams.len(), 2);
         assert_eq!(cams[0].max, (5344, 3752));
         assert_eq!(cams[1].max, (2592, 1944));
+    }
+
+    #[test]
+    fn apply_zoom_rgba_noop_and_center_crop() {
+        let mut src = Vec::with_capacity(8 * 8 * 4);
+        for y in 0..8u8 {
+            for x in 0..8u8 {
+                src.extend_from_slice(&[x, y, 0, 255]);
+            }
+        }
+        assert_eq!(super::apply_zoom_rgba(8, 8, src.clone(), 100), (8, 8, src.clone()));
+        let (zw, zh, cropped) = super::apply_zoom_rgba(8, 8, src, 200);
+        assert_eq!((zw, zh), (4, 4));
+        // Top-left pixel of 4x4 center crop from 8x8 is (x=2, y=2)
+        assert_eq!(&cropped[0..4], &[2, 2, 0, 255]);
+        // Bottom-right pixel of 4x4 center crop from 8x8 is (x=5, y=5)
+        let last = (4 * 4 - 1) * 4;
+        assert_eq!(&cropped[last..last + 4], &[5, 5, 0, 255]);
     }
 }

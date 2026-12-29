@@ -11,7 +11,10 @@ export struct NotifItem { id: int, app: string, app-id: string, glyph: string, t
 export struct ToggleItem { id: string, label: string, glyph: string, on: bool }
 export struct RecentItem { id: string, name: string, glyph: string, mem: int, state: string, android: bool, shot: image, has-shot: bool }
 export struct DayCell { n: int, col: int, row: int, in-month: bool, today: bool, selected: bool, has-events: bool }
-export struct EventItem { id: int, h: int, m: int, time: string, title: string, remind: int, remind-label: string, day: string, past: bool }
+// readonly: from a calendar link (source: its name); end: "" when not known
+export struct EventItem { id: int, h: int, m: int, time: string, title: string, remind: int, remind-label: string, day: string, past: bool, end: string, all-day: bool, place: string, readonly: bool, source: string }
+// a calendar added by its link: status is when it was updated, or what went wrong
+export struct CalLinkItem { id: string, name: string, host: string, status: string, failed: bool, events: int }
 // one line of a checklist: idx is its place in the note (for edits)
 export struct CheckRow { idx: int, text: string, done: bool }
 export struct NoteItem { id: int, title: string, body: string, pinned: bool, col: int, row: int, checklist: bool, preview: [CheckRow], more: int }
@@ -72,6 +75,8 @@ export global Sys {
     // previews of the device are drawn sideways
     in property <bool> tablet: false;
     in property <string> dev: "phone";
+    // Centered cutout width (notch/punch-hole) in logical px, 0 = none
+    in property <length> notch-width: 0px;
     // Display & touch
     in-out property <int> display-size: 1;
     // how many pixels are drawn (0, 1, 2: 720p, 1080p, 1440p), where the
@@ -117,6 +122,12 @@ export global Sys {
     callback standby-pick(string);
     // System navigation: true = Back/Home/Recents buttons, false = gestures
     in-out property <bool> nav-buttons: false;
+    // System navigation with the phone's own Home and Back keys (nav_buttons
+    // 2): nothing for it on the screen, no gesture bar either. Only where
+    // such keys were found when the shell started (has-nav-keys), gestures
+    // otherwise
+    in-out property <bool> nav-keys: false;
+    in-out property <bool> has-nav-keys: false;
     // Home widget: which tiles it shows (Settings > Wallpaper & style)
     in-out property <bool> w-show: false;
     // the big home widget: clock and up to three things chosen
@@ -435,6 +446,25 @@ export global Cal {
     // id (-1 new), time, title, reminder index
     callback save-event(int, string, string, int);
     callback delete-event(int);
+    // Other calendars: added by their link, and .ics files
+    in property <[CalLinkItem]> links;
+    in-out property <bool> links-open: false;
+    in property <bool> syncing: false;
+    // set by add-link when the link was taken (the fields empty again)
+    in-out property <bool> link-added: false;
+    callback open-links();
+    // name (may be empty), link
+    callback add-link(string, string);
+    callback remove-link(string);
+    callback refresh-links();
+    callback import-file();
+    // an .ics file opened: the question before its events are added
+    in-out property <bool> import-open: false;
+    in property <string> import-name;
+    in property <int> import-count;
+    in property <string> import-text;
+    callback import-confirm();
+    callback import-cancel();
 }
 
 export global Notes {

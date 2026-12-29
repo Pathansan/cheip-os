@@ -22,7 +22,7 @@ export component WebBar inherits Rectangle {
     background: Theme.container;
     // loading line along the top edge
     Rectangle {
-        y: 0; height: 2px; width: parent.width * (WebG.loading ? max(0.05, WebG.progress) : 0);
+        x: 0; y: 0; height: 2px; width: parent.width * (WebG.loading ? max(0.05, WebG.progress) : 0);
         background: Theme.primary;
         animate width { duration: 250ms; easing: Theme.ease; }
     }
@@ -112,7 +112,7 @@ export component WebTop inherits Rectangle {
         }
         BarButton { x: parent.width - 52px; y: 0px; icon: Icons.more; clicked => { WebG.menu-open = true; } }
         Rectangle {
-            y: parent.height - 2px; height: 2px; width: parent.width * (WebG.loading ? max(0.05, WebG.progress) : 0);
+            x: 0; y: parent.height - 2px; height: 2px; width: parent.width * (WebG.loading ? max(0.05, WebG.progress) : 0);
             background: Theme.primary;
             animate width { duration: 250ms; easing: Theme.ease; }
         }

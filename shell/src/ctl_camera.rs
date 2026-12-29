@@ -72,9 +72,20 @@ fn push_labels(ui: &AppWindow, s: &St) {
     c.set_lens(if !cam.front && rears > 1 { cam.lens_label().into() } else { "".into() });
     // every lens on the side in use, as pills over the picture
     let side: Vec<usize> = (0..s.cams.len()).filter(|&i| s.cams[i].front == cam.front).collect();
-    let labels: Vec<slint::SharedString> = side.iter().map(|&i| s.cams[i].lens_label().into()).collect();
-    c.set_lens_cur(side.iter().position(|&i| i == s.idx).unwrap_or(0) as i32);
-    c.set_lenses(slint::ModelRc::new(slint::VecModel::from(labels)));
+    if side.len() > 1 {
+        let labels: Vec<slint::SharedString> = side.iter().map(|&i| s.cams[i].lens_label().into()).collect();
+        c.set_lens_cur(side.iter().position(|&i| i == s.idx).unwrap_or(0) as i32);
+        c.set_lenses(slint::ModelRc::new(slint::VecModel::from(labels)));
+    } else {
+        let labels: Vec<slint::SharedString> = ["1×", "2×", "4×"].iter().map(|l| (*l).into()).collect();
+        let cur_idx = match camera::zoom() {
+            z if z >= 400 => 2,
+            z if z >= 200 => 1,
+            _ => 0,
+        };
+        c.set_lens_cur(cur_idx);
+        c.set_lenses(slint::ModelRc::new(slint::VecModel::from(labels)));
+    }
     c.set_can_flip(s.cams.iter().any(|c| c.front) && rears > 0);
     c.set_has_flash(!cam.front && camera::torch_led().is_some());
 }
@@ -286,6 +297,7 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
         CAPTURING.store(false, Ordering::Release);
         let res = got.and_then(|(w, h, data)| {
             let path = camera::new_path("Pictures", "IMG", "jpg");
+            let (w, h, data) = camera::apply_zoom_rgba(w, h, data, camera::zoom());
             let (w, h, data) = if wide { camera::crop_16_9(w, h, data) } else { (w, h, data) };
             camera::save_jpeg(w, h, data, rot, &path).map(|thumb| (path, thumb))
         });
@@ -442,6 +454,7 @@ fn switch_to(ui: &AppWindow, idx: usize) {
         stop_preview(&mut s);
         camera::set_torch(false);
         s.idx = idx;
+        camera::set_zoom(100);
         if !s.cams[idx].front {
             s.rear = idx;
         }
@@ -530,13 +543,28 @@ pub fn wire(ui: &AppWindow, live: bool) {
     });
     c.on_pick_lens(|i| {
         let Some(ui) = ui_handle() else { return };
-        let next = ST.with(|st| {
+        enum Pick {
+            Camera(usize),
+            Zoom(i32),
+        }
+        let action = ST.with(|st| {
             let s = st.borrow();
             let front = s.cams.get(s.idx)?.front;
-            (0..s.cams.len()).filter(|&k| s.cams[k].front == front).nth(i.max(0) as usize)
+            let side: Vec<usize> = (0..s.cams.len()).filter(|&k| s.cams[k].front == front).collect();
+            if side.len() > 1 {
+                side.get(i.max(0) as usize).copied().map(Pick::Camera)
+            } else {
+                Some(Pick::Zoom(i.clamp(0, 2)))
+            }
         });
-        if let Some(k) = next {
-            switch_to(&ui, k);
+        match action {
+            Some(Pick::Camera(k)) => switch_to(&ui, k),
+            Some(Pick::Zoom(z_idx)) => {
+                let pct = [100u32, 200, 400][z_idx as usize];
+                camera::set_zoom(pct);
+                ui.global::<Cam>().set_lens_cur(z_idx);
+            }
+            None => {}
         }
     });
     c.on_flip(|| {
@@ -583,15 +611,31 @@ pub fn wire(ui: &AppWindow, live: bool) {
     });
     c.on_open_last(|| {
         let Some(p) = camera::latest() else { return };
+        let is_video = p.extension().is_some_and(|e| e == "mp4");
+        if is_video {
+            std::thread::spawn(move || {
+                // Wait briefly if recording EOS mux finalization is still running.
+                for _ in 0..40 {
+                    if !CAPTURING.load(Ordering::Acquire) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = ui_handle() else { return };
+                    if let Some(shared) = crate::controller::shared() {
+                        let mut st = shared.borrow_mut();
+                        crate::ctl_files::open_video(&ui, &mut st, &p);
+                    }
+                    let sz = ui.window().size().to_logical(ui.window().scale_factor());
+                    ui.global::<Shell>().invoke_open_app("files".into(), sz.width / 2.0, sz.height / 2.0, 56.0);
+                });
+            });
+            return;
+        }
         let title = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
-            let is_video = p.extension().is_some_and(|e| e == "mp4");
-            let img = if is_video {
-                let dst = crate::media::thumb_path(&p);
-                crate::media::video_thumb(&p, &dst, 720).and_then(|_| image::open(&dst).ok())
-            } else {
-                image::open(&p).ok()
-            };
+            let img = image::open(&p).ok();
             let pic = img.map(|i| i.thumbnail(1080, 1920).to_rgba8()).map(|t| (t.width(), t.height(), t.into_raw()));
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = ui_handle() else { return };
@@ -599,7 +643,7 @@ pub fn wire(ui: &AppWindow, live: bool) {
                 if let Some((w, h, d)) = pic {
                     c.set_review_image(image(w, h, &d));
                 }
-                c.set_review_title(if is_video { format!("{title} · in Videos").into() } else { format!("{title} · in Pictures").into() });
+                c.set_review_title(format!("{title} · in Pictures").into());
                 c.set_review(true);
             });
         });

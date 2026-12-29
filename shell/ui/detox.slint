@@ -195,7 +195,7 @@ export component DetoxApp inherits Rectangle {
                 AppGear { x: parent.width - 44px; app: "detox"; }
             }
             Rectangle { height: 6px; }
-            Text { text: @tr("A quiet ") + Sys.dev + @tr(". One big clock, the apps you choose, calls and messages. Nothing else."); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
+            Text { text: (Sys.tablet ? @tr("A quiet tablet. One big clock, the apps you choose, calls and messages. Nothing else.") : @tr("A quiet phone. One big clock, the apps you choose, calls and messages. Nothing else.")); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
             Rectangle { height: 20px; }
             // live preview, as it will look (landscape: it is on the left)
             if !root.land: Rectangle {
@@ -290,7 +290,7 @@ export component DetoxApp inherits Rectangle {
                 VerticalLayout {
                     x: 74px; width: parent.width - 74px - 84px; alignment: center; spacing: 2px;
                     Text { text: @tr("Bedside clock"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
-                    Text { text: @tr("The night clock sideways, for the ") + Sys.dev + @tr(" lying on its charger"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
+                    Text { text: (Sys.tablet ? @tr("The night clock sideways, for the tablet lying on its charger") : @tr("The night clock sideways, for the phone lying on its charger")); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
                 }
                 Switch { x: parent.width - 68px; on: DetoxG.landscape; toggled(v) => { DetoxG.set-landscape(v); } }
             }

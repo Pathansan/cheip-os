@@ -149,7 +149,7 @@ export component FilesApp inherits Rectangle {
                 Icon { d: Icons.disk; size: 18px; }
             }
             Text { x: 68px; y: 18px; text: @tr("Internal storage"); color: Theme.text; font-family: Theme.body; font-size: 15px; font-weight: 600; }
-            Text { x: 68px; y: 38px; width: parent.width - 84px; overflow: elide; text: Files.storage; color: Theme.muted; font-family: Theme.body; font-size: 12px; }
+            Text { x: 68px; y: 36px; width: parent.width - 76px; height: 34px; wrap: word-wrap; overflow: elide; text: Files.storage; color: Theme.muted; font-family: Theme.body; font-size: 12px; }
             Rectangle {
                 x: 16px; y: 70px; width: parent.width - 32px; height: 6px; border-radius: 3px; background: Theme.raised; clip: true;
                 Rectangle { x: 0; width: parent.width * Files.storage-ratio; background: Theme.accent; }

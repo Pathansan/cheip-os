@@ -2,9 +2,41 @@
 
 Short notes for people, shown on the phone before an update. Technical details live in the git history.
 
+## 0.6.46
+- Quick settings: the handle has its own place, no longer over the brightness slider
+- Files: the volume keys turn a video up and down, and leaving a video frees the sound for everything else
+- Code: the terminal takes the whole height on a phone too
+- Android on 64-bit phones: the right images, downloaded once, and the set up sees when it has finished
+- Camera: a port can turn its pictures the right way up
+
+## 0.6.45
+- Quick settings open smoothly on slow phones (Redmi 4A: from 29 to 55 frames a second)
+- Music no longer stops for a moment each time the screen goes off or on
+- Linux apps chosen in Settings > Battery > Keep running go on playing when you leave them
+- Calendar: open .ics files and add calendars by their link (Google, school, sports): their events come again by themselves
+- Camera: 1x, 2x and 4x zoom on phones with one lens; the last video opens in the player
+- Screenshot: swipe down with three fingers, or from the power menu
+- Navigation with the phone's own Home and Back keys, where it has them: nothing on the screen (Settings > Gestures)
+- Messages: texts from senders written in letters stay in one conversation, and one line each in the list
+- Mobile data finds the right settings for more operators
+- Linux apps open again on phones with a /dev/media folder (Redmi 4A, Nubia Z60 Ultra)
+- Recent apps: sharper pictures, and an app that closed at once leaves none
+- Phones with a notch: the status bar leaves room for it
+- Calls and volume on Snapdragon 660 phones, processor speeds on phones with two groups of cores
+- Quick settings: the icon of Internet and Bluetooth is seen again
+- Sideways with the three buttons: the battery is no longer hidden under them
+- Updates over the air for each phone's own fixes: Galaxy S4, Nexus 5, OnePlus 6T, Pixel 3a and 4a, Redmi Note 7 and 4A, Galaxy Tab A, Pantech EF65S, Galaxy Nexus
+
+## 0.6.44
+- Left out: its updates did not come out. Everything it had is in 0.6.45
+
 ## 0.6.43
+- Browser: scrolling no longer waits for the page's own scripts, and pinch zoom follows both fingers (without a GPU the page froze for a second, then jumped)
+- Settings: opens and moves faster, every page is made only when you open it; scrolling over a slider no longer changes the brightness or the volume; same titles and margins on every page; the open entry is marked when the phone is sideways; search also in your own language
+- Sideways: Tower's score beside the tower, the Calculator always shows every digit, and Calendar, Weather, Files and quick settings no longer cut their texts
+- Long web addresses stay on one line and slide under the cursor
+- Italian complete, also the texts that were still in English in Settings
 - Phone: block a number (calls and texts), and a contact can have several numbers (mobile, home, work)
-- Calendar: open .ics files and add calendars by their link
 - Messages: accents in received texts show right, and a text that fails to send is tried again by itself
 - Alarms and timers turn the screen on when they ring
 - The first press of the power key after a restart is no longer lost

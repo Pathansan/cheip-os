@@ -19,9 +19,12 @@ permissions:
   pages: write
   id-token: write
 
+# One at a time, and the one running is left to finish: cancelled each time a
+# device pull request got a commit, on 23/12 the site (and the updates on it)
+# stayed behind for an hour. Of those waiting GitHub keeps the newest only
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -32,9 +35,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Cheip Store: curated Android apps from F-Droid (32-bit ARM builds) and the phones
+      # The catalog is made again once a day. In between, or when F-Droid is slow
+      # or down (23/12: over 20 minutes), the last good one goes on the site
+      - uses: actions/cache/restore@v4
+        with:
+          path: store-cache
+          key: store-catalog-${{ github.run_id }}
+          restore-keys: store-catalog-
       - name: Store catalog
-        continue-on-error: true
-        run: mkdir -p site/store && (python3 -c 'import PIL' 2>/dev/null || pip install --quiet pillow) && python3 scripts/store-catalog.py site/store/catalog.json
+        id: catalog
+        run: |
+          mkdir -p store-cache site/store
+          [ -s store-cache/catalog.json ] || python3 scripts/store-catalog.py --from-site store-cache || echo "::warning::no earlier catalog"
+          if [ ! -s store-cache/catalog.json ] || [ ! -e store-cache/made ] || [ -n "$(find store-cache/made -mmin +1200)" ]; then
+            python3 -c 'import PIL' 2>/dev/null || pip install --quiet pillow
+            # without any catalog it takes the time it needs
+            limit=420; [ -s store-cache/catalog.json ] || limit=2400
+            mkdir -p /tmp/store
+            if timeout $limit python3 scripts/store-catalog.py /tmp/store/catalog.json; then
+              rm -rf store-cache && cp -r /tmp/store store-cache && touch store-cache/made
+              echo "new=1" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::F-Droid did not answer in time, the last catalog stays"
+            fi
+          fi
+          cp -r store-cache/. site/store/ && rm -f site/store/made
+          python3 -c "import json;print(len(json.load(open('site/store/catalog.json'))['apps']),'apps on the site')"
+      - uses: actions/cache/save@v4
+        if: steps.catalog.outputs.new == '1'
+        with:
+          path: store-cache
+          key: store-catalog-${{ github.run_id }}
       - name: Demo web (WebAssembly)
         run: |
           rustup target add wasm32-unknown-unknown

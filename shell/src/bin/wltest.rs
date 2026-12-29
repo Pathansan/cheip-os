@@ -39,20 +39,25 @@ fn main() {
         if browser && swiped && !tapped && start.elapsed() > Duration::from_secs(42) {
             if let Some(id) = id_shown {
                 tapped = true;
-                h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 180.0, y: 590.0 }).ok();
-                h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 180.0, y: 590.0 }).ok();
+                h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 180.0, y: 590.0, time: cheip_shell::wl::now_ms() }).ok();
+                h.tx.send(ToWl::TouchFrame).ok();
+                h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 180.0, y: 590.0, time: cheip_shell::wl::now_ms() }).ok();
+                h.tx.send(ToWl::TouchFrame).ok();
                 eprintln!("tap on the address bar");
             }
         }
         if browser && !swiped && start.elapsed() > Duration::from_secs(35) {
             if let Some(id) = id_shown {
                 swiped = true;
-                h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 180.0, y: 450.0 }).ok();
+                h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 180.0, y: 450.0, time: cheip_shell::wl::now_ms() }).ok();
+                h.tx.send(ToWl::TouchFrame).ok();
                 for i in 1..=20 {
                     std::thread::sleep(Duration::from_millis(16));
-                    h.tx.send(ToWl::Touch { id, kind: 1, slot: 0, x: 180.0, y: 450.0 - 12.0 * i as f64 }).ok();
+                    h.tx.send(ToWl::Touch { id, kind: 1, slot: 0, x: 180.0, y: 450.0 - 12.0 * i as f64, time: cheip_shell::wl::now_ms() }).ok();
+                    h.tx.send(ToWl::TouchFrame).ok();
                 }
-                h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 180.0, y: 210.0 }).ok();
+                h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 180.0, y: 210.0, time: cheip_shell::wl::now_ms() }).ok();
+                h.tx.send(ToWl::TouchFrame).ok();
                 eprintln!("swipe sent");
             }
         }
@@ -82,8 +87,10 @@ fn main() {
                 if frames == 3 && !browser {
                     h.tx.send(ToWl::Text("echo Cheip".into())).ok();
                     h.tx.send(ToWl::Key(28)).ok();
-                    h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 100.0, y: 100.0 }).ok();
-                    h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 100.0, y: 100.0 }).ok();
+                    h.tx.send(ToWl::Touch { id, kind: 0, slot: 0, x: 100.0, y: 100.0, time: cheip_shell::wl::now_ms() }).ok();
+                    h.tx.send(ToWl::TouchFrame).ok();
+                    h.tx.send(ToWl::Touch { id, kind: 2, slot: 0, x: 100.0, y: 100.0, time: cheip_shell::wl::now_ms() }).ok();
+                    h.tx.send(ToWl::TouchFrame).ok();
                 }
                 h.taken.store(true, Ordering::Release);
                 h.tx.send(ToWl::Presented).ok();

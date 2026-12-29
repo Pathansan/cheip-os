@@ -2,7 +2,8 @@
 """Cheip Store catalog: a curated list of Android apps from F-Droid (newest
 build that runs on a 32-bit ARM phone with Android 13), plus the phones sold
 in the shop. Written to site/store/catalog.json by the site workflow.
-Usage: store-catalog.py OUT.json"""
+Usage: store-catalog.py OUT.json
+       store-catalog.py --from-site FOLDER    the catalog the site has now"""
 import html, io, json, os, re, sys, urllib.request
 
 # (package, category); names, summaries, icons and APKs come from F-Droid
@@ -101,6 +102,22 @@ def small_icon(pkg, url, out):
         return ""
 
 
+def from_site(folder):
+    """The catalog, icons and screenshots that are on the site now"""
+    base = SITE.rsplit("/", 1)[0]
+    raw = urllib.request.urlopen(base + "/catalog.json", timeout=60).read()
+    for a in json.loads(raw)["apps"]:
+        for u in [a.get("icon")] + a.get("shots", []):
+            # only our own files, by a plain name
+            m = re.fullmatch(re.escape(base) + r"/((?:icons|shots)/[\w.-]+)", u or "")
+            if m:
+                os.makedirs(os.path.join(folder, os.path.dirname(m.group(1))), exist_ok=True)
+                data = urllib.request.urlopen(u, timeout=60).read()
+                open(os.path.join(folder, m.group(1)), "wb").write(data)
+    # last: a folder with a catalog in it is complete
+    open(os.path.join(folder, "catalog.json"), "wb").write(raw)
+
+
 def main(out):
     idx = json.load(urllib.request.urlopen(REPO + "/index-v1.json", timeout=120))
     apps = {a["packageName"]: a for a in idx["apps"]}
@@ -147,4 +164,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    from_site(sys.argv[2]) if sys.argv[1] == "--from-site" else main(sys.argv[1])

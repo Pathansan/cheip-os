@@ -62,7 +62,7 @@ Current stable version: **0.6.40**.
 - System: quick settings, notifications, lock screen with PIN or pattern, app switcher with memory per app, Do Not Disturb, airplane mode, Detox (one big clock and only the apps you choose), keyboard with copy, paste and clipboard, battery page, compressed swap, signed updates over the air, Windows 10 Mobile kept next to Cheip OS
 - Apps: Maps with turn-by-turn guidance and voice, Novagram (Telegram, with calls and voice messages), Store with Android and Linux apps, web browser with tabs (YouTube as a light page, videos in under a second), Mail (Gmail, iCloud, Libero, any IMAP mailbox), Files (photos, videos, PDF, Word), Music, Radio and Podcasts, Clock, Calendar, Notes, Calculator, Weather, Sudoku, 2048, Mines
 
-Calls, SMS and mobile data: the Lumia 735 modem starts and its GPS works without a SIM; reading the SIM is the next step. The Poco F1 port already calls and texts. The camera works on the Mi MAX 3 port, not yet on the Lumia 735.
+Calls, SMS and mobile data work on some ports (Poco F1, Pixel 3a XL). On the Lumia 735 the modem starts and joins the network, calls and texts still have to be tried properly. The camera works on several ports (Mi MAX 3, LG G8X, Poco F1), not on the Lumia 735.
 
 <p align="center">
 <img src="site/img/r/out-l-home.webp" width="46%" alt="Home in landscape"> <img src="site/img/r/out-l-music.webp" width="46%" alt="Music in landscape">

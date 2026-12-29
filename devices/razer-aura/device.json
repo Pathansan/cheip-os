@@ -1,0 +1,13 @@
+{
+  "name": "Razer Phone 2",
+  "codename": "razer-aura",
+  "arch": "aarch64",
+  "soc": "Qualcomm Snapdragon 845 (SDM845)",
+  "ram": "8 GB",
+  "status": "port",
+  "maintainer": "doanhxd",
+  "works": [],
+  "missing": ["boot", "usb", "display", "touch", "gpu", "wifi", "audio", "charging", "modem", "camera", "suspend"],
+  "install": "fastboot",
+  "notes": "ARM64 diagnostic kernel tested in QEMU only. No device boot or installer yet. The postmarketOS device name is provisional."
+}

@@ -143,8 +143,13 @@ pub enum ToUi {
 
 /// From the shell to the compositor
 pub enum ToWl {
-    /// Touch in window points (logical): 0 down, 1 move, 2 up
-    Touch { id: u32, kind: u8, slot: i32, x: f64, y: f64 },
+    /// Touch in window points (logical): 0 down, 1 move, 2 up. `time` is when
+    /// the finger did it (monotonic ms, now_ms()), not when it got here: apps
+    /// work out the speed of a swipe from it
+    Touch { id: u32, kind: u8, slot: i32, x: f64, y: f64, time: u32 },
+    /// The fingers' positions sent so far belong to one moment: the app gets
+    /// them together (a pinch is two fingers moving at once)
+    TouchFrame,
     /// Text typed on the shell keyboard
     Text(String),
     /// The same, as key presses only: a game reads keys, not text
@@ -171,6 +176,13 @@ pub enum ToWl {
     /// The shell has drawn the last frame it was given: the compositor may
     /// send the next one and tell the app to draw again (frame callbacks)
     Presented,
+}
+
+/// Now on the clock of the input events (CLOCK_MONOTONIC, ms)
+pub fn now_ms() -> u32 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    (ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000) as u32
 }
 
 pub struct Handle {
@@ -451,8 +463,19 @@ struct State {
     tap_y: f64,
     ui: Box<dyn Fn(ToUi) + Send>,
     taken: Arc<AtomicBool>,
-    start: Instant,
     touch_focus: HashMap<i32, (WlSurface, Point<f64, Logical>, View)>,
+    /// touches sent without the frame that closes them
+    touch_pending: bool,
+    /// Two fingers or more: the last move of each one, waiting for the app
+    /// to draw the step before (see flush_moves)
+    moves: Vec<(i32, f64, f64, u32)>,
+    moves_at: Instant,
+    /// pictures the apps handed over, and how many there were at the last flush
+    commits: u64,
+    moves_commits: u64,
+    /// how long to wait for the app's drawing before the next step: twice
+    /// what its last one took
+    moves_wait: Duration,
     /// textures from app buffers in the shell (zero copy)
     gpu: bool,
     held: HashMap<u64, wl_buffer::WlBuffer>,
@@ -515,6 +538,7 @@ impl CompositorHandler for State {
         with_states(surface, |s| tell_scale(surface, s, zoom));
     }
     fn commit(&mut self, surface: &WlSurface) {
+        self.commits += 1;
         // Copy the new buffer out of the client's memory at once and give it
         // back: the app can draw the next frame into it meanwhile
         with_states(surface, |states| {
@@ -1611,7 +1635,7 @@ impl State {
         }
         self.taken.store(true, Ordering::Release);
         self.awaiting = None;
-        let t = self.start.elapsed().as_millis() as u32;
+        let t = now_ms();
         send_frames(w_surface(&self.wins, id).as_ref(), t);
         for (top, _) in &self.over {
             send_frames(Some(top.wl_surface()), t);
@@ -1818,12 +1842,56 @@ impl State {
         Some((surface, corner.to_f64(), view))
     }
 
+    /// The moves of a pinch go out one step at a time: the next one when the
+    /// app has drawn the one before (or has had twice its usual time, for
+    /// a step that changed nothing on screen). Zooming a page without a GPU draws all of it again: at 100
+    /// steps a second they queued up, the page froze for a second and then
+    /// jumped to the end. Only the newest place of each finger matters, so
+    /// nothing is lost
+    fn flush_moves(&mut self, now: bool) {
+        let drawn = self.commits != self.moves_commits;
+        let since = self.moves_at.elapsed();
+        if self.moves.is_empty() || !(now || drawn || since >= self.moves_wait) {
+            return;
+        }
+        if drawn && !now {
+            self.moves_wait = (since * 2).clamp(Duration::from_millis(16), Duration::from_millis(400));
+        }
+        let Some(touch) = self.seat.get_touch() else { return };
+        for (slot, x, y, t) in std::mem::take(&mut self.moves) {
+            let Some((surface, corner, view)) = self.touch_focus.get(&slot).cloned() else { continue };
+            touch.motion(self, Some((surface, corner)), &MotionEvent { slot: Some(slot as u32).into(), location: view.window_point(x, y), time: t });
+        }
+        touch.frame(self);
+        self.touch_pending = false;
+        self.moves_at = Instant::now();
+        self.moves_commits = self.commits;
+    }
+
     fn handle(&mut self, msg: ToWl) {
-        let t = self.start.elapsed().as_millis() as u32;
+        let t = now_ms();
         match msg {
-            ToWl::Touch { id, kind, slot, x, y } if self.mouse => self.finger_as_mouse(id, kind, slot, x, y, t),
-            ToWl::Touch { id, kind, slot, x, y } => {
+            ToWl::TouchFrame => {
+                self.flush_moves(false);
+                if std::mem::take(&mut self.touch_pending) {
+                    if let Some(touch) = self.seat.get_touch() {
+                        touch.frame(self);
+                    }
+                }
+            }
+            ToWl::Touch { id, kind, slot, x, y, time: t } if self.mouse => self.finger_as_mouse(id, kind, slot, x, y, t),
+            ToWl::Touch { id, kind, slot, x, y, time: t } => {
                 let Some(touch) = self.seat.get_touch() else { return };
+                if kind == 1 && self.touch_focus.len() > 1 {
+                    self.moves.retain(|m| m.0 != slot);
+                    self.moves.push((slot, x, y, t));
+                    return;
+                }
+                // a finger lands or lifts: the others are where they are now
+                self.flush_moves(true);
+                self.moves_wait = Duration::from_millis(16);
+                self.moves_at = Instant::now();
+                self.moves_commits = self.commits;
                 match kind {
                     0 => {
                         let Some((surface, corner, view)) = self.surface_at(id, x, y) else { return };
@@ -1847,7 +1915,7 @@ impl State {
                         self.touch_focus.remove(&slot);
                     }
                 }
-                touch.frame(self);
+                self.touch_pending = true;
             }
             ToWl::Text(s) if self.text_active() => {
                 if let Some(ti) = self.seat.user_data().get::<TextInputHandle>() {
@@ -2373,8 +2441,13 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
                 tap_y: 0.0,
                 ui: Box::new(ui),
                 taken: taken2,
-                start: Instant::now(),
                 touch_focus: HashMap::new(),
+                touch_pending: false,
+                moves: Vec::new(),
+                moves_at: Instant::now(),
+                commits: 0,
+                moves_commits: 0,
+                moves_wait: Duration::from_millis(16),
                 gpu: false,
                 held: HashMap::new(),
                 next_token: 0,
@@ -2431,6 +2504,7 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
                 state.input_tick();
                 state.say_closed();
                 state.keep_on();
+                state.flush_moves(false);
                 // (ToWl::Presented wakes the loop at once: the next frame goes
                 // out right after the shell drew the last one, not at the next
                 // 16 ms tick)

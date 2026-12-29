@@ -92,6 +92,8 @@ Back to MIUI: flash a stock MIUI fastboot ROM with Mi Flash.
     points wide).
   - `rolex-audio.start` (`/etc/local.d`): enables the UCM profile at boot
     and follows the headphone jack (see Status).
+  - `rolex-asound.conf` (`/etc/alsa/conf.d/50-rolex.conf`): what apps play
+    goes to the card as 16 bit (see Status).
   - `rolex-touchkeys` with `/etc/init.d/rolex-touchkeys`: the three
     capacitive keys below the screen as Recents, Home and Back (see
     Status).
@@ -165,6 +167,9 @@ Audio: the device package enables the UCM profile at boot
 switches between speaker and headphones with the jack. Without it nothing
 plays ("no backend DAIs enabled for MultiMedia1"), and headphones get only
 the right channel. The speaker is an AW8738 amplifier fed from HPHR (RX2).
+The card also says it takes 24 bit (S24_LE) and seems to play it, but
+nothing is heard. ALSA picks that for apps that hand over floating point
+samples, so `rolex-asound.conf` sends everything as 16 bit.
 Cheip's volume slider is tuned for the Lumia (speaker on RX3), so here it
 moves RX1/RX2 only up to -4 dB and the speaker stays quieter than it can
 be. Tested on the phone: 0 dB on RX2 is loud and clean, +10 dB already

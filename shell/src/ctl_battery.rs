@@ -142,7 +142,7 @@ pub fn push(ui: &crate::AppWindow) {
         .iter()
         .take(6)
         .map(|(id, w)| {
-            let name = if id == "home" { "Home and system".to_string() } else { names.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.clone()) };
+            let name = if id == "home" { crate::i18n::tr("Home and system") } else { names.iter().find(|(i, _)| i == id).map(|(_, n)| crate::i18n::tr(n)).unwrap_or_else(|| id.clone()) };
             let share = *w as f32 / total as f32;
             BatApp {
                 name: name.into(),
@@ -154,7 +154,7 @@ pub fn push(ui: &crate::AppWindow) {
         .collect();
     let sys = ui.global::<Sys>();
     let ago = (chrono::Local::now().timestamp() - since).max(0) as u64;
-    sys.set_screen_on_time(if sys.get_charging() { "Charging now".into() } else { format!("Screen on {} in the {} since unplugged", dur(screen), dur(ago)).into() });
+    sys.set_screen_on_time(if sys.get_charging() { crate::i18n::tr("Charging now").into() } else { crate::i18n::trf("Screen on %1 in the %2 since unplugged", &[&dur(screen), &dur(ago)]).into() });
     sys.set_bat_apps(crate::controller::model(rows));
     sys.set_bat_ready(true);
 }

@@ -9,14 +9,18 @@ import { Icon, Icons, StatusBar, Field, AppGear, CheipLoader, PillButton } from 
 component WxHero inherits Rectangle {
     // the status bar can run past the hero (landscape: across the screen)
     in property <length> bar-w: 0px;
+    // a turned phone: the name of the place needs the room, so refreshing
+    // is a tap on "Updated at" there
+    property <bool> narrow: root.width < 320px;
     height: 330px;
     background: Weather.day
         ? @linear-gradient(180deg, Theme.primary-container 0%, Theme.surface 100%)
         : @linear-gradient(180deg, Theme.tertiary-container.darker(0.35) 0%, Theme.surface 100%);
     StatusBar { y: 0; width: root.bar-w > 0px ? root.bar-w : parent.width; }
-    Text { x: 24px; y: 44px; width: parent.width - 172px; text: Weather.place == "" ? @tr("Weather") : Weather.place; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; overflow: elide; }
+    Text { x: 24px; y: root.narrow ? 46px : 44px; width: parent.width - (root.narrow ? 140px : 172px); text: Weather.place == "" ? @tr("Weather") : Weather.place; color: Theme.on-surface; font-family: Theme.display; font-size: root.narrow ? 20px : 24px; font-weight: 500; overflow: elide; }
     Text { x: 24px; y: 76px; text: Weather.updated; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
-    Rectangle {
+    if root.narrow: TouchArea { x: 16px; y: 70px; width: 140px; height: 30px; clicked => { Weather.refresh(); } }
+    if !root.narrow: Rectangle {
         x: parent.width - 164px; y: 38px; width: 44px; height: 44px; border-radius: 22px;
         background: rf.pressed ? Theme.on-surface.with-alpha(0.12) : transparent;
         Icon { d: Icons.refresh; size: 22px; tint: Theme.on-surface; }

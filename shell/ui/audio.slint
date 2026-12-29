@@ -92,7 +92,7 @@ export component NowFull inherits Rectangle {
         }
         Rectangle { x: parent.width * Audio.progress - 9px; y: 5px; width: 18px; height: 18px; border-radius: 9px; background: Theme.primary; }
         TouchArea { clicked => { Audio.seek(self.mouse-x / self.width); } }
-        Text { y: 30px; text: Audio.pos; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+        Text { x: 0; y: 30px; text: Audio.pos; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
         Text { y: 30px; width: parent.width; text: Audio.dur; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; horizontal-alignment: right; }
     }
     if Audio.live: Rectangle {

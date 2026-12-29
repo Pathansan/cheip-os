@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/dts-v1/;
+
+#include "sdm845.dtsi"
+
+/ {
+	model = "Razer Phone 2";
+	compatible = "razer,aura", "qcom,sdm845";
+
+	/* Merged RC2 board ID. Bootloader selection still needs testing. */
+	qcom,msm-id = <0x141 0x20000>;
+	qcom,board-id = <8 0>;
+
+	reserved-memory {
+		/* Preserve the bootloader scanout until display handoff is understood. */
+		framebuffer@9d400000 {
+			reg = <0 0x9d400000 0 0x02400000>;
+		};
+
+		fih-nv@af000000 {
+			reg = <0 0xaf000000 0 0x00800000>;
+			no-map;
+		};
+
+		ramoops@af800000 {
+			compatible = "ramoops";
+			reg = <0 0xaf800000 0 0x00200000>;
+			record-size = <0x40000>;
+			console-size = <0x40000>;
+			ftrace-size = <0x40000>;
+			pmsg-size = <0x80000>;
+		};
+
+		fih@afa00000 {
+			reg = <0 0xafa00000 0 0x00600000>;
+			no-map;
+		};
+	};
+
+	chosen {
+		bootargs = "loglevel=8 ignore_loglevel";
+	};
+};
+
+/* RC2 MP and PVT use QUP SE14 at 0xa98000 for the Synaptics DSX.
+ * Verify the RMI transport, regulator and reset polarity before probing.
+ */
+&i2c14 {
+	status = "disabled";
+};
+
+#ifdef AURA_USB_CONSOLE
+#include "usb-console.dtsi"
+#endif
+
+#ifdef AURA_RGB_LOGO
+#include "rgb-logo.dtsi"
+#endif

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/dts-v1/;
+/plugin/;
+
+/* Offline libfdt fixture. This is not an Android DTBO partition. */
+/ {
+	qcom,msm-id = <0x141 0x20000>;
+	qcom,board-id = <8 0>;
+	fih,hw-id = <2 4 0>;
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			model = "Razer Phone 2 (RC2 PVT)";
+			qcom,board-id = <8 0>;
+			fih,hw-id = <2 4 0>;
+		};
+	};
+};

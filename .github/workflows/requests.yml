@@ -1,0 +1,28 @@
+# Answers a device request once, with what its chip and bootloader mean for a
+# port, and links the port or the older request when there is one
+# (tools/request_answers.py). It reads the text of the issue only, runs main's
+# copy of the script, and leaves alone whatever already has a comment.
+name: Device requests
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+concurrency:
+  group: requests
+jobs:
+  answer:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.body, '### Chip (SoC)')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      # a new issue: that one. By hand: every request still without an answer
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: python3 tools/request_answers.py $NUMBER

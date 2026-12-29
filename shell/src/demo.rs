@@ -107,7 +107,7 @@ pub fn apply(ui: &AppWindow, st: &Shared) {
     s.set_mem_total(1024);
     s.set_mem_android(212);
     s.set_android_running(true);
-    s.set_android_state("Running, suspends after 2 minutes with no apps".into());
+    s.set_android_state(crate::i18n::tr("Running. It suspends after 2 minutes with no Android apps").into());
     s.set_model("Nokia Lumia 735".into());
     s.set_kernel("6.12.9-msm8x26".into());
     s.set_update_available(true);

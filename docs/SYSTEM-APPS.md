@@ -28,6 +28,7 @@ for a change to an app and for a new app.
 | Music and Radio | `shell/ui/audio.slint` | `shell/src/ctl_audio.rs` |
 | Browser | `shell/ui/browser.slint`, `shell/ui/webchrome.slint` | `shell/src/ctl_browser.rs`, `shell/src/ctl_web.rs` |
 | Clock | `shell/ui/clock.slint` | `shell/src/ctl_clock.rs` |
+| Calendar | `shell/ui/apps.slint` (CalendarApp) | `shell/src/controller.rs` (the month, events, reminders), `shell/src/ctl_cal.rs` (.ics files, calendars added by their link), `shell/src/ics.rs` (reading iCalendar) |
 | Weather | `shell/ui/weather.slint` | `shell/src/ctl_weather.rs` |
 | Store | `shell/ui/store.slint` | `shell/src/ctl_store.rs` |
 | Detox | `shell/ui/detox.slint` | `shell/src/ctl_detox.rs` |

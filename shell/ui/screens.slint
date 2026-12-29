@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Sys, Shell, Settings, AppEntry, RecentItem, ScreenId, NotifItem, Style, Clock, Weather, Audio, Cal, Notes, DetoxG } from "data.slint";
+import { Sys, Shell, Settings, AppEntry, RecentItem, ScreenId, NotifItem, Style, Clock, Weather, Audio, Cal, Notes, DetoxG, ToggleItem } from "data.slint";
 import { Icon, Icons, StatusBar, Badge, AppIcon, Dot, RoundButton, PillButton, Card, Title, Slider, Segmented, BottomSheet, Switch } from "components.slint";
 
 // Sfondo con velo leggero per la leggibilita
@@ -1823,7 +1823,7 @@ export component HomeScreen inherits Rectangle {
         TouchArea { }
         AppIcon { x: (parent.width - 56px) / 2; y: 22px; app: root.ask-app; size: 56px; interactive: false; }
         Text { x: 20px; y: 90px; width: parent.width - 40px; text: @tr("Uninstall ") + root.ask-app.name + "?"; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; horizontal-alignment: center; overflow: elide; }
-        Text { x: 24px; y: 122px; width: parent.width - 48px; text: @tr("The app and all its data are removed from the ") + Sys.dev + @tr(". You can install it again from the Store."); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+        Text { x: 24px; y: 122px; width: parent.width - 48px; text: (Sys.tablet ? @tr("The app and all its data are removed from the tablet. You can install it again from the Store.") : @tr("The app and all its data are removed from the phone. You can install it again from the Store.")); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
         HorizontalLayout {
             x: 20px; y: parent.height - 68px; width: parent.width - 40px; height: 48px; spacing: 12px;
             Rectangle {
@@ -1994,14 +1994,18 @@ component QsTile inherits Rectangle {
         x: (root.width - root.ic) / 2 + (8px - (root.width - root.ic) / 2) * root.wide;
         y: (root.height - root.ic) / 2;
         width: root.ic; height: root.ic; border-radius: root.ic / 2;
-        background: (root.on ? Theme.on-primary.with-alpha(0.12) : Theme.container-highest).with-alpha(root.wide);
+        // with-alpha sets the transparency, it does not multiply it: a second
+        // one on top made this circle solid and hid the icon in it
+        background: root.on ? Theme.on-primary.with-alpha(0.12 * root.wide) : Theme.container-highest.with-alpha(root.wide);
         Icon { d: root.glyph; tint: root.on ? Theme.on-primary : Theme.on-surface-variant; size: 24px; }
     }
-    if root.wide > 0.05: VerticalLayout {
+    // the label fades in as the tile widens, in the colour of its two lines:
+    // an opacity on them would be one more layer as large as the screen
+    property <float> la: max(0, min(1, (root.wide - 0.4) / 0.6));
+    if root.la > 0: VerticalLayout {
         x: root.ic + 16px; width: max(0px, parent.width - root.ic - 22px); alignment: center; spacing: 1px;
-        opacity: max(0, (root.wide - 0.4) / 0.6);
-        Text { text: root.label; color: root.on ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
-        Text { text: root.on ? @tr("On") : @tr("Off"); color: root.on ? Theme.on-primary.with-alpha(0.8) : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+        Text { text: root.label; color: (root.on ? Theme.on-primary : Theme.on-surface).with-alpha(root.la); font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text { text: root.on ? @tr("On") : @tr("Off"); color: root.on ? Theme.on-primary.with-alpha(0.8 * root.la) : Theme.on-surface-variant.with-alpha(root.la); font-family: Theme.body; font-size: 13px; overflow: elide; }
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -2107,6 +2111,35 @@ component QsEditor inherits Rectangle {
     }
 }
 
+// A quick settings tile where it is for the panel's opening ee: 0 the first
+// row of four (the others wait under it), 1 every tile in the grid
+component QsCell inherits Rectangle {
+    in property <ToggleItem> t;
+    in property <int> i;
+    in property <int> nbig;
+    in property <float> ee;
+    in property <length> pad;
+    in property <length> gap;
+    in property <length> th;
+    in property <length> ty;
+    in property <length> big-w;
+    in property <length> small-w;
+    property <bool> big: root.i < root.nbig;
+    property <int> j: root.i - root.nbig;
+    // place with everything open
+    property <length> fx: self.big ? root.pad + mod(root.i, 2) * (root.big-w + root.gap) : root.pad + mod(self.j, 4) * (root.small-w + root.gap);
+    property <length> fy: self.big ? root.ty + floor(root.i / 2) * (root.th + root.gap) : root.ty + ceil(root.nbig / 2) * (root.th + root.gap) + floor(self.j / 4) * (root.th + root.gap);
+    property <length> fw: self.big ? root.big-w : root.small-w;
+    // place in the single row (the first four; the others wait under it)
+    property <length> cx: root.pad + mod(root.i, 4) * (root.small-w + root.gap);
+    property <length> cy: root.i < 4 ? root.ty : root.ty + root.th * 0.6;
+    x: self.cx + (self.fx - self.cx) * root.ee;
+    y: self.cy + (self.fy - self.cy) * root.ee;
+    width: root.small-w + (self.fw - root.small-w) * root.ee;
+    height: root.th;
+    QsTile { width: parent.width; height: root.th; glyph: root.t.glyph; label: root.t.label; on: root.t.on; wide: root.big ? root.ee : 0; clicked => { Sys.toggle(root.t.id); } }
+}
+
 export component ControlsPanel inherits Rectangle {
     background: Theme.surface-dim;
     property <length> pad: 14px;
@@ -2121,7 +2154,9 @@ export component ControlsPanel inherits Rectangle {
     property <int> nbig: 2;
     // compact tiles: more room for notifications
     // a turned phone (360 px): the brightness slider was cut at the bottom
-    property <length> th: root.short ? 40px : 56px;
+    // (with many tiles added the rows get lower instead of pushing it out)
+    property <int> rows: ceil(root.nbig / 2) + ceil((Sys.toggles.length - root.nbig) / 4);
+    property <length> th: root.short ? max(30px, min(40px, (root.height - root.ty - 72px) / max(1, root.rows) - root.gap)) : 56px;
     property <length> ty: root.short ? 78px : 90px;
     out property <length> lift: 0px;
     property <bool> open: Shell.controls-open;
@@ -2150,8 +2185,8 @@ export component ControlsPanel inherits Rectangle {
         color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 32px;
     }
     Text {
-        x: 21px; y: 60px;
-        text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
+        x: 21px; y: 60px; width: root.cw - 150px - 25px; overflow: elide;
+        text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: root.short ? 11px : 13px;
     }
     // Quick settings, like Android: the first pull shows one row of four
     // tiles over the notifications; pulling again on the tiles opens them
@@ -2163,9 +2198,12 @@ export component ControlsPanel inherits Rectangle {
     property <float> e0: root.e;
     property <length> full-h: (ceil(root.nbig / 2) + ceil((Sys.toggles.length - root.nbig) / 4)) * (root.th + root.gap);
     property <length> sl-y: root.ty + root.full-h + 4px;
-    // where the notifications start: under one row, or under everything
+    // where the notifications start: under one row, or under everything.
+    // With every tile open the handle has a strip of its own under the
+    // brightness: at 70px it sat on the slider's lower edge, and its tap area
+    // took the middle of the slider there
     property <length> small-bottom: root.ty + root.th + 22px;
-    property <length> big-bottom: root.sl-y + 70px;
+    property <length> big-bottom: root.sl-y + bright.height + 32px;
     property <length> list-y: root.small-bottom + (root.big-bottom - root.small-bottom) * root.ee;
 
     qs := SwipeGestureHandler {
@@ -2192,31 +2230,35 @@ export component ControlsPanel inherits Rectangle {
             root.e = root.e0;
         }
 
-        for t[i] in Sys.toggles: Rectangle {
-            property <bool> big: i < root.nbig;
-            property <int> j: i - root.nbig;
-            // place with everything open
-            property <length> fx: self.big ? root.pad + mod(i, 2) * (root.big-w + root.gap) : root.pad + mod(self.j, 4) * (root.small-w + root.gap);
-            property <length> fy: self.big ? root.ty + floor(i / 2) * (root.th + root.gap) : root.ty + ceil(root.nbig / 2) * (root.th + root.gap) + floor(self.j / 4) * (root.th + root.gap);
-            property <length> fw: self.big ? root.big-w : root.small-w;
-            // place in the single row (the first four; the others wait under it)
-            property <length> cx: root.pad + mod(i, 4) * (root.small-w + root.gap);
-            property <length> cy: i < 4 ? root.ty : root.ty + root.th * 0.6;
-            x: self.cx + (self.fx - self.cx) * root.ee;
-            y: self.cy + (self.fy - self.cy) * root.ee;
-            width: root.small-w + (self.fw - root.small-w) * root.ee;
-            height: root.th;
-            opacity: i < 4 ? 1 : max(0, min(1, (root.ee - 0.35) / 0.65));
-            visible: self.opacity > 0.01;
-            QsTile { width: parent.width; height: root.th; glyph: t.glyph; label: t.label; on: t.on; wide: parent.big ? root.ee : 0; clicked => { Sys.toggle(t.id); } }
+        // The tiles that wait under the first row and the brightness fade in
+        // as one group. An opacity on each tile made Skia draw every one of
+        // them into a layer of its own, as large as the screen: about ten
+        // layers each frame while the panel opened (29 fps on a Redmi 4A).
+        // The clip keeps the group's one layer to the tiles and the slider
+        Rectangle {
+            y: root.ty; width: root.cw; height: root.big-bottom - root.ty;
+            clip: true;
+            Rectangle {
+                y: -root.ty; width: root.cw; height: root.big-bottom;
+                opacity: max(0, min(1, (root.ee - 0.35) / 0.65));
+                visible: self.opacity > 0.01;
+                for t[i] in Sys.toggles: QsCell {
+                    visible: i >= 4;
+                    t: t; i: i; nbig: root.nbig; ee: root.ee;
+                    pad: root.pad; gap: root.gap; th: root.th; ty: root.ty; big-w: root.big-w; small-w: root.small-w;
+                }
+                bright := Slider {
+                    x: root.pad; y: root.sl-y - (1 - root.ee) * 40px; width: root.cw - 2 * root.pad; track: root.short ? 40px : 52px;
+                    icon: Icons.brightness; value <=> Sys.brightness;
+                    changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
+                }
+            }
         }
-
-        Slider {
-            x: root.pad; y: root.sl-y - (1 - root.ee) * 40px; width: root.cw - 2 * root.pad; track: root.short ? 40px : 52px;
-            opacity: max(0, min(1, (root.ee - 0.5) / 0.5));
-            visible: self.opacity > 0.01;
-            icon: Icons.brightness; value <=> Sys.brightness;
-            changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
+        // the first row, over the tiles waiting under it
+        for t[i] in Sys.toggles: QsCell {
+            visible: i < 4;
+            t: t; i: i; nbig: root.nbig; ee: root.ee;
+            pad: root.pad; gap: root.gap; th: root.th; ty: root.ty; big-w: root.big-w; small-w: root.small-w;
         }
         // the handle under the tiles: pull it (or the tiles) to open them all
         if !root.land: Rectangle {
@@ -2406,7 +2448,7 @@ component RecentCard inherits Rectangle {
             // the shot is the whole screen: its status bar stays out of view
             // portrait or landscape: the picture keeps its own shape
             if root.item.has-shot: Image {
-                y: -parent.width * 56 / max(1, root.item.shot.width); width: parent.width;
+                y: -parent.width * 28 / 360; width: parent.width;
                 height: root.item.shot.width > 0 ? parent.width * root.item.shot.height / root.item.shot.width : parent.width * 640 / 360;
                 source: root.item.shot;
                 image-fit: fill;
@@ -2509,7 +2551,7 @@ export component SwitcherScreen inherits Rectangle {
     // cards back to front: the one in the centre is drawn last (on top)
     // the cards stay below the status bar and above the RAM bar
     cards := Rectangle {
-      y: 44px; height: root.height - root.bottom-pad - 132px - 44px;
+      y: 44px; height: root.height - root.bottom-pad - 148px - 44px;
       clip: true;
       for r[i] in Shell.recents: RecentCard {
         property <float> d: i - root.pos;

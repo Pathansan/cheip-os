@@ -56,7 +56,7 @@
     },
     {
       "who": "yeyeto2788",
-      "did": "Samsung Galaxy Nexus port, quick settings buttons, screenshots with the screen turned, Maps status bar colours, video selection in Files",
+      "did": "Samsung Galaxy Nexus port, quick settings buttons, screenshots with the screen turned, Maps status bar colours, video selection in Files, Wi-Fi passwords",
       "apps": [
         "files",
         "maps"
@@ -64,7 +64,7 @@
     },
     {
       "who": "haos-dev",
-      "did": "Samsung Galaxy Tab 3 10.1 port (the first x86 one), 32-bit x86 builds, faster software drawing, Home key of older tablets",
+      "did": "Samsung Galaxy Tab 3 10.1 port (the first x86 one), 32-bit x86 builds, faster software drawing, Home key of older tablets, battery status on older Samsungs",
       "apps": []
     },
     {
@@ -114,8 +114,10 @@
     },
     {
       "who": "ariefwijaya",
-      "did": "Xiaomi Redmi Note 7 port",
-      "apps": []
+      "did": "Xiaomi Redmi Note 7 port, camera zoom and faster recording, 3-finger screenshots, room for a notch in the status bar, sharper recent apps, automatic mobile data, processor speeds and call sound on more phones",
+      "apps": [
+        "camera"
+      ]
     },
     {
       "who": "akhoa1410",
@@ -139,7 +141,7 @@
     },
     {
       "who": "Ydnerr",
-      "did": "Xiaomi Redmi 4A port",
+      "did": "Xiaomi Redmi 4A port, navigation with the phone's own keys, Linux apps on more phones, touch keys below the screen, tidier recent apps, smooth quick settings, sound and background fixes",
       "apps": []
     },
     {
@@ -179,12 +181,19 @@
     },
     {
       "who": "param0",
-      "did": "Russian translation",
-      "apps": []
+      "did": "Russian translation, texts from senders in letters, icons in the quick settings",
+      "apps": [
+        "messages"
+      ]
     },
     {
       "who": "mvnascimento",
       "did": "Portuguese translation",
+      "apps": []
+    },
+    {
+      "who": "doanhxd",
+      "did": "Razer Phone 2 port (started)",
       "apps": []
     }
   ]

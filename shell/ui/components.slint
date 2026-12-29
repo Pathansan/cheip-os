@@ -140,12 +140,13 @@ export component StatusBar inherits Rectangle {
     in property <bool> notifs: true;
     // the battery percentage beside the icon (quick settings only)
     in property <bool> pct: false;
+    property <int> max-icons: Sys.notch-width > 0px ? 2 : 4;
     height: 28px;
     if root.system || !Shell.app-open: HorizontalLayout {
         width: root.width; height: root.height;
-        padding-left: 20px;
-        padding-right: 18px;
-        spacing: 6px;
+        padding-left: Sys.notch-width > 0px ? 14px : 20px;
+        padding-right: Sys.notch-width > 0px ? 14px : 18px;
+        spacing: Sys.notch-width > 0px ? 4px : 6px;
         if root.show-time: Text {
             text: Sys.time;
             color: root.fg;
@@ -153,17 +154,19 @@ export component StatusBar inherits Rectangle {
             font-size: 13px;
             font-weight: 600;
             vertical-alignment: center;
+            horizontal-stretch: 0;
         }
-        // apps with notifications, as on Android (at most four, then a dot)
+        // apps with notifications, as on Android (at most four, or two beside a notch, then a dot)
         // in Detox only the apps that may still reach you (filtered in Rust)
         if root.notifs: HorizontalLayout {
-            padding-left: 4px; spacing: 5px; horizontal-stretch: 0;
-            for g[i] in Sys.notif-icons: Icon { visible: i < 4; width: i < 4 ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; }
-            if Sys.notif-icons.length > 4: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
+            padding-left: 4px; spacing: 5px;
+            horizontal-stretch: 0;
+            for g[i] in Sys.notif-icons: Icon { visible: i < root.max-icons; width: i < root.max-icons ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; }
+            if Sys.notif-icons.length > root.max-icons: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
         }
         // the only thing that takes the free space: the rest stays at the right
         // edge (a layout with a text in it stretches too, unless told not to)
-        Rectangle { horizontal-stretch: 1; }
+        Rectangle { horizontal-stretch: 1; min-width: Sys.notch-width; }
         if Sys.ringer == 1: Icon { d: Icons.vibrate-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.ringer == 2: Icon { d: Icons.bell-off-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 15px; tint: root.fg; y: 6.5px; }
@@ -171,7 +174,8 @@ export component StatusBar inherits Rectangle {
         if Sys.bt-connected: Icon { d: Icons.bluetooth-f; size: 15px; tint: root.fg; y: 6.5px; }
         // mobile network: the generation, then four bars like Android
         if Sys.has-cell: HorizontalLayout {
-            spacing: 2px; horizontal-stretch: 0;
+            spacing: 2px;
+            horizontal-stretch: 0;
             if Sys.cell-tech != "": Text { text: Sys.cell-tech; color: root.fg; font-family: Theme.body; font-size: 10px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle {
                 width: 15px; height: 28px;
@@ -182,7 +186,7 @@ export component StatusBar inherits Rectangle {
             }
         }
         if Sys.has-battery && root.pct: Text {
-            text: Sys.battery + "%"; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
+            text: Sys.battery + "%"; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 0;
         }
         if Sys.has-battery: Battery { y: (28px - self.height) / 2; fg: root.fg; }
     }
@@ -408,14 +412,27 @@ export component Field inherits Rectangle {
         color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px;
         vertical-alignment: center;
     }
-    input := TextInput {
-        x: 16px; y: root.multi ? 14px : 0px;
-        width: parent.width - (root.secret ? 72px : 32px);
-        height: root.multi ? parent.height - 28px : parent.height;
+    // one line: a text longer than the field slides under the cursor (it
+    // went to a second line, cut in half: long web addresses)
+    property <length> slide: 0px;
+    box := Rectangle {
+      x: 16px; y: root.multi ? 14px : 0px;
+      width: parent.width - (root.secret ? 72px : 32px);
+      height: root.multi ? parent.height - 28px : parent.height;
+      clip: !root.multi;
+      input := TextInput {
+        x: root.multi ? 0px : min(0px, max(parent.width - self.width - self.text-cursor-width, root.slide));
+        y: 0;
+        width: root.multi ? parent.width : max(parent.width - self.text-cursor-width, self.preferred-width);
+        height: parent.height;
+        cursor-position-changed(p) => {
+            if (p.x + root.slide < 8px) { root.slide = 8px - p.x; }
+            else if (p.x + root.slide > box.width - 10px) { root.slide = box.width - p.x - 10px; }
+        }
         font-family: Theme.body; font-size: 16px;
         vertical-alignment: root.multi ? top : center;
         single-line: !root.multi;
-        wrap: word-wrap;
+        wrap: root.multi ? word-wrap : no-wrap;
         // the password dot is missing from the UI font, so hidden text is
         // drawn as plain asterisks instead (a TextInput in password mode showed nothing)
         input-type: root.secret ? InputType.text : root.kind;
@@ -424,6 +441,7 @@ export component Field inherits Rectangle {
         selection-background-color: Theme.primary.with-alpha(0.35);
         accepted => { root.accepted(self.text); }
         edited => { root.edited(self.text); }
+      }
     }
     // hidden password: one dot per character, drawn as shapes (the UI font
     // has no password dot glyph, so a password TextInput showed nothing)
@@ -551,12 +569,21 @@ export component Slider inherits Rectangle {
         animate width { duration: 160ms; }
     }
     ta := TouchArea {
+        // In a list that scrolls the finger often lands on a slider: the value
+        // follows it once it moves sideways, or jumps there on a tap. Before,
+        // scrolling Settings changed the brightness and the volume
+        property <bool> sliding: false;
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
-            if e.kind == PointerEventKind.up { root.released(root.value); }
+            if e.kind == PointerEventKind.down { self.sliding = false; }
+            if e.kind == PointerEventKind.up {
+                if !self.sliding { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
+                root.released(root.value);
+            }
+            if e.kind == PointerEventKind.cancel && self.sliding { root.released(root.value); }
         }
         moved => {
-            if self.pressed { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
+            if self.pressed && !self.sliding && abs(self.mouse-x - self.pressed-x) > 6px { self.sliding = true; }
+            if self.pressed && self.sliding { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
         }
     }
 }

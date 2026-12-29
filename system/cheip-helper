@@ -220,9 +220,17 @@ case "${1:-}" in
 		} > "$FILE"
 		chmod 600 "$FILE"
 		nmcli connection load "$FILE" >/dev/null 2>&1 || true
-		if ERR=$(nmcli --wait 40 connection up uuid "$UUID" 2>&1); then
+		# some NetworkManager setups ask for the password again although the
+		# keyfile has it: handed over in a file only root can read (umask 0177
+		# above), gone right after
+		PWF="/run/cheip-wifi-$UUID.pw"
+		rm -f "$PWF"
+		printf '802-11-wireless-security.psk:%s\n' "$PSK" > "$PWF"
+		if ERR=$(nmcli --wait 40 connection up uuid "$UUID" passwd-file "$PWF" 2>&1); then
+			rm -f "$PWF"
 			exit 0
 		fi
+		rm -f "$PWF"
 		nmcli connection delete uuid "$UUID" >/dev/null 2>&1 || true
 		rm -f "$FILE"
 		printf '%s\n' "$ERR" >&2
@@ -489,20 +497,26 @@ case "${1:-}" in
 				(
 					# Own downloader: waydroid's restarts from zero on a weak
 					# Wi-Fi and failed the vendor hash (01/12). wget -c resumes,
-					# each image is checked against the OTA sha256, then
-					# waydroid init -i uses the images already on the card
+					# each image is checked against the OTA sha256. waydroid init
+					# keeps the ones it finds in /etc/waydroid-extra/images; with
+					# -i alone it downloads its own again
 					: > $P.log
 					I=/var/lib/waydroid/images; C=/var/lib/waydroid/cache_http
-					mkdir -p $I $C
+					mkdir -p $I $C /etc/waydroid-extra/images
+					# 64-bit phones got the 32-bit images first, then waydroid
+					# downloaded the right ones on top (#272)
+					case "$(uname -m)" in aarch64|arm64) A=waydroid_arm64 ;; *) A=waydroid_arm ;; esac
+					# as waydroid does: chips that cannot run 32-bit apps have their own
+					[ $A = waydroid_arm ] || python3 -c 'import ctypes; exit(ctypes.CDLL(None).personality(8) == -1)' || A=${A}_only
 					rc=0
 					for kind in system vendor; do
 						case $kind in
-							system) J=https://ota.waydro.id/system/lineage/waydroid_arm/VANILLA.json ;;
-							vendor) J=https://ota.waydro.id/vendor/waydroid_arm/MAINLINE.json ;;
+							system) J=https://ota.waydro.id/system/lineage/$A/VANILLA.json ;;
+							vendor) J=https://ota.waydro.id/vendor/$A/MAINLINE.json ;;
 						esac
 						[ -s $I/$kind.img ] && [ -e $C/$kind.done ] && continue
-						set -- $(wget -qO- "$J" | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"][-1]; print(r["url"], r["id"])' 2>/dev/null)
-						U=$1; H=$2; F=$C/$kind.zip
+						set -- $(wget -qO- "$J" | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"][0]; print(r["url"], r["id"])' 2>/dev/null)
+						U=${1:-}; H=${2:-}; F=$C/$kind.zip
 						[ -n "$U" ] || { echo "no OTA info for $kind" >> $P.log; rc=1; break; }
 						T=$(wget --spider -S "$U" 2>&1 | sed -n 's/.*Content-Length: *\([0-9]*\).*/\1/p' | tail -n 1)
 						ok=0
@@ -519,7 +533,7 @@ case "${1:-}" in
 						done
 						[ $ok = 1 ] || { echo "$kind download failed" >> $P.log; rc=1; break; }
 						echo "Unpacking $kind" >> $P.log
-						( cd $I && unzip -o $F >> $P.log 2>&1 ) && rm -f $F && touch $C/$kind.done || { rc=1; break; }
+						( cd $I && unzip -o $F >> $P.log 2>&1 ) && rm -f $F && ln -sf $I/$kind.img /etc/waydroid-extra/images/ && touch $C/$kind.done || { rc=1; break; }
 					done
 					if [ $rc = 0 ]; then
 						waydroid init -f -i $I >> $P.log 2>&1 || rc=$?
@@ -531,7 +545,9 @@ case "${1:-}" in
 						grep -q "^ro.hardware.egl" $C || sed -i '/^\[properties\]/a ro.hardware.gralloc = gbm\nro.hardware.egl = mesa' $C
 						waydroid upgrade --offline >> $P.log 2>&1
 					fi
-					echo "cheip-exit $rc" >> $P.log
+					# on a line of its own: waydroid's progress lines end with \r
+					# and the shell never saw the end (#272)
+					printf '\ncheip-exit %s\n' "$rc" >> $P.log
 				) >/dev/null 2>&1 &
 				echo $! > $P.pid
 				;;

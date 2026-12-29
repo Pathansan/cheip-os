@@ -470,6 +470,22 @@ fn play_track(ui: &AppWindow, st: &mut State) {
     f.set_progress(0.0);
 }
 
+/// The video in the viewer is left: with its close button, or with Home, Back
+/// and the recent apps. A paused player keeps the sound card, and where only
+/// one program can use it nothing else could play any more (#236). Music goes on
+pub fn leave_video(ui: &AppWindow, st: &mut State) {
+    let f = ui.global::<Files>();
+    if f.get_viewer() != "video" {
+        return;
+    }
+    if let Some(p) = st.fx.player.as_mut() {
+        p.stop();
+    }
+    f.set_playing(false);
+    f.set_viewer("".into());
+    f.set_viewer_image(Image::default());
+}
+
 fn stop_player(ui: &AppWindow, st: &mut State) {
     if let Some(p) = st.fx.player.as_mut() {
         p.stop();
@@ -502,6 +518,30 @@ fn open_soon(ui: &AppWindow, app: String) {
             ui.global::<Shell>().invoke_open_app(app.into(), sz.width / 2.0 - 28.0, sz.height / 2.0, 56.0);
         }
     });
+}
+
+/// Open and start playback of a specific video file in the Files viewer
+pub fn open_video(ui: &AppWindow, st: &mut State, path: &Path) {
+    if !ensure_player(ui, st) {
+        return;
+    }
+    let f = ui.global::<Files>();
+    f.set_audio_active(false);
+    f.set_audio_full(false);
+    st.fx.video = true;
+    if let Some(p) = st.fx.player.as_mut() {
+        let _ = p.load(path);
+    }
+    #[cfg(target_arch = "wasm32")]
+    let thumb = crate::vfs::find(path).and_then(|v| v.data).and_then(crate::vfs::decode);
+    #[cfg(not(target_arch = "wasm32"))]
+    let thumb = thumb_image(&mut st.fx, path);
+    f.set_viewer_image(thumb.unwrap_or_default());
+    let title = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    f.set_viewer_title(title.into());
+    f.set_viewer_pos("".into());
+    f.set_playing(true);
+    f.set_viewer("video".into());
 }
 
 fn show_url(ui: &AppWindow, st: &mut State, url: &str, title: &str) {
@@ -560,6 +600,11 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     f.on_open(with!(ui, st, |ui, s, i| {
         let Some(e) = s.fx.list.get(i as usize).cloned() else { return };
         let f = ui.global::<Files>();
+        // a calendar file: the Calendar opens and asks to add its events
+        if e.kind != Kind::Dir && crate::ctl_cal::is_ics(&e.name) {
+            crate::ctl_cal::open_path(e.path.clone());
+            return;
+        }
         match e.kind {
             Kind::Dir => {
                 if files::allowed(&e.path) {
@@ -574,29 +619,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 s.fx.viewer_idx = s.fx.viewer_list.iter().position(|x| x.path == e.path).unwrap_or(0);
                 show_image(&ui, &mut s);
             }
-            Kind::Video => {
-                // Un solo lettore: il video ferma la musica
-                if !ensure_player(&ui, &mut s) {
-                    return;
-                }
-                f.set_audio_active(false);
-                f.set_audio_full(false);
-                s.fx.video = true;
-                if let Some(p) = s.fx.player.as_mut() {
-                    let _ = p.load(&e.path);
-                }
-                // Primo fotogramma subito, poi arrivano quelli del lettore
-                #[cfg(target_arch = "wasm32")]
-                let thumb = crate::vfs::find(&e.path).and_then(|v| v.data).and_then(crate::vfs::decode);
-                #[cfg(not(target_arch = "wasm32"))]
-                let thumb = thumb_image(&mut s.fx, &e.path);
-                f.set_viewer_image(thumb.unwrap_or_default());
-                f.set_viewer_title(e.name.into());
-                f.set_viewer_pos("".into());
-                f.set_playing(true);
-                CAME_FROM.with(|c| c.borrow_mut().take());
-                f.set_viewer("video".into());
-            }
+            Kind::Video => open_video(&ui, &mut s, &e.path),
             Kind::Audio => {
                 // the shared player (Music's): lock screen and shade controls,
                 // stops when the player is closed; Music opens on the song
@@ -667,6 +690,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         }
     }));
     f.on_close_viewer(with!(ui, st, |ui, s| {
+        leave_video(&ui, &mut s);
         let f = ui.global::<Files>();
         if f.get_viewer() == "video" {
             if let Some(p) = s.fx.player.as_mut() {
@@ -857,8 +881,10 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
             match p.poll() {
                 Event::Eos => {
                     if s.fx.video {
+                        // stopped, not paused: the sound card is free again, and
+                        // play starts the video from the beginning
                         if let Some(p) = s.fx.player.as_mut() {
-                            p.set_playing(false);
+                            p.stop();
                         }
                         f.set_playing(false);
                     } else if s.fx.qidx + 1 < s.fx.queue.len() {

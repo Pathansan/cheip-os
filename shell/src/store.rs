@@ -49,6 +49,22 @@ pub struct Event {
     /// The reminder was shown (it never comes twice)
     #[serde(default)]
     pub reminded: bool,
+    /// The event's id in an .ics file or calendar link (an import seen
+    /// twice is added once)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
+    /// The calendar link it comes from (`CalLink::id`): read only, and
+    /// replaced at every refresh. Empty: the phone's own
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cal: String,
+    /// All day: `time` is empty
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_day: bool,
+    /// HH:MM, when known and on the same day
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub end: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
 }
 
 fn default_remind() -> i32 {
@@ -57,7 +73,34 @@ fn default_remind() -> i32 {
 
 impl Event {
     pub fn new(date: &str, time: &str, title: &str) -> Self {
-        Event { date: date.into(), time: time.into(), title: title.into(), id: 0, remind: 30, reminded: false }
+        Event { date: date.into(), time: time.into(), title: title.into(), id: 0, remind: 30, reminded: false, uid: String::new(), cal: String::new(), all_day: false, end: String::new(), place: String::new() }
+    }
+}
+
+/// A calendar added by its link (an .ics address, like "From URL" in
+/// Google Calendar): its events are read only and come again by themselves.
+/// The link itself is kept in the vault: it often carries a private key
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct CalLink {
+    /// "l1", "l2"...: the vault item is "cal_link:<id>"
+    pub id: String,
+    pub name: String,
+    /// The site, shown instead of the link
+    pub host: String,
+    /// Last good refresh (Unix seconds), 0 never
+    #[serde(default)]
+    pub updated: i64,
+    /// What went wrong the last time, empty when it worked
+    #[serde(default)]
+    pub error: String,
+}
+
+/// An alarm from a file, as one of the Calendar's reminder choices
+fn snap_remind(m: i32) -> i32 {
+    match m {
+        ..=45 => 30,
+        46..=90 => 60,
+        _ => 120,
     }
 }
 
@@ -215,6 +258,9 @@ pub struct Data {
     /// Blocked numbers: their calls are rejected, their texts kept hidden
     #[serde(default)]
     pub blocked: Vec<String>,
+    /// Calendars added by their link
+    #[serde(default)]
+    pub cal_links: Vec<CalLink>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -295,6 +341,12 @@ pub fn move_item(list: &mut Vec<String>, from: usize, to: usize) {
 /// Confronto numeri ignorando spazi e prefisso internazionale italiano
 pub fn same_number(a: &str, b: &str) -> bool {
     let (x, y) = (number_key(a), number_key(b));
+    // senders written in letters (a bank, the operator) have no digits: the
+    // same name is the same sender, or each text made its own conversation
+    if x.is_empty() && y.is_empty() {
+        let (a, b) = (a.trim(), b.trim());
+        return !a.is_empty() && a.eq_ignore_ascii_case(b);
+    }
     !x.is_empty() && x == y
 }
 
@@ -544,6 +596,70 @@ impl Store {
     /// The contact that has this number, among all its numbers
     pub fn contact(&self, number: &str) -> Option<&Contact> {
         self.data.contacts.iter().find(|c| c.has(number))
+    }
+
+    fn next_event_id(&self) -> i64 {
+        self.data.events.iter().map(|e| e.id).max().unwrap_or(0) + 1
+    }
+
+    fn from_ics(e: &crate::ics::IcsEvent, id: i64, cal: &str, remind: i32) -> Event {
+        Event {
+            id,
+            remind,
+            uid: e.uid.clone(),
+            cal: cal.into(),
+            all_day: e.all_day,
+            end: e.end.clone(),
+            place: e.place.clone(),
+            ..Event::new(&e.date, &e.time, &e.title)
+        }
+    }
+
+    /// Events of an .ics file into the phone's own calendar. One already
+    /// there (same id and start, or same title and start) is not added
+    /// again. `remind`: for events with no alarm of their own. How many
+    /// were added
+    pub fn import_events(&mut self, list: &[crate::ics::IcsEvent], remind: i32) -> usize {
+        let mut id = self.next_event_id();
+        let mut added = 0;
+        for e in list {
+            let dup = self.data.events.iter().any(|x| {
+                x.cal.is_empty() && x.date == e.date && x.time == e.time && if e.uid.is_empty() { x.title == e.title } else { x.uid == e.uid }
+            });
+            if dup {
+                continue;
+            }
+            let r = if e.all_day { 0 } else { e.alarm.map(|m| if m == 0 { 0 } else { snap_remind(m) }).unwrap_or(remind) };
+            self.data.events.push(Self::from_ics(e, id, "", r));
+            id += 1;
+            added += 1;
+        }
+        added
+    }
+
+    /// A calendar link's events, in place of what it had (no reminders:
+    /// holidays and team calendars should not ring)
+    pub fn set_link_events(&mut self, link: &str, list: &[crate::ics::IcsEvent]) {
+        self.data.events.retain(|e| e.cal != link);
+        let id = self.next_event_id();
+        let new: Vec<Event> = list.iter().enumerate().map(|(i, e)| Self::from_ics(e, id + i as i64, link, 0)).collect();
+        self.data.events.extend(new);
+    }
+
+    /// A new calendar link (its events come with the first refresh)
+    pub fn add_link(&mut self, name: &str, host: &str) -> String {
+        let n = self.data.cal_links.iter().filter_map(|l| l.id.strip_prefix('l')?.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        let id = format!("l{n}");
+        self.data.cal_links.push(CalLink { id: id.clone(), name: name.into(), host: host.into(), ..Default::default() });
+        id
+    }
+
+    /// A calendar link and all its events
+    pub fn remove_link(&mut self, id: &str) -> bool {
+        let n = self.data.cal_links.len();
+        self.data.cal_links.retain(|l| l.id != id);
+        self.data.events.retain(|e| e.cal != id);
+        self.data.cal_links.len() != n
     }
 
     pub fn contact_name(&self, number: &str) -> Option<String> {
@@ -1024,6 +1140,38 @@ mod tests {
         assert_eq!(up[1].time, "10:00");
         assert!(s.delete_event(b));
         assert_eq!(s.data.events.len(), 1);
+    }
+
+    #[test]
+    fn ics_import_once_and_links_replace() {
+        use crate::ics::IcsEvent;
+        let ev = |uid: &str, date: &str, time: &str, title: &str| IcsEvent { uid: uid.into(), date: date.into(), time: time.into(), title: title.into(), ..Default::default() };
+        let mut s = Store::memory(Data::default());
+        s.add_event("2026-12-01", "09:00", "Mine");
+        let list = vec![ev("a", "2026-12-02", "10:00", "A"), IcsEvent { alarm: Some(15), ..ev("b", "2026-12-03", "11:00", "B") }, IcsEvent { all_day: true, ..ev("c", "2026-12-04", "", "C") }];
+        assert_eq!(s.import_events(&list, 60), 3);
+        assert_eq!(s.import_events(&list, 60), 0, "the same file twice adds nothing");
+        let by = |s: &Store, t: &str| s.data.events.iter().find(|e| e.title == t).unwrap().clone();
+        assert_eq!(by(&s, "A").remind, 60);
+        assert_eq!(by(&s, "B").remind, 30);
+        assert_eq!(by(&s, "C").remind, 0);
+        assert!(by(&s, "C").all_day);
+        let ids: std::collections::HashSet<i64> = s.data.events.iter().map(|e| e.id).collect();
+        assert_eq!(ids.len(), 4, "every event its own id");
+
+        let l = s.add_link("Holidays", "example.com");
+        assert_eq!(l, "l1");
+        s.set_link_events(&l, &[ev("h1", "2026-12-25", "", "Christmas"), ev("h2", "2026-12-26", "", "Boxing Day")]);
+        assert_eq!(s.data.events.iter().filter(|e| e.cal == l).count(), 2);
+        s.set_link_events(&l, &[ev("h1", "2026-12-25", "", "Christmas")]);
+        assert_eq!(s.data.events.iter().filter(|e| e.cal == l).count(), 1, "a refresh replaces");
+        assert!(s.data.events.iter().filter(|e| e.cal == l).all(|e| e.remind == 0));
+        assert_eq!(s.add_link("Team", "x.org"), "l2");
+        assert!(s.remove_link(&l));
+        assert!(s.data.events.iter().all(|e| e.cal != l));
+        assert_eq!(s.data.events.len(), 4);
+        let json = serde_json::to_string(&s.data.events[0]).unwrap();
+        assert!(!json.contains("uid"), "own events stay as they were written: {json}");
     }
 
     #[test]

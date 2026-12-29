@@ -1,0 +1,47 @@
+#!/bin/sh
+# Set the rear logo's nine PWM channels through the Linux LED class.
+set -eu
+usage() {
+    echo "Usage: aura-logo off | aura-logo RRGGBB [brightness-percent]" >&2
+    exit 2
+}
+
+case "${1:-}" in
+    off) [ "$#" -eq 1 ] || usage; color=000000; percent=0 ;;
+    ??????) [ "$#" -le 2 ] || usage; color=$1; percent=${2:-100} ;;
+    *) usage ;;
+esac
+case "$color" in *[!0-9a-fA-F]*) usage ;; esac
+case "$percent" in
+    [0-9]|[1-9][0-9]|100) ;;
+    *) usage ;;
+esac
+red=${color%????}
+blue=${color#????}
+green=${color#??}
+green=${green%??}
+red=$((0x$red * percent / 100))
+green=$((0x$green * percent / 100))
+blue=$((0x$blue * percent / 100))
+
+leds=${AURA_LED_CLASS:-/sys/class/leds}
+for channel in 0 1 2 3 4 5 6 7 8; do
+    node=$leds/aura-logo:channel$channel
+    if [ ! -r "$node/max_brightness" ] || [ ! -w "$node/brightness" ] ||
+       [ "$(cat "$node/max_brightness")" != 255 ]; then
+        echo "Missing or incompatible logo channel at $node" >&2
+        exit 1
+    fi
+done
+
+channel=0
+for value in "$green" "$blue" "$green" "$blue" "$green" "$blue" "$red" "$red" "$red"; do
+    if ! printf '%s\n' "$value" > "$leds/aura-logo:channel$channel/brightness"; then
+        # Best effort to leave the logo off after a partial write.
+        for output in "$leds"/aura-logo:channel[0-8]/brightness; do
+            printf '0\n' > "$output" || :
+        done
+        exit 1
+    fi
+    channel=$((channel + 1))
+done

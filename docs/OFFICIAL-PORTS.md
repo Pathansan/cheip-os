@@ -60,7 +60,8 @@ routing, a backlight script, the shell's environment) go in one package:
 
 - an `APKBUILD` anywhere in your folder with `pkgname=cheip-device-<codename>`
   and `arch="noarch"`;
-- no `provides=`, `replaces=` or subpackages: it stands for itself only;
+- no `provides=`, `replaces=` or subpackages: it stands for itself only
+  (the commands it brings are fine, `abuild` lists those by itself);
 - raise `pkgrel` (or `pkgver`) when you change it.
 
 With every release this repository builds it (in a job that has no signing

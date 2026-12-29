@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
+
+&tlmm {
+	/* The mainline LP5523 driver controls GPIO23 but has no LDO GPIO. */
+	logo-ldo-hog {
+		gpio-hog;
+		gpios = <26 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "aura-logo-ldo";
+	};
+};
+
+&qupv3_id_0 {
+	status = "okay";
+};
+
+&i2c4 {
+	status = "okay";
+
+	logo: led-controller@32 {
+		compatible = "national,lp5523";
+		reg = <0x32>;
+		label = "aura-logo";
+		enable-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+		clock-mode = /bits/ 8 <1>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* Match Android's 8 mA operating current and cap it there. */
+		led@0 {
+			reg = <0>;
+			color = <LED_COLOR_ID_GREEN>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@1 {
+			reg = <1>;
+			color = <LED_COLOR_ID_BLUE>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@2 {
+			reg = <2>;
+			color = <LED_COLOR_ID_GREEN>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@3 {
+			reg = <3>;
+			color = <LED_COLOR_ID_BLUE>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@4 {
+			reg = <4>;
+			color = <LED_COLOR_ID_GREEN>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@5 {
+			reg = <5>;
+			color = <LED_COLOR_ID_BLUE>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@6 {
+			reg = <6>;
+			color = <LED_COLOR_ID_RED>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@7 {
+			reg = <7>;
+			color = <LED_COLOR_ID_RED>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+		led@8 {
+			reg = <8>;
+			color = <LED_COLOR_ID_RED>;
+			led-cur = /bits/ 8 <80>;
+			max-cur = /bits/ 8 <80>;
+		};
+	};
+};

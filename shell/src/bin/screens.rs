@@ -40,9 +40,16 @@ struct Ctx {
 impl Ctx {
     fn advance(&self, ms: u64) {
         let steps = (ms / 16).max(1);
-        for _ in 0..steps {
+        for n in 0..steps {
             self.clock.set(self.clock.get() + Duration::from_millis(ms / steps));
             slint::platform::update_timers_and_animations();
+            // a page that has just been asked for is made when it is drawn,
+            // as on the phone: without this it only existed at the picture
+            if n < 2 {
+                self.window.request_redraw();
+                let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
+                self.window.draw_if_needed(|r| { r.render(&mut buf, w_px() as usize); });
+            }
         }
     }
 
@@ -236,11 +243,23 @@ fn main() {
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
+        // CHEIP_LANG=it: the pages in another language (longer words)
+        if let Ok(l) = std::env::var("CHEIP_LANG") {
+            cheip_shell::i18n::set(&l);
+        }
+        let t0 = std::time::Instant::now();
         open("settings");
+        ctx.advance(16);
+        println!("SETTINGS opened in {:.0} ms on this PC", t0.elapsed().as_secs_f64() * 1000.0);
         ctx.advance(700);
         ctx.shot("settings");
-        for p in std::env::var("CHEIP_PAGES").unwrap_or_else(|_| "style,display,about,system".into()).split(',') {
-            if p == "about" || p == "notifications" { set.invoke_open_page(p.into()); } else { set.set_page(p.into()); }
+        // half way into a page: it slides over the list
+        set.invoke_open_page("sound".into());
+        ctx.advance(120);
+        ctx.shot("settings-sliding");
+        ctx.advance(600);
+        for p in std::env::var("CHEIP_PAGES").unwrap_or_else(|_| "network,wifi,devices,apps,apps_all,notifications,battery,storage,sound,display,nightlight,style,a11y,security,lockscreen,location,android,system,gestures,keyboard,datetime,update,reset,developer,about".into()).split(',') {
+            set.invoke_open_page(p.into());
             ctx.advance(500);
             ctx.shot(&format!("settings-{p}"));
         }
@@ -392,6 +411,77 @@ fn main() {
         open("browser");
         ctx.advance(1200);
         ctx.shot("browser-bars");
+        return;
+    }
+    // CHEIP_ONLY=calendar: calendars added by their link, a linked event,
+    // the Other calendars sheet and the question for an .ics file
+    if std::env::var("CHEIP_ONLY").map(|v| v == "calendar").unwrap_or(false) {
+        let tap = |x: f32, y: f32| {
+            let p = slint::LogicalPosition::new(x, y);
+            window.dispatch_event(WindowEvent::PointerPressed { position: p, button: slint::platform::PointerEventButton::Left });
+            window.dispatch_event(WindowEvent::PointerReleased { position: p, button: slint::platform::PointerEventButton::Left });
+        };
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        {
+            let ics = concat!(
+                "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Public holidays\r\n",
+                "BEGIN:VEVENT\r\nUID:h1\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:Christmas Day\r\nEND:VEVENT\r\n",
+                "BEGIN:VEVENT\r\nUID:h2\r\nDTSTART;VALUE=DATE:20261226\r\nDTEND;VALUE=DATE:20261227\r\nSUMMARY:Boxing Day\r\nEND:VEVENT\r\n",
+                "BEGIN:VEVENT\r\nUID:h3\r\nDTSTART;VALUE=DATE:20270101\r\nDTEND;VALUE=DATE:20270102\r\nSUMMARY:New Year's Day\r\nEND:VEVENT\r\n",
+                "END:VCALENDAR\r\n"
+            );
+            let games = concat!(
+                "BEGIN:VCALENDAR\r\n",
+                "BEGIN:VEVENT\r\nUID:g1\r\nDTSTART;TZID=Europe/Rome:20261125T200000\r\nDTEND;TZID=Europe/Rome:20261125T214500\r\nRRULE:FREQ=WEEKLY;COUNT=6\r\nSUMMARY:Lions v Eagles\r\nLOCATION:Riverside Ground\r\nEND:VEVENT\r\n",
+                "END:VCALENDAR\r\n"
+            );
+            let (from, to) = (NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(), NaiveDate::from_ymd_opt(2027, 12, 31).unwrap());
+            let mut s = st.borrow_mut();
+            let t = now.and_utc().timestamp() - 600;
+            for (name, host, text, error) in [("Public holidays", "calendar.google.com", ics, ""), ("Lions fixtures", "fixtures.example.org", games, ""), ("Team rota", "cloud.example.org", "", "Could not reach the site")] {
+                let id = s.store.add_link(name, host);
+                s.store.set_link_events(&id, &cheip_shell::ics::parse(text, from, to).events);
+                if let Some(l) = s.store.data.cal_links.iter_mut().find(|l| l.id == id) {
+                    l.updated = if error.is_empty() { t } else { 0 };
+                    l.error = error.into();
+                }
+            }
+        }
+        open("calendar");
+        ui.global::<Cal>().invoke_today();
+        ctx.advance(1200);
+        ctx.shot("calendar-linked");
+        // the linked match, read only: the card after Groceries
+        let n = 2usize;
+        let sz = ui.window().size().to_logical(ui.window().scale_factor());
+        if sz.width > sz.height {
+            tap(sz.width * 0.55 + 100.0, 76.0 + 50.0 + 36.0 + (n.saturating_sub(1)) as f32 * 80.0);
+        } else {
+            let rows = ui.global::<Cal>().get_cells().iter().map(|c| c.row).max().unwrap_or(4) + 1;
+            tap(180.0, 124.0 + rows as f32 * 46.0 + 10.0 + 50.0 + 36.0 + (n.saturating_sub(1)) as f32 * 80.0);
+        }
+        ctx.advance(700);
+        ctx.shot("calendar-linked-event");
+        tap(sz.width / 2.0, 30.0);
+        ctx.advance(600);
+        ui.global::<Cal>().invoke_next_month();
+        ui.global::<Cal>().invoke_select(25);
+        ctx.advance(600);
+        ctx.shot("calendar-holiday");
+        ui.global::<Cal>().invoke_open_links();
+        ctx.advance(800);
+        ctx.shot("calendar-other-calendars");
+        ui.global::<Cal>().set_links_open(false);
+        ctx.advance(600);
+        let c = ui.global::<Cal>();
+        c.set_import_name("Conference 2027.ics".into());
+        c.set_import_count(6);
+        c.set_import_text("Registration  ·  Tue 9 Feb, 08:30\nOpening talk  ·  Tue 9 Feb, 10:00\nWorkshops  ·  Tue 9 Feb, 14:00\nDinner  ·  Tue 9 Feb, 19:30\nand 2 more".into());
+        c.set_import_open(true);
+        ctx.advance(800);
+        ctx.shot("calendar-import");
         return;
     }
     // CHEIP_ONLY=camera: the camera with a sample picture, three lenses
@@ -1215,6 +1305,20 @@ fn main() {
         ctx.advance(900);
         ctx.shot("chrome-switcher");
         shell.set_screen(ScreenId::Home);
+        // the phone's own Home and Back keys chosen: nothing on the screen
+        let y = ui.global::<Sys>();
+        y.set_has_nav_keys(true);
+        y.set_nav_buttons(false);
+        y.set_nav_keys(true);
+        ctx.advance(600);
+        ctx.shot("chrome-home-keys");
+        open("settings");
+        ctx.advance(700);
+        set.invoke_open_page("gestures".into());
+        ctx.advance(500);
+        ctx.shot("chrome-settings-keys");
+        shell.invoke_close_app();
+        ctx.advance(600);
         return;
     }
     // CHEIP_ALLAPPS: every system app's first screen (with CHEIP_W/CHEIP_H for

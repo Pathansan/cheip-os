@@ -186,7 +186,14 @@ pub const FIXED_APPS: [&str; 6] = ["phone", "messages", "clock", "settings", "st
 pub fn wipe_app_data(d: &mut crate::store::Data, id: &str) {
     match id {
         "notes" => d.notes.clear(),
-        "calendar" => d.events.clear(),
+        "calendar" => {
+            d.events.clear();
+            #[cfg(feature = "native")]
+            for l in &d.cal_links {
+                crate::vault::set(&format!("cal_link:{}", l.id), None);
+            }
+            d.cal_links.clear();
+        }
         "browser" => d.bookmarks.clear(),
         "weather" => d.cities.clear(),
         #[cfg(feature = "native")]
@@ -845,6 +852,14 @@ pub fn play_system(sound: crate::feedback::Sound, v: f32) {
         return;
     }
     let mut hw = HW_LEVEL.with(|h| h.get());
+    // With music on, the sounds of the lock and the charger are at most as
+    // loud as it. Lifting the hardware for them and turning the music down to
+    // match never happens at the same moment (amixer is a process of its own,
+    // slow on some phones): a gap and a jump each time the screen went off or
+    // on. A ringtone or an alarm still gets its own level
+    use crate::feedback::Sound::{Charge, Lock, Unlock, Unplug};
+    let music = || ui_handle().is_some_and(|ui| media_active(&ui) || ui.global::<Files>().get_playing());
+    let v = if hw > 0.001 && matches!(sound, Lock | Unlock | Charge | Unplug) && music() { v.min(hw) } else { v };
     if v > hw {
         hw = v;
         HW_LEVEL.with(|h| h.set(hw));
@@ -872,7 +887,7 @@ pub fn play_system(sound: crate::feedback::Sound, v: f32) {
 /// Music, radio, a video or an app with sound in front: the volume keys
 /// move the media volume and the panel shows its bar
 fn media_active(ui: &AppWindow) -> bool {
-    ui.global::<crate::Audio>().get_active() || ui.global::<Shell>().get_wl_app() || ui.global::<Files>().get_audio_active()
+    ui.global::<crate::Audio>().get_active() || ui.global::<Shell>().get_wl_app() || ui.global::<Files>().get_audio_active() || ui.global::<Files>().get_viewer() == "video"
 }
 
 /// Tasti fisici: arrivano dal thread evdev tramite il ciclo eventi
@@ -1143,7 +1158,7 @@ fn push_standby_from(ui: &AppWindow, s: &State) {
         .into_iter()
         .map(|(id, name, _, _)| crate::DetoxItem { glyph: glyph(ui, &id), on: matches!(id.as_str(), "phone" | "messages") || keep.contains(&id), id: id.into(), name: name.into() })
         .collect();
-    let names: Vec<String> = v.iter().filter(|a| a.on).map(|a| a.name.to_string()).collect();
+    let names: Vec<String> = v.iter().filter(|a| a.on).map(|a| crate::i18n::tr(&a.name)).collect();
     ui.global::<Sys>().set_standby_kept(names.join(", ").into());
     ui.global::<Sys>().set_standby_apps(slint::ModelRc::new(slint::VecModel::from(v)));
 }
@@ -1471,6 +1486,16 @@ fn android_setup_progress() -> Option<String> {
     }
 }
 
+/// The state of Android in the current language (the text itself is also
+/// read to know the phase, so it stays as written until here)
+fn android_words(s: &str) -> String {
+    let s = s.strip_prefix("Downloading Android: ").unwrap_or(s);
+    if let Some((a, b)) = s.strip_suffix(" MB").and_then(|x| x.split_once(" of ")) {
+        return crate::i18n::trf("%1 of %2 MB", &[a, b]);
+    }
+    crate::i18n::tr(s)
+}
+
 /// A phase set by an action (starting, stopping, downloading) wins over
 /// the 30 second reading until the action ends
 static ANDROID_PHASE: std::sync::Mutex<Option<(String, f32, String)>> = std::sync::Mutex::new(None);
@@ -1481,7 +1506,7 @@ fn android_phase(ui: &AppWindow, phase: &str, p: f32, text: &str) {
         let s = ui.global::<Sys>();
         s.set_android_phase(phase.into());
         s.set_android_progress(p);
-        s.set_android_state(text.into());
+        s.set_android_state(android_words(text.as_ref()).into());
     }
 }
 
@@ -1548,7 +1573,11 @@ fn android_slow_round() {
     } else if let Some(p) = android_setup_progress() {
         (false, p)
     } else if !android_ready() {
-        (false, "About 600 MB over Wi-Fi, downloaded once".to_string())
+        if cfg!(target_arch = "aarch64") {
+            (false, "About 1.1 GB over Wi-Fi, downloaded once".to_string())
+        } else {
+            (false, "About 600 MB over Wi-Fi, downloaded once".to_string())
+        }
     } else if sys::waydroid_running() {
         (true, "Running. It suspends after 2 minutes with no Android apps".to_string())
     } else {
@@ -2083,7 +2112,7 @@ fn push_hw(ui: &AppWindow) {
         Some((phase, p, text)) => {
             s.set_android_phase(phase.into());
             s.set_android_progress(p);
-            s.set_android_state(text.into());
+            s.set_android_state(android_words(text.as_ref()).into());
         }
         None => {
             let st = &hw.android.1;
@@ -2096,7 +2125,7 @@ fn push_hw(ui: &AppWindow) {
             };
             s.set_android_phase(phase.into());
             s.set_android_progress(-1.0);
-            s.set_android_state(st.replace("Downloading Android: ", "").into());
+            s.set_android_state(android_words(st).into());
         }
     }
 }
@@ -2351,6 +2380,11 @@ thread_local! {
     static SHOTS: RefCell<std::collections::HashMap<String, slint::Image>> = RefCell::new(Default::default());
 }
 
+/// An outside app is on screen and has not drawn anything yet
+fn nothing_drawn(g: &Shell) -> bool {
+    g.get_wl_app() && !g.get_wl_has_frame()
+}
+
 /// Picture of the app on screen, a third of the size (240 x 427): one
 /// offscreen render and a read back, taken while the app is still full screen
 fn capture_app(ui: &AppWindow) {
@@ -2359,6 +2393,26 @@ fn capture_app(ui: &AppWindow) {
         return;
     }
     let id = g.get_app_id().to_string();
+    // An app that quits at start closes while it is still opening: the picture
+    // was the home behind it, with the app's card in the middle. The next try
+    // opened with that picture and took one of it, a home inside a home
+    // inside a home
+    if nothing_drawn(&g) {
+        SHOTS.with(|m| m.borrow_mut().remove(&id));
+        g.set_has_app_shot(false);
+        return;
+    }
+    thread_local! {
+        static LAST_CAP: RefCell<(String, Option<std::time::Instant>)> = const { RefCell::new((String::new(), None)) };
+    }
+    let fresh = LAST_CAP.with(|lc| {
+        let b = lc.borrow();
+        b.0 == id && b.1.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(1500))
+    });
+    if fresh && SHOTS.with(|m| m.borrow().contains_key(&id)) {
+        return;
+    }
+    LAST_CAP.with(|lc| *lc.borrow_mut() = (id.clone(), Some(std::time::Instant::now())));
     ui.global::<Shell>().set_capturing(true);
     let buf = ui.window().take_snapshot();
     ui.global::<Shell>().set_capturing(false);
@@ -2374,50 +2428,69 @@ fn capture_app(ui: &AppWindow) {
         }
     };
     let (w, h) = (buf.width() as usize, buf.height() as usize);
-    if w < 3 || h < 3 {
+    if w < 2 || h < 2 {
         return;
     }
-    let (tw, th) = (w / 3, h / 3);
-    let src = buf.as_slice();
-    let mut out = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(tw as u32, th as u32);
-    let dst = out.make_mut_slice();
-    for y in 0..th {
-        for x in 0..tw {
-            // average of a 2x2 block inside each 3x3 cell: smooth enough, cheap
-            let (sx, sy) = (x * 3, y * 3);
-            let p = |dx: usize, dy: usize| src[(sy + dy) * w + sx + dx];
-            let (a, b, c, d) = (p(0, 0), p(1, 0), p(0, 1), p(1, 1));
-            let avg = |f: fn(&slint::Rgba8Pixel) -> u8| ((f(&a) as u16 + f(&b) as u16 + f(&c) as u16 + f(&d) as u16) / 4) as u8;
-            dst[y * tw + x] = slint::Rgba8Pixel { r: avg(|p| p.r), g: avg(|p| p.g), b: avg(|p| p.b), a: 255 };
+    // Box-filter downscale (2x2 average to 1/2 native) off the UI thread so
+    // zoomed-out recents cards stay HD without stalling touch input.
+    let raw: Vec<u8> = buf.as_bytes().to_vec();
+    crate::bg(move || {
+        let (tw, th) = (w / 2, h / 2);
+        let mut rgba = vec![255u8; tw * th * 4];
+        let stride = w * 4;
+        let mut lit = 0usize;
+        for y in 0..th {
+            let r0 = (y * 2) * stride;
+            let r1 = r0 + stride;
+            let drow = y * tw * 4;
+            for x in 0..tw {
+                let s0 = r0 + x * 8;
+                let s1 = r1 + x * 8;
+                let d = drow + x * 4;
+                for c in 0..3 {
+                    let sum = raw[s0 + c] as u16
+                        + raw[s0 + 4 + c] as u16
+                        + raw[s1 + c] as u16
+                        + raw[s1 + 4 + c] as u16;
+                    rgba[d + c] = ((sum + 2) >> 2) as u8;
+                }
+            }
         }
-    }
-    // a black read back (the GPU gave nothing, or an outside app drawn by
-    // the compositor): no picture, the card shows the app's icon instead
-    let lit = out.as_slice().iter().step_by(7).filter(|p| p.r as u16 + p.g as u16 + p.b as u16 > 30).count();
-    // the last picture, for diagnosis over the cable (small PPM in /tmp),
-    // written on its own thread: a file write here stalled the start of
-    // the closing gesture
-    {
-        let rgb: Vec<u8> = out.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-        crate::bg(move || {
-            let mut f = format!("P6\n{tw} {th}\n255\n").into_bytes();
-            f.extend_from_slice(&rgb);
-            let _ = std::fs::write("/tmp/cheip-shot.ppm", f);
+        let mut idx = 0usize;
+        let step = 7 * 4;
+        while idx + 2 < rgba.len() {
+            if rgba[idx] as u16 + rgba[idx + 1] as u16 + rgba[idx + 2] as u16 > 30 {
+                lit += 1;
+            }
+            idx += step;
+        }
+        let mut f = format!("P6\n{tw} {th}\n255\n").into_bytes();
+        f.reserve(tw * th * 3);
+        for chunk in rgba.chunks_exact(4) {
+            f.extend_from_slice(&chunk[..3]);
+        }
+        let _ = std::fs::write("/tmp/cheip-shot.ppm", f);
+        let is_lit = lit * 7 >= tw * th / 50;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_handle() else { return };
+            let g = ui.global::<Shell>();
+            if !is_lit {
+                SHOTS.with(|m| m.borrow_mut().remove(&id));
+                g.set_has_app_shot(false);
+                return;
+            }
+            let mut out = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(tw as u32, th as u32);
+            out.make_mut_slice().iter_mut().zip(rgba.chunks_exact(4)).for_each(|(dst, c)| {
+                *dst = slint::Rgba8Pixel { r: c[0], g: c[1], b: c[2], a: 255 };
+            });
+            let img = slint::Image::from_rgba8(out);
+            if g.get_app_id().as_str() == id {
+                g.set_app_shot(img.clone());
+                g.set_has_app_shot(true);
+            }
+            SHOTS.with(|m| m.borrow_mut().insert(id, img));
         });
-        thread_local! { static SHOT_LOGS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
-        if SHOT_LOGS.with(|c| { let n = c.get(); c.set(n + 1); n < 5 }) {
-            eprintln!("recents: picture of {id} {w}x{h}, lit {}%", lit * 7 * 100 / (tw * th).max(1));
-        }
-    }
-    if lit * 7 < tw * th / 50 {
-        SHOTS.with(|m| m.borrow_mut().remove(&id));
-        g.set_has_app_shot(false);
-        return;
-    }
-    let img = slint::Image::from_rgba8(out);
-    g.set_app_shot(img.clone());
-    g.set_has_app_shot(true);
-    SHOTS.with(|m| m.borrow_mut().insert(id, img));
+    });
 }
 
 pub fn push_recents(ui: &AppWindow, st: &State) {
@@ -2462,7 +2535,7 @@ pub fn push_notifs(ui: &AppWindow, st: &State) {
     s.set_notif_icons(model(apps.into_iter().map(|(_, g)| g).collect()));
 }
 
-fn push_calendar(ui: &AppWindow, st: &State) {
+pub fn push_calendar(ui: &AppWindow, st: &State) {
     let (y, m) = (st.cal_year, st.cal_month);
     let first = cal::first_column(y, m);
     let days = cal::days_in_month(y, m);
@@ -2495,11 +2568,18 @@ fn push_calendar(ui: &AppWindow, st: &State) {
         let d = NaiveDate::parse_from_str(&e.date, "%Y-%m-%d").ok();
         let start = d.and_then(|d| d.and_hms_opt(0, 0, 0)).map(|t| t + chrono::Duration::minutes(time_minutes(&e.time)));
         let tm = time_minutes(&e.time);
+        // a linked calendar's event: read only, with its calendar's name
+        let source = if e.cal.is_empty() { String::new() } else { st.store.data.cal_links.iter().find(|l| l.id == e.cal).map(|l| l.name.clone()).unwrap_or_default() };
         EventItem {
             id: e.id as i32,
             h: (tm / 60) as i32,
             m: (tm % 60) as i32,
-            time: e.time.into(),
+            time: if e.all_day { crate::i18n::tr("All day") } else { e.time.clone() }.into(),
+            end: e.end.clone().into(),
+            all_day: e.all_day,
+            place: e.place.clone().into(),
+            readonly: !e.cal.is_empty(),
+            source: source.into(),
             title: e.title.into(),
             remind: REMIND_MINUTES.iter().position(|m| *m == e.remind).unwrap_or(0) as i32,
             remind_label: remind_label(e.remind).into(),
@@ -2509,7 +2589,8 @@ fn push_calendar(ui: &AppWindow, st: &State) {
                 String::new()
             }
             .into(),
-            past: start.map(|t| t < Local::now().naive_local()).unwrap_or(false),
+            // all day: past once the day is over
+            past: if e.all_day { d.is_some_and(|d| d < st.today) } else { start.map(|t| t < Local::now().naive_local()).unwrap_or(false) },
         }
     };
     let events = st.store.events_on(&cal::iso(y, m, sel)).into_iter().map(|e| item(e, false)).collect();
@@ -2749,7 +2830,7 @@ fn check_update(ui: &AppWindow, live: bool) {
     let s = ui.global::<Sys>();
     if !live {
         s.set_update_available(false);
-        s.set_update_state("You're up to date".into());
+        s.set_update_state(crate::i18n::tr("You're up to date").into());
         return;
     }
     // a build that must not get the official releases (a port whose own changes
@@ -2761,7 +2842,7 @@ fn check_update(ui: &AppWindow, live: bool) {
         s.set_update_state(crate::i18n::tr("Online updates are off on this phone").into());
         return;
     }
-    s.set_update_state("Checking…".into());
+    s.set_update_state(crate::i18n::tr("Checking…").into());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let res = update::fetch(&url);
@@ -2777,7 +2858,7 @@ fn check_update(ui: &AppWindow, live: bool) {
                     #[cfg(feature = "native")]
                     crate::ctl_store::push(&ui);
                     s.set_update_available(false);
-                    s.set_update_state("You're up to date".into());
+                    s.set_update_state(crate::i18n::tr("You're up to date").into());
                     if let Some(st) = shared() {
                         let mut st = st.borrow_mut();
                         // said once for each release
@@ -2816,9 +2897,9 @@ fn check_update(ui: &AppWindow, live: bool) {
                 Ok(_) => {
                     crate::appinfo::clear_remote();
                     s.set_update_available(false);
-                    s.set_update_state("You're up to date".into());
+                    s.set_update_state(crate::i18n::tr("You're up to date").into());
                 }
-                Err(_) => s.set_update_state("Server unreachable".into()),
+                Err(_) => s.set_update_state(crate::i18n::tr("Server unreachable").into()),
             }
         });
     });
@@ -2842,10 +2923,10 @@ fn install_update(ui: &AppWindow, live: bool) {
     if !live {
         s.set_update_available(false);
         s.set_update_ready(true);
-        s.set_update_state("Installed, restart to finish".into());
+        s.set_update_state(crate::i18n::tr("Installed, restart to finish").into());
         return;
     }
-    s.set_update_state("Downloading…".into());
+    s.set_update_state(crate::i18n::tr("Downloading…").into());
     s.set_update_progress(0.0);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -2868,7 +2949,7 @@ fn install_update(ui: &AppWindow, live: bool) {
                         if let Some(ui) = w.upgrade() {
                             let s = ui.global::<Sys>();
                             s.set_update_progress(p);
-                            s.set_update_state(format!("Installing… {}%", (p * 100.0).round() as i32).into());
+                            s.set_update_state(format!("{} {}%", crate::i18n::tr("Installing…"), (p * 100.0).round() as i32).into());
                             #[cfg(feature = "native")]
                             crate::ctl_store::push(&ui);
                         }
@@ -2895,7 +2976,7 @@ fn install_update(ui: &AppWindow, live: bool) {
                 // apps only: the new ones are in the interface, which starts
                 // again by itself (its service brings it back in two seconds)
                 s.set_update_available(false);
-                s.set_update_state("You're up to date".into());
+                s.set_update_state(crate::i18n::tr("You're up to date").into());
                 toast(&ui, "Apps updated. The screen comes back in a moment");
                 slint::Timer::single_shot(std::time::Duration::from_millis(2200), || {
                     if let Some(st) = shared() {
@@ -2909,9 +2990,9 @@ fn install_update(ui: &AppWindow, live: bool) {
                 s.set_update_available(false);
                 s.set_update_ready(true);
                 s.set_update_dialog(true);
-                s.set_update_state("Installed, restart to finish".into());
+                s.set_update_state(crate::i18n::tr("Installed, restart to finish").into());
             } else {
-                s.set_update_state("Install failed, try again".into());
+                s.set_update_state(crate::i18n::tr("Install failed, try again").into());
             }
         });
     });
@@ -2940,7 +3021,11 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
         "saver_auto" => s.set_saver_auto(v),
         "standby_clean" => s.set_standby_clean(v != 0),
         "low_warn" => s.set_low_warn(v),
-        "nav_buttons" => s.set_nav_buttons(v != 0),
+        // 1 the three buttons, 2 the phone's own keys, 0 gestures
+        "nav_buttons" => {
+            s.set_nav_buttons(v != 0 && v != 2);
+            s.set_nav_keys(v == 2);
+        }
         "w_show" => s.set_w_show(v != 0),
         // the widgets' look, saved as whole percents
         "hero_alpha" => s.set_hero_alpha(v.clamp(0, 100) as f32 / 100.0),
@@ -3139,6 +3224,12 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     UI.with(|u| *u.borrow_mut() = Some(ui.as_weak()));
     STATE.with(|s| *s.borrow_mut() = Some(st.clone()));
     {
+        let nw = std::env::var("CHEIP_NOTCH_WIDTH")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .map(|v| v.clamp(0.0, 140.0))
+            .unwrap_or(0.0);
+        ui.global::<Sys>().set_notch_width(nw);
         if live {
             let s = ui.global::<Sys>();
             s.set_has_backlight(sys::has_backlight());
@@ -3393,7 +3484,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 s.set_volume(v);
             }
         }
-        s.set_update_state("Tap Check to look for updates".into());
+        s.set_update_state(crate::i18n::tr("Tap Check to look for updates").into());
     }
     push_clock(ui, now);
     if live {
@@ -3600,7 +3691,11 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
         if !android_ready() {
             android_phase(&ui, "download", -1.0, "Starting the download…");
-            toast(&ui, "Downloading Android, about 600 MB. Follow it in the notifications");
+            if cfg!(target_arch = "aarch64") {
+                toast(&ui, "Downloading Android, about 1.1 GB. Follow it in the notifications");
+            } else {
+                toast(&ui, "Downloading Android, about 600 MB. Follow it in the notifications");
+            }
             std::thread::spawn(|| {
                 sys::helper(&["android", "setup"]);
                 android_setup_watch();
@@ -3669,6 +3764,14 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
         // Files shows what the computer copied over the cable since the last
         // look (MTP writes straight to disk, nothing told the index)
+        // Calendar: its linked calendars come again when over an hour old
+        if s.live && id.as_str() == "calendar" {
+            slint::Timer::single_shot(std::time::Duration::from_millis(900), || {
+                if let Some(st) = shared() {
+                    crate::ctl_cal::opened(&st);
+                }
+            });
+        }
         if s.live && id.as_str() == "files" {
             let w = ui.as_weak();
             slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
@@ -3744,6 +3847,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         if ui.global::<Shell>().get_close_drag() <= 0.0 {
             capture_app(&ui);
         }
+        crate::ctl_files::leave_video(&ui, &mut s);
         ui.global::<Shell>().set_app_open(false);
         #[cfg(feature = "native")]
         crate::ctl_wl::hide(&ui);
@@ -4153,6 +4257,14 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 }
                 std::thread::spawn(move || { sys::helper(&["power", how]); });
             }
+            "screenshot" => {
+                // Wait briefly for the dimmed power-menu overlay to clear before snapping.
+                slint::Timer::single_shot(std::time::Duration::from_millis(220), || {
+                    if let Some(ui) = ui_handle() {
+                        take_screenshot(&ui);
+                    }
+                });
+            }
             _ => on_key(crate::keys::Key::Power),
         }
     });
@@ -4266,13 +4378,17 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             let date = cal::iso(s.cal_year, s.cal_month, s.cal_sel);
             s.store.add_event_full(&date, &time, &title, r);
             s.store.data.prefs.insert("cal_remind".into(), remind.clamp(0, 3).to_string());
-        } else {
+        } else if s.store.data.events.iter().any(|e| e.id == id as i64 && e.cal.is_empty()) {
             s.store.update_event(id as i64, &time, &title, r);
         }
         s.store.save();
         push_calendar(&ui, &s);
     }));
     calg.on_delete_event(with!(ui, st, |ui, s, id| {
+        // a linked calendar's events go with the calendar only
+        if s.store.data.events.iter().any(|e| e.id == id as i64 && !e.cal.is_empty()) {
+            return;
+        }
         if s.store.delete_event(id as i64) {
             s.store.save();
             push_calendar(&ui, &s);
@@ -4421,6 +4537,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_share::wire(ui, &st);
     crate::ctl_games::wire(ui, &st);
     crate::ctl_appopts::wire(ui, &st);
+    crate::ctl_cal::wire(ui, &st);
     crate::ctl_weather::wire(ui, &st);
     #[cfg(not(target_arch = "wasm32"))]
     if live {
@@ -4642,8 +4759,15 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                 screen_timeout_tick(&ui);
                 // calendar reminders: twice a minute is on time and costs nothing
                 thread_local! { static TICK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
-                if TICK.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n % 20 == 1 }) || ui.global::<Shell>().get_screen_off() {
+                let n = TICK.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n });
+                if n % 20 == 1 || ui.global::<Shell>().get_screen_off() {
                     calendar_reminders(&ui);
+                }
+                // linked calendars: looked at every ten minutes, screen on
+                if n % 600 == 300 && !ui.global::<Shell>().get_screen_off() {
+                    if let Some(st) = shared() {
+                        crate::ctl_cal::tick(&st);
+                    }
                 }
             }
             push_clock(&ui, Local::now().naive_local());

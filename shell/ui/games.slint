@@ -143,12 +143,17 @@ component TowerPiece inherits Rectangle {
 
 export component TowerApp inherits Rectangle {
     background: @linear-gradient(180deg, Games.tower-bg1 0%, Games.tower-bg2 100%);
-    property <length> bw: root.width - 48px;
+    // landscape: the tower on the right, the score beside it (it was drawn
+    // over the blocks)
+    property <bool> land: root.width > root.height;
+    property <length> bw: root.land ? root.width * 0.5 : root.width - 48px;
+    property <length> tx: root.land ? root.width - root.bw - 72px : 24px;
+    property <length> text-w: root.land ? root.tx : root.width;
     property <length> u: root.bw / 100;
     property <length> bh: 30px;
-    property <length> ground: root.height - 170px;
+    property <length> ground: root.height - (root.land ? 40px : 170px);
     // the view follows the tower up
-    property <float> cam: max(0, Games.tower-score - 7);
+    property <float> cam: max(0, Games.tower-score - (root.land ? max(3, floor((root.ground - 100px) / root.bh)) : 7));
     animate cam { duration: 380ms; easing: ease-out; }
     pure function level-y(l: int) -> length { return root.ground - (l + 1) * root.bh + root.cam * root.bh; }
 
@@ -156,7 +161,7 @@ export component TowerApp inherits Rectangle {
         clicked => { if (!Games.tower-over) { Games.tower-tap(); } }
     }
     Rectangle {
-        x: 24px; width: root.bw; height: root.height;
+        x: root.tx; width: root.bw; height: root.height;
         for b in Games.tower: TowerPiece { y: root.level-y(b.level); b: b; u: root.u; bh: root.bh; }
         if Games.tower-started && !Games.tower-over: TowerPiece { y: root.level-y(Games.tower-cur.level); b: Games.tower-cur; u: root.u; bh: root.bh; }
         // perfect: a light around the block just placed
@@ -179,15 +184,15 @@ export component TowerApp inherits Rectangle {
     StatusBar { y: 0; width: parent.width; }
     AppGear { x: root.width - 54px; y: 34px; app: "tower"; tint: #ffffffcc; }
     if Games.tower-started: Text {
-        y: 70px; width: root.width; horizontal-alignment: center;
+        y: root.land ? root.height / 2 - 70px : 70px; x: 0; width: root.text-w; horizontal-alignment: center;
         text: Games.tower-score; color: #ffffff; font-family: Theme.display; font-size: 72px; font-weight: 700;
     }
     if Games.tower-started && Games.tower-combo >= 2: Text {
-        y: 158px; width: root.width; horizontal-alignment: center;
+        y: root.land ? root.height / 2 + 18px : 158px; x: 0; width: root.text-w; horizontal-alignment: center;
         text: @tr("Perfect x") + Games.tower-combo; color: #ffffffcc; font-family: Theme.body; font-size: 16px; font-weight: 700;
     }
     if !Games.tower-started: VerticalLayout {
-        y: 90px; width: root.width; spacing: 8px; alignment: start;
+        y: 90px; x: 0; width: root.text-w; spacing: 8px; alignment: start;
         Text { text: @tr("Tower"); color: #ffffff; font-family: Theme.display; font-size: 56px; font-weight: 700; horizontal-alignment: center; }
         Text { text: @tr("Best ") + Games.tower-best; color: #ffffffb0; font-family: Theme.body; font-size: 16px; horizontal-alignment: center; }
         Rectangle { height: 26px; }
@@ -196,7 +201,7 @@ export component TowerApp inherits Rectangle {
     if Games.tower-over: WinCard {
         title: Games.tower-score >= Games.tower-best && Games.tower-score > 0 ? @tr("New best!") : @tr("The tower fell");
         sub: @tr("Height ") + Games.tower-score + @tr("  ·  Best ") + Games.tower-best;
-        button: "Play again";
+        button: @tr("Play again");
         again => { Games.tower-new(); }
     }
 }

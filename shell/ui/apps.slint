@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Sys, Shell, Cal, Notes, Cam, EventItem, NoteItem, CheckRow, ShareG } from "data.slint";
+import { Sys, Shell, Cal, Notes, Cam, EventItem, CalLinkItem, NoteItem, CheckRow, ShareG } from "data.slint";
 import { Icon, Icons, StatusBar, Badge, RoundButton, PillButton, Card, Field, Fab, EmptyState, AppGear, Segmented, CheipLoader, BottomSheet } from "components.slint";
 import { TimePicker } from "clock.slint";
 
@@ -13,11 +13,12 @@ component EventCard inherits Rectangle {
     background: ta.pressed ? Theme.container-highest : Theme.surface;
     opacity: root.e.past ? 0.55 : 1;
     animate background { duration: Theme.fast; }
-    Rectangle { x: 10px; y: 12px; width: 5px; height: parent.height - 24px; border-radius: 2.5px; background: Theme.primary; }
+    // a linked calendar's events: the other colour
+    Rectangle { x: 10px; y: 12px; width: 5px; height: parent.height - 24px; border-radius: 2.5px; background: root.e.readonly ? Theme.tertiary : Theme.primary; }
     Text {
         x: 26px; y: 13px; width: 70px;
         text: root.show-day ? root.e.day : root.e.time;
-        color: Theme.primary; font-family: Theme.display; font-size: root.show-day ? 14px : 18px; font-weight: 600; overflow: elide;
+        color: root.e.readonly ? Theme.tertiary : Theme.primary; font-family: Theme.display; font-size: (root.show-day || root.e.all-day) ? 14px : 18px; font-weight: 600; overflow: elide;
     }
     Text {
         x: 26px; y: 40px; width: 70px; visible: root.show-day;
@@ -29,8 +30,12 @@ component EventCard inherits Rectangle {
     }
     HorizontalLayout {
         x: 104px; y: 40px; height: 18px; spacing: 5px; alignment: start;
-        Icon { d: root.e.remind > 0 ? Icons.bell : Icons.bell-off; size: 15px; tint: Theme.on-surface-variant; }
-        Text { text: root.e.remind-label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; vertical-alignment: center; }
+        width: parent.width - 118px;
+        Icon { d: root.e.readonly ? Icons.link : (root.e.remind > 0 ? Icons.bell : Icons.bell-off); size: 15px; tint: Theme.on-surface-variant; }
+        Text {
+            text: (root.e.readonly ? root.e.source : root.e.remind-label) + (root.e.place != "" ? "  ·  " + root.e.place : "");
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; vertical-alignment: center; overflow: elide;
+        }
     }
     ta := TouchArea { clicked => { root.open(); } }
 }
@@ -44,6 +49,9 @@ export component CalendarApp inherits Rectangle {
     property <int> ev-minute: 0;
     property <int> ev-remind: 1;
     property <string> ev-day: "";
+    // a linked calendar's event, shown read only
+    property <bool> viewing: false;
+    property <EventItem> view;
     // landscape: the month on the left, the day's events beside it
     property <bool> land: root.width > root.height;
     property <length> gw: root.land ? root.width * 0.55 : root.width;
@@ -55,6 +63,11 @@ export component CalendarApp inherits Rectangle {
     property <length> panel-y: root.land ? 76px : root.grid-y + root.rows * root.cell-h + 10px;
 
     function edit(e: EventItem) {
+        if (e.readonly) {
+            root.view = e;
+            root.viewing = true;
+            return;
+        }
         root.editing = e.id;
         title.text = e.title;
         root.ev-hour = e.h;
@@ -129,7 +142,7 @@ export component CalendarApp inherits Rectangle {
         Text {
             x: 22px; y: 18px; width: parent.width - 44px;
             text: Cal.selected-label + (Cal.events.length > 0 ? "  ·  " + Cal.events.length + (Cal.events.length == 1 ? @tr(" event") : @tr(" events")) : "");
-            color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide;
+            color: Theme.on-surface; font-family: Theme.body; font-size: root.land && root.width < 800px ? 13px : 15px; font-weight: 600; overflow: elide;
         }
         Flickable {
             y: 50px; height: parent.height - 50px;
@@ -205,6 +218,132 @@ export component CalendarApp inherits Rectangle {
                     if (title.text != "") { root.editing = -2; }
                 }
             }
+        }
+    }
+
+    // A linked calendar's event: what it is, read only
+    BottomSheet {
+        width: parent.width; height: parent.height;
+        open: root.viewing;
+        sheet-height: 300px;
+        closed => { root.viewing = false; }
+        Text {
+            x: 24px; y: 26px; width: parent.width - 48px;
+            text: root.view.title; overflow: elide;
+            color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+        }
+        Text { x: 24px; y: 58px; width: parent.width - 48px; text: root.view.day != "" ? root.view.day : Cal.selected-label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+        VerticalLayout {
+            x: 24px; y: 100px; width: parent.width - 48px; spacing: 12px; alignment: start;
+            HorizontalLayout {
+                spacing: 12px; height: 22px;
+                Icon { d: Icons.clock; size: 20px; tint: Theme.tertiary; }
+                Text {
+                    text: root.view.time + (root.view.end != "" ? " – " + root.view.end : "");
+                    color: Theme.on-surface; font-family: Theme.body; font-size: 15px; vertical-alignment: center; overflow: elide;
+                }
+            }
+            if root.view.place != "": HorizontalLayout {
+                spacing: 12px; height: 22px;
+                Icon { d: Icons.location; size: 20px; tint: Theme.tertiary; }
+                Text { text: root.view.place; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; vertical-alignment: center; overflow: elide; }
+            }
+            HorizontalLayout {
+                spacing: 12px; height: 22px;
+                Icon { d: Icons.link; size: 20px; tint: Theme.tertiary; }
+                Text { text: @tr("From {}", root.view.source); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; vertical-alignment: center; overflow: elide; }
+            }
+        }
+        HorizontalLayout {
+            y: 230px; height: 52px; padding-left: 16px; padding-right: 16px; alignment: end;
+            PillButton { label: @tr("Close"); active: true; clicked => { root.viewing = false; } }
+        }
+    }
+
+    // Other calendars: add one by its link, import an .ics file, the list
+    links := BottomSheet {
+        width: parent.width; height: parent.height;
+        open: Cal.links-open;
+        sheet-height: 620px;
+        closed => { Cal.links-open = false; }
+        Text { x: 24px; y: 26px; width: parent.width - 120px; text: @tr("Other calendars"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
+        if Cal.links.length > 0: RoundButton {
+            x: parent.width - 60px; y: 20px; icon: Icons.sync; tint: Cal.syncing ? Theme.on-surface-variant.with-alpha(0.4) : Theme.primary;
+            clicked => { if (!Cal.syncing) { Cal.refresh-links(); } }
+        }
+        Flickable {
+            y: 72px; height: links.panel-h - 72px;
+            content-height: lv.preferred-height + 24px;
+            lv := VerticalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 10px; alignment: start;
+                Text {
+                    text: @tr("Add a calendar by its link. Its events come again by themselves and stay read only.");
+                    wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+                }
+                url := Field { placeholder: @tr("Link (https:// or webcal://)"); }
+                cname := Field { placeholder: @tr("Name (optional)"); }
+                Text {
+                    text: @tr("Google Calendar: the calendar's settings, Secret address in iCal format");
+                    wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px;
+                }
+                HorizontalLayout {
+                    height: 44px; spacing: 10px; alignment: end;
+                    PillButton {
+                        label: @tr("Import an .ics file"); icon: Icons.file; active: true;
+                        clicked => { Cal.import-file(); }
+                    }
+                    PillButton {
+                        label: @tr("Add"); icon: Icons.link; solid: true;
+                        clicked => {
+                            Cal.add-link(cname.text, url.text);
+                            if (Cal.link-added) { url.text = ""; cname.text = ""; Cal.link-added = false; }
+                        }
+                    }
+                }
+                if Cal.links.length > 0: Text {
+                    height: 36px; text: @tr("Your calendars"); color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700; vertical-alignment: bottom;
+                }
+                for l in Cal.links: Rectangle {
+                    height: 68px; border-radius: 20px; background: Theme.surface;
+                    Icon { x: 16px; d: Icons.calendar; size: 22px; tint: l.failed ? Theme.error : Theme.tertiary; }
+                    Text {
+                        x: 52px; y: 12px; width: parent.width - 52px - 60px;
+                        text: l.name + (l.events > 0 ? "  ·  " + l.events : ""); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; overflow: elide;
+                    }
+                    Text {
+                        x: 52px; y: 38px; width: parent.width - 52px - 60px;
+                        text: l.status + "  ·  " + l.host; color: l.failed ? Theme.error : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
+                    }
+                    RoundButton { x: parent.width - 52px; y: (parent.height - self.height) / 2; icon: Icons.trash; tint: Theme.error; clicked => { Cal.remove-link(l.id); } }
+                }
+            }
+        }
+    }
+
+    // An .ics file opened: add its events?
+    imp := BottomSheet {
+        width: parent.width; height: parent.height;
+        open: Cal.import-open;
+        sheet-height: 340px;
+        closed => { Cal.import-cancel(); }
+        Text {
+            x: 24px; y: 26px; width: parent.width - 48px;
+            text: Cal.import-count == 1 ? @tr("Add 1 event to your calendar?") : @tr("Add {} events to your calendar?", Cal.import-count);
+            color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide;
+        }
+        Text { x: 24px; y: 60px; width: parent.width - 48px; text: Cal.import-name; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+        Rectangle {
+            x: 16px; y: 92px; width: parent.width - 32px; height: imp.panel-h - 92px - 76px; border-radius: 20px; background: Theme.surface; clip: true;
+            Text {
+                x: 16px; y: 12px; width: parent.width - 32px; height: parent.height - 24px;
+                text: Cal.import-text; wrap: word-wrap; overflow: elide; vertical-alignment: top;
+                color: Theme.on-surface; font-family: Theme.body; font-size: 14px;
+            }
+        }
+        HorizontalLayout {
+            y: imp.panel-h - 68px; height: 52px; padding-left: 16px; padding-right: 16px; spacing: 12px; alignment: end;
+            PillButton { label: @tr("Cancel"); active: true; clicked => { Cal.import-cancel(); } }
+            PillButton { label: @tr("Add"); solid: true; clicked => { Cal.import-confirm(); } }
         }
     }
 

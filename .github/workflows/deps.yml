@@ -1,0 +1,45 @@
+name: Alpine packages
+
+# Can Alpine install what Cheip OS asks for, today? Alpine edge changes every
+# day: on 23/12 one broken package stopped the release after an hour and a
+# half of building. This asks apk to work it out (nothing is installed) in a
+# minute, before anything is built
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: ["packaging/**", ".github/workflows/deps.yml", RELEASE, STABLE, CHANGELOG.md]
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [armv7, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version and its notes
+        # an empty RELEASE stopped 0.6.45 in the middle of the builds
+        run: |
+          for f in RELEASE STABLE; do
+            tr -d ' \n' < $f | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' || { echo "::error::$f has no version: '$(cat $f)'"; exit 1; }
+          done
+          grep -qxF "## $(tr -d ' \n' < RELEASE)" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $(cat RELEASE)"; exit 1; }
+      - name: apk works out the packages
+        run: |
+          # our own packages and the ones only postmarketOS has are left out
+          D=$(for f in cheip-shell postmarketos-ui-cheip; do (cd packaging/$f && bash -c '. ./APKBUILD; echo $depends'); done | tr ' ' '\n' | grep -vE '^(cheip-|postmarketos-|!|$)' | sort -u | tr '\n' ' ')
+          echo "$D"
+          docker run --rm -e D="$D" -e A=${{ matrix.arch }} alpine:edge sh -c '
+            M=https://dl-cdn.alpinelinux.org/alpine/edge
+            mkdir -p /r/etc/apk && cp -r /etc/apk/keys /r/etc/apk/
+            cp /usr/share/apk/keys/$A/* /r/etc/apk/keys/ 2>/dev/null || true
+            apk --root /r --arch $A -X $M/main -X $M/community -X $M/testing add --initdb
+            # a name Alpine does not have comes from postmarketOS: reported, not an error
+            ok=""; for p in $D; do n=${p%%[<>=~]*}; if [ -n "$(apk --root /r --arch $A -X $M/main -X $M/community -X $M/testing search -x "$n" 2>/dev/null)" ]; then ok="$ok $p"; else echo "::notice::not in Alpine: $p"; fi; done
+            apk --root /r --arch $A -X $M/main -X $M/community -X $M/testing add --simulate alpine-base $ok > /tmp/o 2>&1; rc=$?
+            tail -25 /tmp/o; echo "packages: $(grep -c Installing /tmp/o)"; exit $rc'

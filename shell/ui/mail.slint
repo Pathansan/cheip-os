@@ -128,7 +128,7 @@ component MailSetup inherits Rectangle {
                 if MailG.s-busy: CheipLoader { x: parent.width - 48px; y: 8px; size: 40px; }
             }
             Text {
-                text: @tr("The password stays on this ") + Sys.dev + @tr(". Mail talks only to your mail server, and only while the app is open.");
+                text: (Sys.tablet ? @tr("The password stays on this tablet. Mail talks only to your mail server, and only while the app is open.") : @tr("The password stays on this phone. Mail talks only to your mail server, and only while the app is open."));
                 color: Theme.on-surface-variant.with-alpha(0.7); font-family: Theme.body; font-size: 12px; wrap: word-wrap;
             }
         }

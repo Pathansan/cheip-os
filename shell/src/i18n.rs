@@ -56,6 +56,16 @@ pub fn current() -> String {
     CUR.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(c, _)| c.clone()).unwrap_or_else(|| "en".into())
 }
 
+/// A sentence with values in it: %1, %2... in the text (so that each
+/// language can put them where it needs them)
+pub fn trf(s: &str, values: &[&str]) -> String {
+    let mut t = tr(s);
+    for (i, v) in values.iter().enumerate() {
+        t = t.replace(&format!("%{}", i + 1), v);
+    }
+    t
+}
+
 /// The word in the current language, or as written when there is no
 /// translation for it
 pub fn tr(s: &str) -> String {

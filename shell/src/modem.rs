@@ -541,9 +541,9 @@ modem.3gpp.operator-name                     : TIM";
 /// APNs (mobile-broadband-provider-info): nothing to type for the owner
 pub fn ensure_data_connection() -> bool {
     let have = Command::new("nmcli")
-        .args(["-t", "-f", "TYPE", "connection", "show"])
+        .args(["-t", "-f", "NAME", "connection", "show"])
         .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == "gsm"))
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == "Mobile data"))
         .unwrap_or(false);
     if have {
         return true;
@@ -574,7 +574,7 @@ pub fn apn_in(xml: &str, mcc: &str, mnc: &str) -> Option<String> {
     let mnc_alt = mnc.trim_start_matches('0');
     for prov in xml.split("<provider").skip(1) {
         let prov = prov.split("</provider>").next().unwrap_or("");
-        let gsm = prov.split("<gsm>").nth(1)?.split("</gsm>").next().unwrap_or("");
+        let Some(gsm) = prov.split("<gsm>").nth(1).and_then(|s| s.split("</gsm>").next()) else { continue };
         let matches = gsm.split("<network-id").skip(1).any(|n| {
             let get = |k: &str| n.split(&format!("{k}=\"")).nth(1).and_then(|v| v.split('"').next()).unwrap_or("");
             get("mcc") == mcc && (get("mnc") == mnc || get("mnc").trim_start_matches('0') == mnc_alt)
@@ -593,7 +593,9 @@ pub fn apn_in(xml: &str, mcc: &str, mnc: &str) -> Option<String> {
 mod apn_tests {
     #[test]
     fn finds_internet_apn() {
-        let xml = r#"<serviceproviders><country code="it"><provider><name>TIM</name><gsm>
+        let xml = r#"<serviceproviders><country code="it">
+            <provider><name>CDMA Only</name><cdma><sid value="1"/></cdma></provider>
+            <provider><name>TIM</name><gsm>
             <network-id mcc="222" mnc="01"/>
             <apn value="wap.tim.it"><usage type="wap"/></apn>
             <apn value="ibox.tim.it"><usage type="internet"/></apn></gsm></provider>

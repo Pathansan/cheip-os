@@ -44,7 +44,7 @@ component LogApp inherits Rectangle {
     init => { Sys.refresh-log(); }
     StatusBar { y: 0; width: parent.width; }
     Text { x: 24px; y: 40px; text: @tr("Log"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
-    Text { x: 24px; y: 80px; width: parent.width - 48px; text: @tr("What the ") + Sys.dev + @tr(" is doing, updated every few seconds"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+    Text { x: 24px; y: 80px; width: parent.width - 48px; text: (Sys.tablet ? @tr("What the tablet is doing, updated every few seconds") : @tr("What the phone is doing, updated every few seconds")); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
     Flickable {
         x: 16px; y: 112px; width: parent.width - 32px; height: parent.height - 120px;
         viewport-height: col.preferred-height + 24px;
@@ -178,6 +178,18 @@ export component AppWindow inherits Window {
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
     property <bool> dragging: Shell.close-drag > 0px;
+    // Quick settings all the way down and at rest: their opaque panel covers
+    // the window, so what is under it is not drawn. It was, every frame the
+    // tiles opened or the notifications scrolled, the whole home or app.
+    // Settled is set when the panel stops, not bound to its y: whatever is
+    // bound to the y changes on every frame of the slide, and a cached layer
+    // that reads it (the home's visible) is drawn again on every frame
+    property <bool> controls-settled;
+    property <bool> under-controls: Shell.controls-open && root.controls-settled;
+    // Quick settings being pulled, or easing in or out: nothing in the panel
+    // or under it changes while it slides, so each is drawn once into a
+    // texture and moved, not walked and drawn again on every frame
+    property <bool> controls-moving: controls-slide.visible && !root.under-controls;
     // On-screen keyboard: open while a text field has focus, apps shrink above it
     property <bool> kb-open: TextInputInterface.text-input-focused || (Shell.wl-app && Shell.wl-kb && Shell.app-open) || (Shell.app-open && Shell.app-id == "code" && CodeG.typing) || (Kbd.demo && Shell.app-open && Shell.app-id == "settings" && !Shell.screen-off);
     property <length> kb-h: root.kb-open ? kb.height : 0px;
@@ -192,6 +204,9 @@ export component AppWindow inherits Window {
     property <bool> web-full: Shell.app-open && Shell.wl-app && Shell.app-id == "browser" && WebG.full;
     property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open ? 48px : 0px;
     property <length> nav-h: Sys.nav-buttons && root.side-w == 0px ? 40px : 0px;
+    // navigation on the phone's own keys (Settings > System navigation): no
+    // gesture bar and no edge swipes, the whole screen for the apps
+    property <bool> hw-nav: Sys.nav-keys && Sys.has-nav-keys;
     // Space at the bottom taken by the keyboard or the navigation buttons
     property <length> bottom-h: root.kb-open ? root.kb-h + (root.unlocked ? root.nav-h : 0px) : (root.unlocked ? root.nav-h : 0px);
 
@@ -220,7 +235,8 @@ export component AppWindow inherits Window {
         // covers it, and a translucent home is a full-screen layer to blend.
         // Lite hides it at once; on the GPU only once the window has fully grown
         // and is not being dragged or easing back from a drag
-        visible: root.awake && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(DetoxG.active && !Shell.app-open);
+        visible: root.awake && !root.under-controls && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(DetoxG.active && !Shell.app-open);
+        cache-rendering-hint: root.controls-moving && !host.moving;
         // No scaling of the home while an app opens or closes: a scale that
         // changes every frame makes Skia rasterize every label and icon again
         // at a new size, on the CPU (open and close at about 5 fps, 0.4.93).
@@ -254,7 +270,7 @@ export component AppWindow inherits Window {
         animate opacity { duration: 280ms; easing: Theme.ease; }
         // Hidden: skip the whole subtree (otherwise every item is still
         // walked and bounds-tested each frame)
-        visible: root.awake && self.opacity > 0.01;
+        visible: root.awake && self.opacity > 0.01 && !root.under-controls;
     }
 
     // Finestra app: nasce dall'icona toccata e si espande a tutto schermo.
@@ -289,7 +305,11 @@ export component AppWindow inherits Window {
         property <length> from-h: Shell.from-h >= 0px ? Shell.from-h : Shell.from-size;
         height: self.from-h + (self.card-h - self.from-h) * self.t;
         border-radius: (Shell.from-h >= 0px ? 20px : Shell.from-size * 0.4) * (1 - self.t) + 32px * min(1, self.dp * 4) * self.t;
-        visible: root.awake && self.t > 0.002;
+        // Under the quick settings a built-in app is skipped or cached like
+        // the home. A Wayland app is left as it is: it is one texture, and
+        // one that can change every frame (a video) would only refill a cache
+        visible: root.awake && self.t > 0.002 && !(root.under-controls && !Shell.wl-app);
+        cache-rendering-hint: root.controls-moving && !self.moving && !Shell.wl-app;
         clip: true;
         background: Theme.surface;
 
@@ -425,7 +445,8 @@ export component AppWindow inherits Window {
     // under it (the wallpaper or the app)
     // (not over Detox: its home draws its own, and none at night)
     if root.awake && Shell.screen == ScreenId.home && !Shell.controls-open && !root.web-full && !root.pipe-full && !(DetoxG.active && !Shell.app-open): StatusBar {
-        system: true; y: 0; width: root.width;
+        // (beside the three buttons of a turned phone: the battery was under them)
+        system: true; y: 0; x: 0; width: root.width - (Shell.app-open ? root.side-w : 0px);
         // Maps draws the map edge to edge in its own colours (light or dark,
         // apart from the theme): the icons follow the map, and the theme
         // whenever a surface of the theme covers it (the search page, the
@@ -530,13 +551,13 @@ export component AppWindow inherits Window {
     }
 
     // Gesture mode: swipe in from the left or right edge = back
-    if root.unlocked && !root.kb-open && !Sys.nav-buttons: TouchArea {
+    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { rotwrap.go-back(); }
         }
     }
-    if root.unlocked && !root.kb-open && !Sys.nav-buttons: TouchArea {
+    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { rotwrap.go-back(); }
@@ -545,7 +566,7 @@ export component AppWindow inherits Window {
 
     // Gesture navigation (chosen in Settings): short swipe up = home, long = recents.
     // Lite: the app does not follow the finger, the gesture is judged on release
-    if root.unlocked && !Sys.nav-buttons: gbar := Rectangle {
+    if root.unlocked && !Sys.nav-buttons && !root.hw-nav: gbar := Rectangle {
         // a turned phone is only 360 px tall: a slightly taller strip than
         // upright and a shorter swipe for the recent apps (170 px was half
         // the screen). Not more: at 84 px it took every scroll that began in
@@ -711,11 +732,19 @@ export component AppWindow inherits Window {
         kk := TouchArea { clicked => { Shell.wl-kb = !Shell.wl-kb; } }
     }
 
-    controls := ControlsPanel {
+    // The panel slides and hides with this carrier, so its cached layer has
+    // nothing in it that moves: a y or visible on the panel itself is read
+    // inside the layer
+    controls-slide := Rectangle {
         width: root.width; height: root.height;
-        y: Shell.controls-open ? -self.lift : -root.height + min(root.height, Shell.controls-drag * 1.15);
-        animate y { duration: (Shell.controls-drag > 0px || self.lift > 0px) ? 0ms : (Theme.lite ? 260ms : 380ms); easing: Theme.lite ? ease-out : spring(0.15); }
+        y: Shell.controls-open ? -controls.lift : -root.height + min(root.height, Shell.controls-drag * 1.15);
+        animate y { duration: (Shell.controls-drag > 0px || controls.lift > 0px) ? 0ms : (Theme.lite ? 260ms : 380ms); easing: Theme.lite ? ease-out : spring(0.15); }
         visible: root.awake && self.y > -root.height + 0.5px;
+        changed y => { root.controls-settled = abs(self.y) < 0.5px; }
+        controls := ControlsPanel {
+            width: parent.width; height: parent.height;
+            cache-rendering-hint: root.controls-moving;
+        }
     }
 
     // Notifica a comparsa: scende dall'alto, tocca per aprire, scorri su per chiudere
@@ -988,21 +1017,24 @@ export component AppWindow inherits Window {
         background: #000000.with-alpha((1 - max(0.08, Sys.brightness)) * 0.9);
     }
 
-    // Power menu: three big Expressive pills over a dimmed screen
+    // Power menu: Expressive pills over a dimmed screen
     if Shell.power-menu: Rectangle {
         background: #000000b0;
         TouchArea { clicked => { Shell.power-menu = false; } }
         VerticalLayout {
-            x: 28px; width: root.width - 56px;
+            // a turned phone is 360 px tall: lower pills, in the middle
+            property <bool> low: root.height < 420px;
+            width: min(420px, root.width - 56px); x: (root.width - self.width) / 2;
             y: (root.height - self.preferred-height) / 2;
-            spacing: 14px;
+            spacing: self.low ? 10px : 14px;
             for item in [
                 { id: "off", label: @tr("Power off"), icon: Icons.power-f },
                 { id: "reboot", label: @tr("Restart"), icon: Icons.restart-f },
                 { id: "lock", label: @tr("Lock"), icon: Icons.lock-f },
+                { id: "screenshot", label: @tr("Screenshot"), icon: Icons.camera-f },
             ]: Rectangle {
-                height: 76px;
-                border-radius: 38px;
+                height: root.height < 420px ? 58px : 76px;
+                border-radius: self.height / 2;
                 background: pta.pressed ? Theme.primary : (item.id == "off" ? Theme.primary-container : Theme.container-high);
                 Icon { x: 26px; d: item.icon; size: 28px; tint: pta.pressed ? Theme.on-primary : (item.id == "off" ? Theme.on-primary-container : Theme.on-surface); }
                 Text {
@@ -1050,7 +1082,7 @@ export component AppWindow inherits Window {
             }
             Text {
                 x: 28px; y: 156px; width: parent.width - 56px; horizontal-alignment: center; wrap: word-wrap;
-                text: @tr("Restart the ") + Sys.dev + @tr(" to finish the update. Your apps and data stay as they are.");
+                text: (Sys.tablet ? @tr("Restart the tablet to finish the update. Your apps and data stay as they are.") : @tr("Restart the phone to finish the update. Your apps and data stay as they are."));
                 color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
             }
             HorizontalLayout {

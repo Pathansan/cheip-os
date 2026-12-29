@@ -212,7 +212,7 @@ pub fn push_threads(ui: &AppWindow, st: &State) {
                     initial: initial(&name),
                     name: name.into(),
                     number: number.into(),
-                    last: (if last.state == "failed" { format!("Not sent: {}", last.text) } else if last.outgoing { format!("You: {}", last.text) } else { last.text }).into(),
+                    last: one_line(&if last.state == "failed" { format!("Not sent: {}", last.text) } else if last.outgoing { format!("You: {}", last.text) } else { last.text }).into(),
                     when: when(last.ts, now).into(),
                     unread: unread as i32,
                     selected,
@@ -221,6 +221,12 @@ pub fn push_threads(ui: &AppWindow, st: &State) {
             .collect(),
     ));
     push_sel(ui, st);
+}
+
+/// A text as one line for the list of conversations: operators send texts
+/// with line breaks, and the second line came out under its row
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// How many are ticked, and the name when it is one conversation
