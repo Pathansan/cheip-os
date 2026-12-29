@@ -344,6 +344,36 @@ pub fn crop_16_9(w: u32, h: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
     (nw, nh, cut.into_raw())
 }
 
+/// Lines to leave out above and below a frame for 16:9, an even number
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn cut_16_9(w: u32, h: u32) -> u32 {
+    h.saturating_sub(w * 9 / 16) / 2 & !1
+}
+
+/// A small RGBA copy, 160 pixels wide, of a full range NV12 frame less `top`
+/// lines above and below
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn small_nv12(w: usize, h: usize, top: usize, y: &[u8], sy: usize, uv: &[u8], suv: usize) -> Option<(u32, u32, Vec<u8>)> {
+    let h = h.checked_sub(2 * top).filter(|h| *h > 0)?;
+    let tw = w.min(160);
+    let th = (h * tw / w.max(1)).max(1);
+    let mut out = Vec::with_capacity(tw * th * 4);
+    for j in 0..th {
+        let line = top + (2 * j + 1) * h / (2 * th);
+        for i in 0..tw {
+            let x = (2 * i + 1) * w / (2 * tw);
+            let l = *y.get(line * sy + x)? as f32;
+            let c = line / 2 * suv + (x & !1);
+            let (u, v) = (*uv.get(c)? as f32 - 128.0, *uv.get(c + 1)? as f32 - 128.0);
+            for p in [l + 1.402 * v, l - 0.344 * u - 0.714 * v, l + 1.772 * u] {
+                out.push(p.clamp(0.0, 255.0) as u8);
+            }
+            out.push(255);
+        }
+    }
+    Some((tw as u32, th as u32, out))
+}
+
 /// Turn a captured RGBA frame upright and save it as JPEG; gives back a
 /// small RGBA thumbnail of it
 pub fn save_jpeg(w: u32, h: u32, rgba: Vec<u8>, rot: u32, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
@@ -366,7 +396,7 @@ pub fn save_jpeg(w: u32, h: u32, rgba: Vec<u8>, rot: u32, dst: &Path) -> Result<
 }
 
 #[cfg(feature = "native")]
-pub use real::{hardware_failed, Preview, Rec, Still};
+pub use real::{hardware_failed, Preview, Rec, Shot, Still};
 
 #[cfg(feature = "native")]
 mod real {
@@ -390,7 +420,12 @@ mod real {
     /// that out of the format. Taken for a video's 16 to 235, dark parts went
     /// black, bright ones white and the colours came out too strong
     fn says_full_range(src: &gst::Element) {
-        let Some(pad) = src.static_pad("src") else { return };
+        if let Some(pad) = src.static_pad("src") {
+            full_range_pad(&pad);
+        }
+    }
+
+    fn full_range_pad(pad: &gst::Pad) {
         pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
             let caps = match info.data.as_ref() {
                 Some(gst::PadProbeData::Event(e)) => match e.view() {
@@ -431,6 +466,41 @@ mod real {
             return Ok(bin.upcast());
         }
         Ok(src)
+    }
+
+    /// The full size a camera with the chip's image processor gives
+    fn full_size(cam: &CamInfo) -> (u32, u32) {
+        let (mw, mh) = if cam.max.0 > 0 { cam.max } else { (1280, 960) };
+        // the front sensor says 2600 columns, its mode gives 2576
+        (if cam.front { mw.min(2576) } else { mw } & !15, mh & !1)
+    }
+
+    /// The preview (RGBA) and beside it every frame at full size. A photo is
+    /// then the newest of these: closing the camera, opening it again at full
+    /// size and waiting for its light and focus took seconds.
+    fn with_still(cam: &CamInfo) -> Result<(gst::Element, Option<gst_app::AppSink>), String> {
+        let (w, h) = full_size(cam);
+        let src = camera(cam)?;
+        says_full_range(&src);
+        let pad = src.request_pad_simple("src_%u").ok_or("one size only")?;
+        pad.set_property_from_str("stream-role", "still-capture");
+        full_range_pad(&pad);
+        let conv = make("videoconvert")?;
+        conv.set_property("n-threads", 4u32);
+        let sink = gst_app::AppSink::builder()
+            .caps(&gst::Caps::builder("video/x-raw").field("format", "NV12").field("width", w as i32).field("height", h as i32).build())
+            .max_buffers(1)
+            .drop(true)
+            .sync(false)
+            .build();
+        let bin = gst::Bin::new();
+        bin.add_many([&src, &conv, sink.upcast_ref()]).map_err(|e| e.to_string())?;
+        src.link(&conv).map_err(|e| e.to_string())?;
+        let to = sink.static_pad("sink").ok_or("no pad")?;
+        pad.link(&to).map_err(|e| e.to_string())?;
+        let out = conv.static_pad("src").ok_or("no pad")?;
+        bin.add_pad(&gst::GhostPad::with_target(&out).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        Ok((bin.upcast(), Some(sink)))
     }
 
     fn camera(cam: &CamInfo) -> Result<gst::Element, String> {
@@ -513,7 +583,12 @@ mod real {
         pipe: gst::Pipeline,
         pub recording: bool,
         started: Instant,
+        /// The full-size pictures that come beside the preview
+        still: Option<gst_app::AppSink>,
     }
+
+    /// The camera would not give two sizes at once: the preview alone from then on
+    static ONE_SIZE: AtomicBool = AtomicBool::new(false);
 
     pub struct Rec<'a> {
         pub path: &'a Path,
@@ -533,7 +608,8 @@ mod real {
                 return Err("GStreamer not available".into());
             }
             let pipe = gst::Pipeline::new();
-            let src = source(cam)?;
+            let both = rec.is_none() && cam.isp() && cam.dev.is_none() && !ONE_SIZE.load(Ordering::Relaxed);
+            let (src, still) = if both { with_still(cam)? } else { (source(cam)?, None) };
             let caps = make("capsfilter")?;
             caps.set_property("caps", rgba_caps(1280, 960));
             let sink = appsink(move |w, h, data| {
@@ -591,6 +667,9 @@ mod real {
                 gst::Element::link_many([&src, &caps, sink.upcast_ref()]).map_err(|e| e.to_string())?;
             }
             if let Err(e) = pipe.set_state(gst::State::Playing) {
+                if still.is_some() {
+                    ONE_SIZE.store(true, Ordering::Relaxed);
+                }
                 // the bus knows which part it was
                 let why = pipe.bus().and_then(|b| b.pop_filtered(&[gst::MessageType::Error])).and_then(|m| match m.view() {
                     gst::MessageView::Error(e) => Some(format!("{} ({})", e.error(), e.debug().unwrap_or_default())),
@@ -599,7 +678,7 @@ mod real {
                 let _ = pipe.set_state(gst::State::Null);
                 return Err(format!("camera did not start: {e} {}", why.unwrap_or_default()));
             }
-            Ok(Preview { pipe, recording, started: Instant::now() })
+            Ok(Preview { pipe, recording, started: Instant::now(), still })
         }
 
         pub fn elapsed(&self) -> Duration {
@@ -611,10 +690,19 @@ mod real {
             let bus = self.pipe.bus()?;
             while let Some(msg) = bus.pop() {
                 if let gst::MessageView::Error(e) = msg.view() {
+                    // stopped before its first seconds: next time without the second size
+                    if self.still.is_some() && self.elapsed() < Duration::from_secs(4) {
+                        ONE_SIZE.store(true, Ordering::Relaxed);
+                    }
                     return Some(format!("{} ({})", e.error(), e.debug().map(|d| d.to_string()).unwrap_or_default()));
                 }
             }
             None
+        }
+
+        /// Where a photo comes from without stopping the preview
+        pub fn still(&self) -> Option<gst_app::AppSink> {
+            self.still.clone()
         }
 
         /// End the file cleanly (the muxer writes its index on EOS), then stop
@@ -659,6 +747,90 @@ mod real {
         (n > 0).then(|| sum as f32 / n as f32)
     }
 
+    /// A full-size picture out of the running camera, in memory of its own:
+    /// the camera needs its buffers back
+    pub struct Shot(gst::Sample);
+
+    impl Shot {
+        /// The newest frame; with `settle`, once that many have gone by and the
+        /// light is still (the lamp just came on, the camera just opened)
+        pub fn take(sink: &gst_app::AppSink, settle: usize) -> Result<Self, String> {
+            let mut seen = Vec::new();
+            let t0 = Instant::now();
+            loop {
+                let Some(s) = sink.try_pull_sample(gst::ClockTime::from_mseconds(1500)) else { return Err("no frame".into()) };
+                if settle > 0 {
+                    seen.push(luma(&s).unwrap_or(0.0));
+                    if (seen.len() <= settle || !super::steady(&seen)) && t0.elapsed() < Duration::from_secs(3) {
+                        continue;
+                    }
+                }
+                let buf = s.buffer().ok_or("empty frame")?.copy_deep().map_err(|e| e.to_string())?;
+                let caps = s.caps_owned().ok_or("no format")?;
+                return Ok(Shot(gst::Sample::builder().buffer(&buf).caps(&caps).build()));
+            }
+        }
+
+        /// Upright into a JPEG file, straight from the camera's own format;
+        /// gives back a small RGBA picture of it
+        pub fn save(&self, rot: u32, wide: bool, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+            let caps = self.0.caps().ok_or("no format")?;
+            let info = gstreamer_video::VideoInfo::from_caps(caps).map_err(|e| e.to_string())?;
+            let (w, h) = (info.width(), info.height());
+            // the middle at 16:9
+            let top = if wide { super::cut_16_9(w, h) } else { 0 };
+            let tmp = dst.with_extension("part");
+            let pipe = gst::Pipeline::new();
+            let src = gst_app::AppSrc::builder().caps(&caps.to_owned()).format(gst::Format::Time).build();
+            let crop = make("videocrop")?;
+            crop.set_property("top", top as i32);
+            crop.set_property("bottom", top as i32);
+            let flip = make("videoflip")?;
+            flip.set_property_from_str("method", flip_method(rot, false));
+            let enc = make("jpegenc")?;
+            enc.set_property("quality", 92i32);
+            let file = make("filesink")?;
+            file.set_property("location", tmp.to_string_lossy().to_string());
+            let all = [src.upcast_ref(), &crop, &flip, &enc, &file];
+            pipe.add_many(all).map_err(|e| e.to_string())?;
+            gst::Element::link_many(all).map_err(|e| e.to_string())?;
+            let mut buf = self.0.buffer_owned().ok_or("empty frame")?;
+            {
+                let b = buf.make_mut();
+                b.set_pts(gst::ClockTime::ZERO);
+                b.set_dts(gst::ClockTime::NONE);
+            }
+            pipe.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
+            let _ = src.push_buffer(buf);
+            let _ = src.end_of_stream();
+            let end = pipe.bus().and_then(|b| b.timed_pop_filtered(gst::ClockTime::from_seconds(20), &[gst::MessageType::Eos, gst::MessageType::Error]));
+            let _ = pipe.set_state(gst::State::Null);
+            match end.as_ref().map(|m| m.view()) {
+                Some(gst::MessageView::Eos(_)) => {}
+                Some(gst::MessageView::Error(e)) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(e.error().to_string());
+                }
+                _ => {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err("not saved in time".into());
+                }
+            }
+            std::fs::rename(&tmp, dst).map_err(|e| e.to_string())?;
+            let (tw, th, small) = self.small(&info, top).ok_or("bad frame")?;
+            Ok(turn(tw, th, small, rot, false))
+        }
+
+        /// About 160 pixels wide, every one the pixel of the frame at its place
+        fn small(&self, info: &gstreamer_video::VideoInfo, top: u32) -> Option<(u32, u32, Vec<u8>)> {
+            use gstreamer_video::VideoFrameExt;
+            let frame = gstreamer_video::VideoFrameRef::from_buffer_ref_readable(self.0.buffer()?, info).ok()?;
+            let (y, uv) = (frame.plane_data(0).ok()?, frame.plane_data(1).ok()?);
+            let (sy, suv) = (frame.plane_stride()[0] as usize, frame.plane_stride()[1] as usize);
+            super::small_nv12(info.width() as usize, info.height() as usize, top as usize, y, sy, uv, suv)
+        }
+    }
+
     impl Still {
         pub fn grab(cam: &CamInfo, settle: u32) -> Result<(u32, u32, Vec<u8>), String> {
             if !media::gst_ready() {
@@ -670,8 +842,8 @@ mod real {
                 return Self::try_size(cam, mw, mh, settle);
             }
             if cam.isp() {
-                // the front sensor says 2600 columns, its mode gives 2576
-                return Self::full_isp(cam, if cam.front { mw.min(2576) } else { mw } & !15, mh & !1);
+                let (w, h) = full_size(cam);
+                return Self::full_isp(cam, w, h);
             }
             // the software ISP leaves a few columns out at the edge: try the
             // sensor's size less 8, then smaller steps
@@ -807,6 +979,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn small_copy_of_a_frame() {
+        // 320x240, lines of 384 bytes: left half red, right half grey
+        let (w, h, stride) = (320, 240, 384);
+        let y: Vec<u8> = (0..h * stride).map(|i| if i % stride < w / 2 { 76 } else { 100 }).collect();
+        let uv: Vec<u8> = (0..h / 2 * stride).map(|i| if i % stride >= w / 2 { 128 } else if i % 2 == 0 { 85 } else { 255 }).collect();
+        let top = super::cut_16_9(w as u32, h as u32);
+        assert_eq!(top, 30);
+        let (tw, th, px) = super::small_nv12(w, h, top as usize, &y, stride, &uv, stride).unwrap();
+        assert_eq!((tw, th, px.len()), (160, 90, 160 * 90 * 4));
+        assert!(px[0] > 250 && px[1] < 5 && px[2] < 5, "red: {:?}", &px[..4]);
+        assert_eq!(&px[px.len() - 4..], &[100, 100, 100, 255]);
+        // a buffer that is too short is no picture
+        assert!(super::small_nv12(w, h, 0, &y[..1000], stride, &uv, stride).is_none());
     }
 
     #[test]

@@ -200,11 +200,71 @@ fn stop_recording(ui: &AppWindow, s: &mut St) {
     });
 }
 
+/// Photos taken and still being written
+static SAVING: AtomicUsize = AtomicUsize::new(0);
+
+/// A photo from the running camera: the preview goes on, and the shutter is
+/// free again as soon as the picture is out of the camera
+fn quick_photo(ui: &AppWindow, cam: &CamInfo, sink: gstreamer_app::AppSink, young: bool) {
+    // each takes the memory of a full picture: two at a time
+    if SAVING.load(Ordering::Acquire) >= 2 {
+        return;
+    }
+    let c = ui.global::<Cam>();
+    c.set_busy(true);
+    SAVING.fetch_add(1, Ordering::AcqRel);
+    let rot = total_rot(cam, crate::ctl_rotate::current());
+    let wide = c.get_aspect() == 1;
+    let flash = c.get_flash() == 1 && !cam.front;
+    std::thread::spawn(move || {
+        let t0 = Instant::now();
+        if flash {
+            camera::set_torch(true);
+        }
+        let shot = camera::Shot::take(&sink, if flash { 12 } else if young { 6 } else { 0 });
+        if flash {
+            camera::set_torch(false);
+        }
+        let taken = t0.elapsed();
+        let _ = slint::invoke_from_event_loop(|| {
+            if let Some(ui) = ui_handle() {
+                ui.global::<Cam>().set_busy(false);
+            }
+        });
+        let res = shot.and_then(|s| {
+            // one after the other: two of the same second would take one name
+            static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let path = camera::new_path("Pictures", "IMG", "jpg");
+            s.save(rot, wide, &path).map(|small| (path, small))
+        });
+        SAVING.fetch_sub(1, Ordering::AcqRel);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = ui_handle() else { return };
+            let c = ui.global::<Cam>();
+            match res {
+                Ok((path, (w, h, data))) => {
+                    eprintln!("camera: saved {}, taken after {} ms, written after {} ms", path.display(), taken.as_millis(), t0.elapsed().as_millis());
+                    c.set_last(image(w, h, &data));
+                    c.set_has_last(true);
+                }
+                Err(e) => {
+                    eprintln!("camera: photo failed: {e}");
+                    c.set_message(crate::i18n::tr("The photo could not be taken").into());
+                }
+            }
+        });
+    });
+}
+
 fn take_photo(ui: &AppWindow, s: &mut St) {
     let Some(cam) = s.cams.get(s.idx).cloned() else { return };
     let c = ui.global::<Cam>();
     if c.get_busy() {
         return;
+    }
+    if let Some((sink, young)) = s.preview.as_ref().and_then(|p| Some((p.still()?, p.elapsed() < Duration::from_millis(1500)))) {
+        return quick_photo(ui, &cam, sink, young);
     }
     c.set_busy(true);
     CAPTURING.store(true, Ordering::Release);
