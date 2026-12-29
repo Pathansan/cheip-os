@@ -4,7 +4,7 @@ use crate::controller::{catalog, glyph, model, shared, toast, Shared, State};
 use crate::system as sys;
 use crate::with;
 use crate::*;
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 fn wifi_rows(v: Vec<sys::WifiNet>) -> Vec<WifiRow> {
     v.into_iter().map(|n| WifiRow { ssid: n.ssid.into(), signal: n.signal, secure: n.secure, active: n.active }).collect()
@@ -369,6 +369,7 @@ fn zram_step(st: &State) -> usize {
     let mb = std::fs::read_to_string("/var/lib/cheip/zram").ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or_else(zram_default_mb);
     (0..5).min_by_key(|&i| (steps[i] as i64 - mb as i64).abs()).unwrap_or(4)
 }
+thread_local! { static CPU_GEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 thread_local! { static ZRAM_GEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
 
 fn sl(k: &str, t: &str, v: f32) -> SRow {
@@ -441,7 +442,6 @@ fn opt(st: &State, k: &str) -> String {
 
 /// Choices for a list row: fixed ones, or any app for the shortcuts
 fn opt_list(ui: &AppWindow, _st: &State, k: &str) -> Vec<String> {
-    use slint::Model;
     match k {
         "lock_left" | "lock_right" | "powerapp" => {
             let mut v: Vec<String> = vec![if k == "powerapp" { "Off" } else { "None" }.into(), "Flashlight".into(), "Camera".into()];
@@ -524,7 +524,6 @@ fn opt_picked(ui: &AppWindow, s: &mut State, k: &str, val: &str) {
 
 /// App id for a shortcut chosen by name ("Flashlight" is the torch tile)
 pub fn shortcut_target(ui: &AppWindow, label: &str) -> String {
-    use slint::Model;
     match label {
         "Flashlight" => "torcia".into(),
         "Camera" => "camera".into(),
@@ -534,7 +533,6 @@ pub fn shortcut_target(ui: &AppWindow, label: &str) -> String {
 }
 
 fn shortcut_glyph(ui: &AppWindow, id: &str) -> slint::SharedString {
-    use slint::Model;
     let i = ui.global::<crate::Icons>();
     match id {
         "torcia" => i.get_torch(),
@@ -1102,6 +1100,20 @@ pub fn storage_scan(ui: &AppWindow, st: &State) {
     });
 }
 
+/// Puts `new` into the rows on screen, one by one; false when they are not the
+/// same rows (others, more or fewer of them)
+fn update_rows(old: &ModelRc<SRow>, new: &[SRow]) -> bool {
+    if old.row_count() != new.len() || !old.iter().zip(new).all(|(a, b)| a.kind == b.kind && a.key == b.key) {
+        return false;
+    }
+    for (i, r) in new.iter().enumerate() {
+        if old.row_data(i).as_ref() != Some(r) {
+            old.set_row_data(i, r.clone());
+        }
+    }
+    true
+}
+
 fn show(ui: &AppWindow, st: &State) {
     let top = STACK.with(|s| s.borrow().last().cloned());
     // The devices are asked for once, when their page opens or Bluetooth goes
@@ -1129,8 +1141,14 @@ fn show(ui: &AppWindow, st: &State) {
         }
         Some(p) => {
             let (title, rows) = build(ui, st, &p);
-            g.set_title(crate::system::dev_text(&crate::i18n::tr(&title)).into());
-            g.set_rows(model(rows));
+            let title: SharedString = crate::system::dev_text(&crate::i18n::tr(&title)).into();
+            // the same page again: its rows change where they are. Built anew,
+            // a slider was gone from under the finger after its first step
+            let same = g.get_page() == "gen" && g.get_title() == title;
+            if !(same && update_rows(&g.get_rows(), &rows)) {
+                g.set_rows(model(rows));
+            }
+            g.set_title(title);
             g.set_page("gen".into());
         }
     }
@@ -1868,15 +1886,23 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 if cpu_khz(&st, &steps) != k {
                     st.store.data.prefs.insert("cpu_khz".into(), k.to_string());
                     st.store.save();
-                    if st.live {
-                        // /var/lib/cheip belongs to root: the shell's own write
-                        // failed in silence and cpu-apply never saw the new speed
-                        // (overclock stuck at 1.19 GHz). The helper writes the
-                        // file and applies it
-                        busy_while("sl:cpu", move || { crate::system::helper(&["perf", &k.to_string()]); });
-                    }
+                    let live = st.live;
                     drop(st);
                     refresh(&ui);
+                    // applied once the finger rests: one call for each step
+                    // on the way, and the last one to end would win
+                    if live {
+                        let g = CPU_GEN.with(|c| { c.set(c.get() + 1); c.get() });
+                        slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+                            if CPU_GEN.with(|c| c.get()) == g {
+                                // /var/lib/cheip belongs to root: the shell's own write
+                                // failed in silence and cpu-apply never saw the new speed
+                                // (overclock stuck at 1.19 GHz). The helper writes the
+                                // file and applies it
+                                busy_while("sl:cpu", move || { crate::system::helper(&["perf", &k.to_string()]); });
+                            }
+                        });
+                    }
                 }
             }
             return;
@@ -2059,6 +2085,15 @@ mod tests {
         std::fs::remove_dir_all(d.join("cpufreq")).unwrap();
         assert_eq!(khz_in(&fast_policy(&d), "scaling_available_frequencies"), [384000, 1555200]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_same_rows_change_in_place() {
+        let m: ModelRc<SRow> = model(vec![h("Performance"), sl("sl:cpu", "CPU top speed: 1.96 GHz", 1.0)]);
+        assert!(update_rows(&m, &[h("Performance"), sl("sl:cpu", "CPU top speed: 1.82 GHz", 0.9)]));
+        assert_eq!(m.row_data(1).unwrap().value, 0.9);
+        assert!(!update_rows(&m, &[h("Performance"), sl("sl:zram", "RAM swap: 3 GB", 1.0)]));
+        assert!(!update_rows(&m, &[h("Performance")]));
     }
 
     #[test]

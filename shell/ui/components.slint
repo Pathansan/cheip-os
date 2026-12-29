@@ -508,6 +508,8 @@ export component Switch inherits Rectangle {
 // Cursore M3 Expressive: traccia spessa, maniglia a barra con spazio, punto di arresto
 export component Slider inherits Rectangle {
     in-out property <float> value: 0.5;
+    // a finger is on it
+    out property <bool> held: ta.pressed;
     in property <string> icon;
     in property <length> track: 16px;
     callback changed(float);

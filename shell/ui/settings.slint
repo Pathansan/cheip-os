@@ -92,7 +92,13 @@ component GenRow inherits GroupItem {
     if root.item.kind == 4: Slider {
         x: 16px; y: 46px; width: parent.width - 32px;
         value: root.item.value;
+        // moved by the finger the value is its own; a new one from outside
+        // still counts, but never under the finger
+        property <float> given: root.item.value;
+        changed given => { if !self.held { self.value = self.given; } }
         changed(v) => { Settings.row-slid(root.item.key, v); }
+        // these go in steps: the handle rests on the step it chose
+        released(v) => { if root.item.key == "sl:cpu" || root.item.key == "sl:zram" || root.item.key == "sl:dispsize" { self.value = root.item.value; } }
     }
     // The whole row is the target, the switch included: this area sits on
     // top of the switch, so a switch row flips here (before, the tap went to
