@@ -1366,8 +1366,11 @@ fn main() {
             let (right, bottom) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
             open("notes");
             ctx.advance(800);
+            ctx.shot("dbg-reopened");
             press(100.0, 150.0); release(100.0, 150.0);
+            ctx.shot("dbg-pressed");
             write("Oat milk");
+            ctx.shot("dbg-typed");
             ctx.advance(300);
             shell.invoke_close_app();
             ctx.advance(1200);
