@@ -911,6 +911,43 @@ fn android_freeze(freeze: bool) {
     crate::system::helper(&["android", if freeze { "freeze" } else { "unfreeze" }]);
 }
 
+/// Android plays something (music, a call) through its own sound server
+static ANDROID_PLAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn android_plays() -> bool {
+    ANDROID_PLAYS.load(Ordering::Relaxed)
+}
+
+/// Waits for the end of what Android plays: nobody wants the music to stop
+/// with the screen, or with the next app. Not longer than `go_on` says
+fn after_the_music(go_on: impl Fn() -> bool) {
+    let Some(dir) = android_pulse() else { return };
+    let server = format!("unix:{}", dir.join("native").display());
+    let playing = || {
+        std::process::Command::new("timeout")
+            .args(["3", "pactl", "-s", &server, "list", "short", "sinks"])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("RUNNING"))
+            .unwrap_or(false)
+    };
+    // a pause between two songs is not the end
+    let mut quiet = 0;
+    while go_on() && quiet < 2 {
+        if playing() {
+            quiet = 0;
+            ANDROID_PLAYS.store(true, Ordering::Relaxed);
+        } else {
+            quiet += 1;
+            if !ANDROID_PLAYS.load(Ordering::Relaxed) {
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+    ANDROID_PLAYS.store(false, Ordering::Relaxed);
+}
+
 /// No Android app open any more: Android sleeps and gives its RAM back. Its
 /// memory goes into the compressed swap in RAM (no file on the microSD since
 /// 0.6.29, so opening an app again only unpacks it). Without this a frozen
@@ -973,7 +1010,10 @@ pub fn standby_enter(keep: &[String], keep_android: bool) {
         STANDBY_ANDROID.store(true, Ordering::Relaxed);
         std::thread::spawn(|| {
             if android_session() {
-                android_freeze(true);
+                after_the_music(|| SCREEN_OFF.load(Ordering::Relaxed));
+                if SCREEN_OFF.load(Ordering::Relaxed) {
+                    android_freeze(true);
+                }
             } else {
                 STANDBY_ANDROID.store(false, Ordering::Relaxed);
             }
@@ -1500,6 +1540,7 @@ pub fn hide(ui: &AppWindow) {
             // 8 s: back in time for a quick switch, out of the way of the
             // app in front (it shared the 738 MB with a busy Android, 04/12)
             std::thread::sleep(std::time::Duration::from_secs(8));
+            after_the_music(|| !ANDROID_SHOWN.load(Ordering::Relaxed));
             if !ANDROID_SHOWN.load(Ordering::Relaxed) && !android_pending() && android_session() && !ANDROID_FROZEN.load(Ordering::Relaxed) {
                 // the apps stay (frozen with Android, back as they were) unless
                 // graphics memory is short: then they stop and free it

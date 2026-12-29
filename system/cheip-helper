@@ -382,7 +382,7 @@ case "${1:-}" in
 				C=/var/lib/waydroid/waydroid.cfg
 				mkdir -p /var/lib/cheip
 				# what this phone needs for Android, from its device package
-				[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android
+				[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android start
 				# 0.6.30: the GPU no longer runs out of memory (buffers that do
 				# not fit in the carveout come from CMA, kernel 0011), so an
 				# Android that fell back to the CPU gets one more try on the GPU.
@@ -475,7 +475,10 @@ case "${1:-}" in
 					) >/dev/null 2>&1 &
 				fi
 				;;
-			stop) rc-service waydroid-container stop ;;
+			stop)
+				rc-service waydroid-container stop; r=$?
+				[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android stop
+				exit $r ;;
 			setup)
 				# Android for the apps (LineageOS for Waydroid, ARM, no Google
 				# apps): download once in the background, log in /run for the
@@ -570,6 +573,7 @@ case "${1:-}" in
 				# container manager and on 0.6.13 left Android frozen, so every
 				# app open and install waited forever (log of 03/12)
 				if [ "$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" = FROZEN ]; then
+					[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android unfreeze
 					lxc-unfreeze -P /var/lib/waydroid/lxc -n waydroid >/dev/null 2>&1 || waydroid container unfreeze >/dev/null 2>&1
 				fi
 				true ;;
@@ -580,6 +584,7 @@ case "${1:-}" in
 				# lxc directly, like unfreeze: the waydroid command is a Python
 				# program that took a core for seconds every time (05/12)
 				lxc-freeze -P /var/lib/waydroid/lxc -n waydroid >/dev/null 2>&1 || waydroid container freeze >/dev/null 2>&1
+				[ -x /usr/libexec/cheip/device-android ] && /usr/libexec/cheip/device-android freeze
 				# no Android app open (the shell says "reclaim"): its memory
 				# goes to the compressed swap in RAM, in the background and at
 				# low priority. Only zram: with no swap file there is nothing

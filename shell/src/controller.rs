@@ -1116,7 +1116,8 @@ fn standby_clean() {
     {
         let android: Vec<String> = s.recents.iter().filter(|r| r.android && !keep.contains(&r.id)).map(|r| r.id.clone()).collect();
         let keep_android = s.recents.iter().any(|r| r.android && keep.contains(&r.id));
-        if !android.is_empty() || !keep_android {
+        // music goes on with the screen off
+        if !crate::ctl_wl::android_plays() && (!android.is_empty() || !keep_android) {
             crate::ctl_wl::stop_android_apps(android, !keep_android);
         }
         for r in s.recents.iter().filter(|r| !r.android && !keep.contains(&r.id)) {
