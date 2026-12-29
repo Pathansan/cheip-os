@@ -598,6 +598,17 @@ case "${1:-}" in
 				# did): with the swap file on the microSD, opening Android
 				# again took minutes. The kernel swaps only what it must
 				true ;;
+			notifs)
+				# The notifications of Android apps, for the shell to show.
+				# The sound is the shell's (silent, Do Not Disturb): Android's
+				# own would come on top
+				[ "$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" = RUNNING ] || exit 1
+				if [ "${3:-}" = first ]; then
+					[ "$(timeout 5 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n ')" = 1 ] || exit 1
+					acmd 5 settings put system notification_sound '' >/dev/null 2>&1
+				fi
+				timeout 5 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/dumpsys notification --noredact 2>/dev/null |
+					awk '/^  mArchive/ {exit} /^  Notification List|NotificationRecord\(|^ *flags=0x|android\.(title|text)=/' ;;
 			pkgs)
 				acmd 20 package list packages --show-versioncode -3 2>/dev/null | tr -d '\r' ;;
 			du)

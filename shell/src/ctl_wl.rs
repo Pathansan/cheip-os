@@ -132,6 +132,56 @@ pub fn android_session() -> bool {
         .unwrap_or(false)
 }
 
+/// Notifications of Android apps become the shell's own: every few seconds
+/// while Android runs, never while it sleeps. One thread, until Android is gone
+fn android_notes() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut seen = crate::android_notes::Seen::default();
+        let mut first = true;
+        let mut silent = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            if ANDROID_FROZEN.load(Ordering::Relaxed) {
+                continue;
+            }
+            let dump = crate::system::helper_out(&["android", "notifs", if first { "first" } else { "" }]).unwrap_or_default();
+            if !dump.contains("Notification List:") {
+                // still starting, or shut down
+                silent += 1;
+                if silent > 30 && !android_session() {
+                    break;
+                }
+                continue;
+            }
+            silent = 0;
+            first = false;
+            let news = seen.news(crate::android_notes::parse(&dump));
+            if news.is_empty() {
+                continue;
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+                let mut s = st.borrow_mut();
+                for n in news {
+                    let (title, text) = if n.title.is_empty() { (n.text.as_str(), "") } else { (n.title.as_str(), n.text.as_str()) };
+                    if n.importance >= 3 {
+                        crate::controller::post(&ui, &mut s, &n.pkg, title, text, crate::feedback::Sound::Notification);
+                    } else if !crate::controller::notif_off(&s, &n.pkg) {
+                        s.notify(&n.pkg, title, text);
+                        crate::controller::push_notifs(&ui, &s);
+                    }
+                }
+            });
+        }
+        ON.store(false, Ordering::Relaxed);
+    });
+}
+
 /// The directory of Android's own sound server, when one is up
 fn android_pulse() -> Option<std::path::PathBuf> {
     use std::os::unix::fs::FileTypeExt;
@@ -145,6 +195,7 @@ pub fn ensure_android() {
     // Android sleeps (container frozen) after a while with no apps: wake it
     // first, or an install waits forever on a frozen container
     android_freeze(false);
+    android_notes();
     if android_session() {
         return;
     }

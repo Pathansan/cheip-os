@@ -1,6 +1,7 @@
 slint::include_modules!();
 
 pub mod apk;
+pub mod android_notes;
 pub mod appinfo;
 pub mod credits;
 pub mod night;
