@@ -512,7 +512,11 @@ impl CompositorHandler for State {
             // damage piles up from commit to commit until it is taken: taken
             // here every time (it grew without end before)
             let damage: Vec<Damage> = attrs.damage.drain(..).collect();
-            if let Some(BufferAssignment::NewBuffer(buf)) = attrs.buffer.take() {
+            // taken once: a second take() finds nothing, and a picture that was
+            // taken away stayed on the screen (Android's permission question
+            // looked dead: answered and gone, still shown)
+            let assigned = attrs.buffer.take();
+            if let Some(BufferAssignment::NewBuffer(buf)) = assigned {
                 let px = states.data_map.get_or_insert_threadsafe(|| Mutex::new(SurfacePixels::default()));
                 let mut px = px.lock().unwrap();
                 if let Ok(dma) = get_dmabuf(&buf) {
@@ -588,11 +592,19 @@ impl CompositorHandler for State {
                     px.version += 1;
                 });
                 buf.release();
-            } else if let Some(BufferAssignment::Removed) = attrs.buffer.take() {
+            } else if matches!(assigned, Some(BufferAssignment::Removed)) && states.role != Some("xdg_toplevel") {
+                // a window itself keeps its last picture until it goes
                 if let Some(px) = states.data_map.get::<Mutex<SurfacePixels>>() {
                     let mut px = px.lock().unwrap();
                     px.w = 0;
                     px.h = 0;
+                }
+                if let Some(slot) = states.data_map.get::<Mutex<Option<SurfaceDma>>>() {
+                    if let Some(old) = slot.lock().unwrap().take() {
+                        if old.fresh {
+                            old.buf.release();
+                        }
+                    }
                 }
             }
         });
