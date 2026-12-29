@@ -32,7 +32,7 @@ makedepends="
 	postmarketos-installkernel
 	python3
 "
-_commit="83df1b296e95b42865ecbc305696b67cc04062ba"
+_commit="fcbd371df84f19fdab079fb8018e060cfa7c0de4"
 source="
 	linux-$_commit.tar.gz::https://github.com/giannoccarol/linux/archive/$_commit.tar.gz
 	config
