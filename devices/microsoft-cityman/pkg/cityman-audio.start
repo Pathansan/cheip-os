@@ -1,0 +1,43 @@
+#!/bin/sh
+# Lumia 950 XL: start the audio DSP and set the path to the loudspeaker.
+# A start that does not live for a minute after this is not repeated: the
+# mark stays and the next start is without sound (delete it to try again).
+TRY=/var/lib/cheip/cityman-audio-trying
+CARD=Lumia950XL
+[ -e /lib/firmware/qcom/msm8994/cityman/qcadsp8994.mbn ] || exit 0
+[ -e "$TRY" ] && { logger -t cityman-audio "skipped: the last start with sound did not finish"; exit 0; }
+(
+	touch "$TRY"; sync
+	modprobe qcom_q6v5_pas
+	n=0
+	until grep -q "$CARD" /proc/asound/cards 2>/dev/null; do
+		n=$((n + 1)); [ "$n" -gt 60 ] && { rm -f "$TRY"; logger -t cityman-audio "no sound card"; exit 1; }
+		sleep 1
+	done
+	sleep 1
+	set_ctl() { amixer -q -c "$CARD" cset name="$1" "$2" || logger -t cityman-audio "$1 failed"; }
+	# the card of kernel 7.3 has call streams: cityman-sound looks after its
+	# paths, the headphones and the calls
+	if grep -q CS-Voice /proc/asound/pcm; then
+		rc-service cityman-sound start
+		sleep 2
+	else
+	set_ctl "QUAT_MI2S_RX Audio Mixer MultiMedia1" 1
+	set_ctl "Input selection" Digital
+	set_ctl "DIN source" "Left + Right average"
+	set_ctl "Speaker Driver Playback Volume" 16
+	# the microphone at the bottom (digital input 1), 20 dB up
+	set_ctl "MultiMedia2 Mixer SLIMBUS_0_TX" 1
+	set_ctl "DEC1 MUX" DMIC1
+	set_ctl "SLIM TX1 MUX" DEC1
+	set_ctl "AIF1_CAP Mixer SLIM TX1" 1
+	set_ctl "DEC1 Volume" 104
+	fi
+	# opened once, softvol creates "Master"; it starts at its top: set the
+	# level of the last time, or the middle
+	aplay -q -D cityman_play -t raw -f S16_LE -r 48000 -c 2 -s 4800 /dev/zero
+	V=$(cat /var/lib/cheip/cityman-volume 2>/dev/null)
+	amixer -q -c "$CARD" -M set Master "${V:-50%}"
+	sleep 60; rm -f "$TRY"
+) >/dev/null 2>&1 &
+exit 0

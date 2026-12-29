@@ -1,0 +1,102 @@
+--- a/sys/v4l2/gstv4l2bufferpool.c
++++ b/sys/v4l2/gstv4l2bufferpool.c
+@@ -2418,8 +2418,8 @@
+   return ret;
+ }
+ 
+-GstFlowReturn
+-gst_v4l2_buffer_pool_flush (GstV4l2Object * v4l2object)
++static GstFlowReturn
++gst_v4l2_buffer_pool_do_flush (GstV4l2Object * v4l2object, gboolean restart)
+ {
+   GstBufferPool *bpool = gst_v4l2_object_get_buffer_pool (v4l2object);
+   GstV4l2BufferPool *pool;
+@@ -2449,7 +2449,7 @@
+ 
+     /* If the format haven't change, avoid reallocation to go back to
+      * streaming */
+-    if (ret == GST_FLOW_OK)
++    if (ret == GST_FLOW_OK && restart)
+       ret = gst_v4l2_buffer_pool_streamon (pool);
+   }
+ 
+@@ -2457,6 +2457,35 @@
+   return ret;
+ }
+ 
++GstFlowReturn
++gst_v4l2_buffer_pool_flush (GstV4l2Object * v4l2object)
++{
++  return gst_v4l2_buffer_pool_do_flush (v4l2object, TRUE);
++}
++
++/* The same, but a capture pool stays stopped until
++ * gst_v4l2_buffer_pool_resume() */
++GstFlowReturn
++gst_v4l2_buffer_pool_flush_hold (GstV4l2Object * v4l2object)
++{
++  return gst_v4l2_buffer_pool_do_flush (v4l2object, FALSE);
++}
++
++gboolean
++gst_v4l2_buffer_pool_resume (GstV4l2Object * v4l2object)
++{
++  GstBufferPool *bpool = gst_v4l2_object_get_buffer_pool (v4l2object);
++  gboolean ret = TRUE;
++
++  if (bpool) {
++    if (gst_buffer_pool_is_active (bpool))
++      ret = gst_v4l2_buffer_pool_streamon (GST_V4L2_BUFFER_POOL (bpool));
++    gst_object_unref (bpool);
++  }
++
++  return ret;
++}
++
+ /**
+  * gst_v4l2_buffer_pool_enable_resolution_change:
+  * @pool: a #GstBufferPool
+--- a/sys/v4l2/gstv4l2bufferpool.h
++++ b/sys/v4l2/gstv4l2bufferpool.h
+@@ -118,6 +118,10 @@
+ 
+ GstFlowReturn       gst_v4l2_buffer_pool_flush   (GstV4l2Object * v4l2object);
+ 
++GstFlowReturn       gst_v4l2_buffer_pool_flush_hold (GstV4l2Object * v4l2object);
++
++gboolean            gst_v4l2_buffer_pool_resume  (GstV4l2Object * v4l2object);
++
+ gboolean            gst_v4l2_buffer_pool_orphan  (GstV4l2Object * v4l2object);
+ 
+ void                gst_v4l2_buffer_pool_enable_resolution_change (GstV4l2BufferPool *self);
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -361,12 +361,12 @@
+ 
+   gst_v4l2_buffer_pool_flush (self->v4l2output);
+ 
+-  /* gst_v4l2_buffer_pool_flush() calls streamon the capture pool and must be
+-   * called after gst_v4l2_object_unlock_stop() stopped flushing the buffer
+-   * pool. If the resolution has changed before we stopped the driver we must
++  /* The capture pool starts again in handle_frame, after the output one: the
++   * venus driver takes no capture buffer of a queue that was started while the
++   * other was stopped, and after a seek no picture came any more. If the resolution has changed before we stopped the driver we must
+    * reallocate the capture pool. We simply discard the pool, and let the
+    * capture thread handle re-allocation.*/
+-  if (gst_v4l2_buffer_pool_flush (self->v4l2capture) ==
++  if (gst_v4l2_buffer_pool_flush_hold (self->v4l2capture) ==
+       GST_V4L2_FLOW_RESOLUTION_CHANGE || self->draining)
+     gst_v4l2_object_stop (self->v4l2capture);
+ 
+@@ -1091,6 +1091,11 @@
+       goto drop;
+     }
+ 
++    /* held back by a flush, see gst_v4l2_video_dec_flush() */
++    if (GST_V4L2_IS_ACTIVE (self->v4l2capture) &&
++        !gst_v4l2_buffer_pool_resume (self->v4l2capture))
++      goto start_task_failed;
++
+     GST_DEBUG_OBJECT (self, "Starting decoding thread");
+ 
+     /* Start the processing task, when it quits, the task will disable input

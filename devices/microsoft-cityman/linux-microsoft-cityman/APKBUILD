@@ -1,0 +1,87 @@
+# Linux 7.3 of the Lumia 950 XL: the kernel of the LineageOS port
+# (giannoccarol/linux, branch lineage-24-cityman) with the patches and settings
+# of kernel/, which build/prepare-aports.sh puts beside this file.
+_flavor="microsoft-cityman"
+pkgname=linux-$_flavor
+pkgver=7.3_rc2
+pkgrel=1
+pkgdesc="Linux of the LineageOS port to the Lumia 950 XL, for Cheip OS"
+arch="aarch64"
+_carch="arm64"
+url="https://github.com/giannoccarol/linux"
+license="GPL-2.0-only"
+options="
+	!check
+	!strip
+	!tracedeps
+	pmb:cross-native
+"
+makedepends="
+	bash
+	bison
+	clang
+	elfutils-dev
+	findutils
+	flex
+	linux-headers
+	lld
+	llvm
+	openssl-dev
+	pahole
+	perl
+	postmarketos-installkernel
+	python3
+"
+_commit="fcbd371df84f19fdab079fb8018e060cfa7c0de4"
+source="
+	linux-$_commit.tar.gz::https://github.com/giannoccarol/linux/archive/$_commit.tar.gz
+	config
+	chip.config
+	lumia.config
+	cheip.dtsi
+	v4l2loopback.c
+	v4l2loopback.h
+	v4l2loopback_formats.h
+	v4l2loopback.mk
+	@PATCHES@
+"
+builddir="$srcdir/linux-$_commit"
+
+_make() {
+	make ARCH="$_carch" LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" "$@"
+}
+
+prepare() {
+	default_prepare
+	cat "$srcdir"/cheip.dtsi >> arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+	cp "$srcdir"/config .config
+	./scripts/kconfig/merge_config.sh -m .config "$srcdir"/chip.config "$srcdir"/lumia.config
+	_make olddefconfig
+}
+
+build() {
+	unset LDFLAGS
+	_make KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor"
+	# the phone's cameras for Android apps
+	mkdir -p "$srcdir"/v4l2loopback
+	cp "$srcdir"/v4l2loopback*.[ch] "$srcdir"/v4l2loopback/
+	cp "$srcdir"/v4l2loopback.mk "$srcdir"/v4l2loopback/Makefile
+	_make M="$srcdir"/v4l2loopback modules
+}
+
+package() {
+	mkdir -p "$pkgdir"/boot
+	_make dtbs_install modules_install zinstall \
+		INSTALL_PATH="$pkgdir"/boot \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_MOD_STRIP=1 \
+		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
+	_make M="$srcdir"/v4l2loopback modules_install INSTALL_MOD_DIR=extra \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_MOD_STRIP=1
+	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+	install -D "$builddir"/include/config/kernel.release \
+		"$pkgdir"/usr/share/kernel/"$_flavor"/kernel.release
+}
+
+sha512sums=""

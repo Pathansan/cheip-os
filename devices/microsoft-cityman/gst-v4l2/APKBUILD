@@ -1,0 +1,50 @@
+# The video hardware plugin of GStreamer for the Lumia 950 XL: a jump in a
+# video could wait for its own lock and never return (seek-deadlock.patch), and
+# the hardware gave no picture after it (capture-after-output.patch).
+# The reader of MPEG-TS lost the first, complete picture of every piece of a
+# YouTube video (ts-empty-payload.patch): the picture stayed broken.
+# Lies beside the system's plugin; GST_PLUGIN_PATH in shell.env puts it first.
+# With another series of GStreamer it is not loaded and the system's is used.
+pkgname=cityman-gst-v4l2
+pkgver=1.28.10
+pkgrel=2
+pkgdesc="Cheip OS: GStreamer plugins with corrections for videos"
+url="https://gstreamer.freedesktop.org"
+arch="aarch64"
+license="LGPL-2.0-or-later"
+options="!check"
+depends="gst-plugins-good gst-plugins-bad"
+makedepends="gst-plugins-base-dev gst-plugins-bad-dev gstreamer-dev libgudev-dev linux-headers meson"
+source="https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-$pkgver.tar.xz
+	https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-$pkgver.tar.xz
+	seek-deadlock.patch
+	capture-after-output.patch
+	ts-empty-payload.patch.bad
+"
+builddir="$srcdir/gst-plugins-good-$pkgver"
+
+_bad="$srcdir/gst-plugins-bad-$pkgver"
+
+prepare() {
+	default_prepare
+	patch -d "$_bad" -p1 < "$srcdir"/ts-empty-payload.patch.bad
+}
+
+build() {
+	meson setup --prefix=/usr --buildtype=release -Dauto_features=disabled \
+		-Dv4l2=enabled -Dv4l2-gudev=enabled -Dv4l2-probe=true output
+	meson compile -C output
+	cd "$_bad"
+	meson setup --prefix=/usr --buildtype=release -Dauto_features=disabled \
+		-Dmpegtsdemux=enabled output
+	meson compile -C output
+}
+
+package() {
+	install -Dm755 output/sys/v4l2/libgstvideo4linux2.so \
+		"$pkgdir"/usr/lib/cheip/gstreamer-1.0/libgstvideo4linux2.so
+	install -Dm755 "$_bad"/output/gst/mpegtsdemux/libgstmpegtsdemux.so \
+		"$pkgdir"/usr/lib/cheip/gstreamer-1.0/libgstmpegtsdemux.so
+}
+
+sha512sums=""

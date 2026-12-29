@@ -1,0 +1,54 @@
+# ModemManager for the Lumia 950 XL: mobile data on a modem without DPM on its
+# control port, and no signal reports while the phone sleeps. Lies beside the
+# system's own; cityman-modem.start puts it in its place while the versions
+# agree, so an update of ModemManager is never held back.
+pkgname=cityman-modemmanager
+pkgver=1.25.95_git20261117
+pkgrel=0
+_commit="2c0ecd73fc024f3f906a38b4490f31bee65b437e"
+pkgdesc="Cheip OS: ModemManager with the corrections for the Lumia 950 XL"
+url="https://www.freedesktop.org/wiki/Software/ModemManager/"
+arch="aarch64"
+license="GPL-2.0-or-later AND LGPL-2.1-or-later"
+options="!check"
+depends="modemmanager"
+makedepends="
+	bash-completion-dev
+	dbus-dev
+	elogind-dev
+	gobject-introspection-dev
+	libgudev-dev
+	libmbim-dev
+	libmm-glib
+	libqmi-dev
+	linux-headers
+	meson
+	polkit-dev
+	vala
+"
+source="
+	ModemManager-$_commit.tar.gz::https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/archive/$_commit/ModemManager-$_commit.tar.gz
+	no-dpm.patch
+	signal-reports-off.patch
+"
+builddir="$srcdir/ModemManager-$_commit"
+
+unpack() {
+	default_unpack
+	# GitLab names the folder after a branch at times, not after the commit
+	[ -d "$builddir" ] || mv "$srcdir"/ModemManager-*/ "$builddir"
+}
+
+build() {
+	meson setup --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libexecdir=/usr/lib/ModemManager \
+		--buildtype=release -Db_lto=true -Dbuiltin_plugins=true -Dsystemdsystemunitdir=no \
+		-Ddbus_policy_dir=/usr/share/dbus-1/system.d -Dgtk_doc=false -Dpolkit=permissive \
+		-Dsystemd_journal=false -Dsystemd_suspend_resume=true -Dvapi=true . output
+	meson compile -C output
+}
+
+package() {
+	install -Dm755 output/src/ModemManager "$pkgdir"/usr/libexec/cheip/ModemManager-cityman
+}
+
+sha512sums=""

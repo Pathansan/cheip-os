@@ -1,0 +1,11 @@
+#!/bin/sh
+# The official Cheip OS releases do not have the Lumia 950 XL's own changes yet
+# and would undo them: its repository is taken out of apk's list. Runs after
+# every apk transaction (/etc/apk/commit_hooks.d), because the post-install of
+# postmarketos-ui-cheip adds the line again. The interface does not look for
+# updates either: /etc/cheip/update.json has an empty address.
+f=${CITYMAN_ROOT:-}/etc/apk/repositories
+grep -q 'cheip-os/ota' "$f" 2>/dev/null || exit 0
+new=$(grep -v 'cheip-os/ota' "$f")
+[ -n "$new" ] && printf '%s\n' "$new" > "$f"
+exit 0

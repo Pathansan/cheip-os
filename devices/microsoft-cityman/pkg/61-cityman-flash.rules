@@ -1,0 +1,2 @@
+# Cheip shell runs as the unprivileged user (group video): let it toggle the flashlight.
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="white:torch", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Lumia 950 XL: a newer kernel has a few tries (the "+3" in the name of its
+# boot entry). A start that reaches the interface and lasts a minute gives them
+# back; when they run out the boot loader takes the older kernel by itself.
+# A kernel on trial (cheip.trial in its entry) never gets its try back.
+grep -qw cheip.trial /proc/cmdline && exit 0
+case "$(uname -r) $(uname -v)" in
+	7.3*) name=cityman-73 tries=3 ;;
+	*gpu*|*#ci*) name=cityman-gpu tries=2 ;;
+	*) exit 0 ;;
+esac
+( sleep 60; pidof cheip-shell >/dev/null || exit 0
+  full=/boot/loader/entries/$name+$tries.conf
+  for f in /boot/loader/entries/$name+*.conf; do
+	[ -e "$f" ] && [ "$f" != "$full" ] && mv "$f" "$full" && sync
+  done ) >/dev/null 2>&1 &
+exit 0

@@ -1,0 +1,31 @@
+#!/bin/sh
+# Lumia 950 XL: starts the Adreno 430 before the shell, which then draws on it.
+# To disable: touch /var/lib/cheip/cityman-gpu-off
+# A freeze while the GPU starts, or in the first 90 s of the shell on it, leaves
+# the mark: the next boot skips the GPU and the shell draws on the CPU, the one
+# after tries again. A proper restart removes it (cityman.stop).
+DIR=/var/lib/cheip
+MARK=$DIR/cityman-gpu-trying
+LOG=/var/log/cityman-gpu.txt
+[ -e "$DIR/cityman-gpu-off" ] && exit 0
+[ -e /dev/dri/renderD128 ] && exit 0
+if [ -e "$MARK" ]; then
+	echo "GPU skipped: the last start never finished. The next one tries again" > "$LOG"
+	rm -f "$MARK"; sync
+	exit 0
+fi
+# the driver needs the IOMMU of the GPU kernel; an older kernel draws on the CPU
+ls /sys/bus/platform/drivers/qcom-iommu/ 2>/dev/null | grep -q fdb18000 || { echo "no GPU IOMMU in this kernel" > "$LOG"; exit 0; }
+mkdir -p "$DIR"
+touch "$MARK"; sync
+modprobe msm > "$LOG" 2>&1
+n=0
+while [ ! -e /dev/dri/renderD128 ] && [ $n -lt 20 ]; do sleep 0.5; n=$((n + 1)); done
+if [ -e /dev/dri/renderD128 ]; then
+	echo "GPU ready" >> "$LOG"
+	( sleep 90; rm -f "$MARK"; sync ) >/dev/null 2>&1 &
+else
+	echo "no GPU" >> "$LOG"
+	rm -f "$MARK"
+fi
+exit 0

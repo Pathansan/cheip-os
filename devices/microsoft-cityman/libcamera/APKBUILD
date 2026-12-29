@@ -1,0 +1,132 @@
+# pmaports' temp/libcamera, cut down to what the Lumia 950 XL needs, from the
+# libcamera of its LineageOS port (giannoccarol): on their kernel 7.3 the image
+# processor of the chip makes the picture (pipeline and IPA "camss"), on 6.16 the
+# software ISP does (pipeline "simple"). The tuning of the cameras is fetched
+# from their device tree. build.sh puts this in place of temp/libcamera; pkgrel
+# starts at 100 so it wins over the binary package.
+pkgname=libcamera
+_pkgver=0.8.0
+_commit=d04eaabbe9da2865a3df351c89d8a7267437ca06
+_tree=3c686cec83adccff1a24b22221602b4c760d966e
+pkgver=9999$_pkgver
+pkgrel=105
+pkgdesc="Linux camera framework (Lumia 950 XL cameras)"
+url="https://github.com/giannoccarol/android_external_libcamera"
+arch="aarch64"
+license="LGPL-2.1-or-later AND GPL-2.0-or-later"
+# upstream calls 'date' with a non-POSIX option so we pull in coreutils
+makedepends="
+	coreutils
+	eudev-dev
+	glib-dev
+	gst-plugins-base-dev
+	gnutls-dev
+	libevent-dev
+	libunwind-dev
+	libyuv
+	libyuv-dev
+	linux-headers
+	meson
+	py3-jinja2
+	py3-ply
+	py3-yaml
+	yaml-dev
+	"
+subpackages="
+	$pkgname-dev
+	$pkgname-gstreamer
+	$pkgname-ipa
+	$pkgname-tools
+	$pkgname-v4l2
+	"
+source="libcamera-$_commit.tar.gz::https://github.com/giannoccarol/android_external_libcamera/archive/$_commit.tar.gz
+	cityman-tree-$_tree.tar.gz::https://github.com/giannoccarol/android_device_msft_cityman_mainline/archive/$_tree.tar.gz
+	0001-know-the-cameras-of-the-Lumia-950-XL.patch
+	0002-build-the-camss-IPA-with-meson.patch
+	front-tuning.py
+	colour-tuning.py
+	"
+builddir="$srcdir/android_external_libcamera-$_commit"
+# manual strip because ipa .sign files depend on the file contents
+options="!strip !check"
+
+prepare() {
+	default_prepare
+	local ipa="$srcdir/android_device_msft_cityman_mainline-$_tree/camera/ipa"
+	cp "$ipa"/*.bin "$ipa"/*.yaml "$ipa"/*.lsc "$builddir"/src/ipa/camss/data/
+	python3 "$srcdir"/front-tuning.py "$builddir"/src/ipa/camss/data
+	python3 "$srcdir"/colour-tuning.py "$builddir"/src/ipa/camss/data
+}
+
+build() {
+	abuild-meson \
+		-Dpipelines=camss,simple \
+		-Dipas=camss,softisp \
+		-Dcam=enabled \
+		-Dv4l2=enabled \
+		-Dgstreamer=enabled \
+		-Dqcam=disabled \
+		-Dpycamera=disabled \
+		-Dlc-compliance=disabled \
+		-Dtracing=disabled \
+		-Ddocumentation=disabled \
+		-Dtest=false \
+		-Dwerror=false \
+		. output
+	meson compile -C output
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+
+	scanelf --recursive \
+		--nobanner \
+		--etype "ET_DYN,ET_EXEC" \
+		--format "%F" \
+		"$pkgdir" \
+		| while read -r file; do
+			strip "$file"
+	done
+}
+
+ipa() {
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install_if="$pkgname=$pkgver-r$pkgrel"
+
+	amove usr/lib/libcamera/ipa
+	amove usr/share/libcamera/ipa
+
+	# sign the stripped ipa modules
+	local ipa
+	for ipa in "$subpkgdir"/usr/lib/libcamera/ipa/ipa*.so; do
+		msg "signing $ipa"
+		"$builddir"/src/ipa/ipa-sign.sh \
+			"$(find "$builddir"/output -type f -iname "*ipa-priv-key.pem")" \
+			"$ipa" \
+			"$ipa".sign
+	done
+}
+
+gstreamer() {
+	depends=""
+	amove usr/lib/gstreamer-1.0
+}
+
+v4l2() {
+	depends=""
+	amove usr/libexec/libcamera/v4l2-compat.so
+}
+
+tools() {
+	depends=""
+	amove usr/bin/cam
+}
+
+sha512sums="
+e2184d863c5de76ab39135d8d6bc8fdc580bb02448736e91c6366edc1c237caabcf97ecfa6b666ff5c458f871676ec2783c0a8c584b55239512961151a6f77ef  libcamera-d04eaabbe9da2865a3df351c89d8a7267437ca06.tar.gz
+844bcbf93e5dae17df08eb36acc961a6d3ede2ab4ace189519b17a31d0c3e60435a591154af2f6c115a2b6836e763ae43cc7ca8aded20b5948d41d24ae58e39b  cityman-tree-3c686cec83adccff1a24b22221602b4c760d966e.tar.gz
+262f1491d501d95cfeed68b3235cce0cf056cc581f1f83a7d4cc903eac0717071b28a00b9cbbe309a07d1f4ca38f403d03300f35850406ca6bd36d5c6cb9970a  0001-know-the-cameras-of-the-Lumia-950-XL.patch
+d6be0c23d2ff53c28c765b63b677bf00ac852e912da042d70b263583eb18978286d150263e70de75ef5928fb4921a3c91b576a5cb272c3766b01167d46892c4d  0002-build-the-camss-IPA-with-meson.patch
+7b0ecb4d6f657558a6a2af7cd9a477b732bd8e5b0ee1d5286302d837a35242ba4918804f727849f2f14b350c3e975af058bab7caa21a0bb86e7eab850e396109  front-tuning.py
+765189749b87d294c7594308282b8a02cf39fb2625a6bc372f325340703ed479d266421c04e4fe5578b07e2bbf9693e8e0223d13ad404eb8676a26c4192da40b  colour-tuning.py
+"

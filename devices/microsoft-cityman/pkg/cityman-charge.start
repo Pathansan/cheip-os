@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lumia 950 XL: careful charger limits (4.20 V, 1 A). Off: touch /var/lib/cheip/cityman-charge-off
+[ -e /var/lib/cheip/cityman-charge-off ] && exit 0
+insmod /lib/modules/$(uname -r)/extra/cityman-charge.ko 2>/dev/null
+exit 0

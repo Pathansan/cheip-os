@@ -1,0 +1,3 @@
+# The shell (group video) says when the picture stands still: the panel then shows
+# its own memory, and the memory bus slows down.
+ACTION!="remove", SUBSYSTEM=="backlight", KERNEL=="cityman", RUN+="/bin/chgrp video %S%p/device/still", RUN+="/bin/chmod g+w %S%p/device/still"

@@ -1,0 +1,51 @@
+#!/bin/sh
+# Lumia 950 XL: start the modem. Its settings are read from the phone's own
+# partitions and never written there (-r keeps changes in memory).
+# As with the sound: a start that does not live for a minute is not repeated,
+# delete the mark to try again. "touch /var/lib/cheip/cityman-no-modem"
+# leaves the modem off.
+TRY=/var/lib/cheip/cityman-modem-trying
+FW=/lib/firmware/qcom/msm8994/cityman
+[ -e "$FW/qcdsp1v28994.mbn" ] && [ -e "$FW/qcdsp28994.mbn" ] || exit 0
+[ -e /var/lib/cheip/cityman-no-modem ] && exit 0
+[ -e "$TRY" ] && { logger -t cityman-modem "skipped: the last start with the modem did not finish"; exit 0; }
+(
+	log() { logger -t cityman-modem "$1"; echo "cityman-modem: $1" > /dev/kmsg; }
+	touch "$TRY"; sync
+	modprobe ipa2-lite; modprobe qcom_q6v5_mss; modprobe rpmsg_wwan_ctrl; modprobe rmnet
+	n=0
+	until R=$(grep -ls fc880000 /sys/class/remoteproc/*/name) && [ -n "$R" ]; do
+		n=$((n + 1)); [ "$n" -gt 20 ] && { rm -f "$TRY"; log "this kernel has no modem driver"; exit 1; }
+		sleep 1
+	done
+	R=${R%/name}
+	# the data interface can be older than udev: without its tags
+	# ModemManager does not see that it belongs to the modem
+	udevadm trigger --action=add --sysname-match=rmnet_ipa0
+	start-stop-daemon -S -b -m -p /run/cityman-rmtfs.pid -x /usr/bin/rmtfs -- -r -P
+	start-stop-daemon -S -b -m -p /run/cityman-modem-port.pid -x /usr/libexec/cheip/cityman-modem-port
+	if ! echo start > "$R/state"; then
+		start-stop-daemon -K -p /run/cityman-modem-port.pid
+		start-stop-daemon -K -p /run/cityman-rmtfs.pid
+		rm -f "$TRY"; log "the modem did not start"; exit 1
+	fi
+	# ModemManager sees the data interface first, finds no modem behind it and
+	# leaves the ports that come later alone: it has to look again
+	n=0
+	until [ -c /dev/wwan0qmi0 ] && [ -c /dev/wwan0at1 ] || [ "$n" -gt 20 ]; do n=$((n + 1)); sleep 1; done
+	udevadm settle --timeout=5
+	# the SIM card: this modem waits for two messages ModemManager does not send
+	start-stop-daemon -S -b -m -p /run/cityman-sim.pid -x /usr/libexec/cheip/cityman-sim
+	# mobile data: ModemManager gives up when the modem has no "DPM" on its
+	# control channel. Same version with that corrected, laid over the
+	# system's own as long as the versions agree
+	MM=/usr/libexec/cheip/ModemManager-cityman
+	if [ -x "$MM" ] && ! grep -q ' /usr/sbin/ModemManager ' /proc/mounts &&
+	   [ "$("$MM" --version 2>/dev/null | head -1)" = "$(/usr/sbin/ModemManager --version 2>/dev/null | head -1)" ]; then
+		mount --bind "$MM" /usr/sbin/ModemManager
+	fi
+	pkill -x ModemManager; sleep 1
+	pidof ModemManager >/dev/null || { rc-service modemmanager zap; rc-service modemmanager start; }
+	sleep 60; rm -f "$TRY"
+) >/dev/null 2>&1 &
+exit 0

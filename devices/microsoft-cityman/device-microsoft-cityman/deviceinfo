@@ -1,0 +1,33 @@
+# Reference: <https://postmarketos.org/deviceinfo>
+# Please use double quotes only. You can source this file in shell
+# scripts.
+
+deviceinfo_format_version="0"
+deviceinfo_name="Microsoft Lumia 950 XL"
+deviceinfo_manufacturer="Microsoft"
+deviceinfo_codename="microsoft-cityman"
+deviceinfo_year="2015"
+deviceinfo_arch="aarch64"
+deviceinfo_dtb="qcom/msm8994-msft-lumia-octagon-cityman"
+
+# Device related
+deviceinfo_chassis="handset"
+deviceinfo_external_storage="true"
+# the picture the firmware leaves on, not the 1440x2560 of the panel
+deviceinfo_screen_width="1080"
+deviceinfo_screen_height="1920"
+
+# Bootloader related: an arm64 UEFI (Lumia950XLPkg) starts systemd-boot from
+# the EFI partition of the microSD card
+deviceinfo_flash_method="none"
+deviceinfo_boot_filesystem="fat32"
+
+# The phone never uses this boot.img. The Port images workflow of Cheip OS
+# expects one from every device.
+deviceinfo_generate_bootimg="true"
+deviceinfo_flash_pagesize="4096"
+deviceinfo_flash_offset_base="0x00000000"
+deviceinfo_flash_offset_kernel="0x00008000"
+deviceinfo_flash_offset_ramdisk="0x02000000"
+deviceinfo_flash_offset_second="0x00000000"
+deviceinfo_flash_offset_tags="0x01e00000"

@@ -1,0 +1,8 @@
+#!/sbin/openrc-run
+# Lumia 950 XL: sound paths, headphones and calls (kernel 7.3). Started by
+# cityman-audio.start once the audio DSP runs.
+description="Sound paths of the Lumia 950 XL"
+supervisor=supervise-daemon
+command=/usr/libexec/cheip/cityman-sound
+respawn_delay=3
+respawn_max=0

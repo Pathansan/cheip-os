@@ -1,0 +1,86 @@
+# Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
+pkgname=cheip-device-microsoft-cityman
+pkgver=0.1
+pkgrel=23
+pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
+url="https://github.com/cheipstudio-cmyk/cheip-os"
+arch="aarch64"
+license="GPL-3.0-or-later"
+depends="alsa-utils !alsa-plugins-pulse bluez bluez-btmgmt cityman-gst-v4l2 cityman-modemmanager cheip-shell e2fsprogs-extra font-noto-arabic font-noto-bengali font-noto-devanagari font-noto-emoji font-noto-gujarati font-noto-gurmukhi font-noto-tamil font-noto-telugu kmod gst-plugins-good libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc pulseaudio pulseaudio-alsa pulseaudio-utils py3-gobject3 python3 rmtfs"
+makedepends="alsa-lib-dev linux-headers"
+options="!check"
+source="
+	shell.env
+	renderer
+	device-gpu
+	device-android
+	cheip-location
+	cheip-sleep
+	cityman-adsp.conf
+	cityman-ath10k.conf
+	cityman-gpu.conf
+	cityman-wifi.conf
+	cityman-update.json
+	cityman-updates-off
+	60-cityman.conf
+	61-cityman-flash.rules
+	62-cityman-still.rules
+	63-cityman-cpp.rules
+	64-cityman-light.rules
+	cityman-acdbtool.c
+	cityman-sound.c
+	cityman-sound.conf
+	cityman-sound.initd
+	cityman.start
+	cityman-audio.start
+	cityman-android-camera
+	cityman-android-camera-patch
+	cityman-android-camera.initd
+	cityman-android-cameras.xml
+	cityman-android-sound.initd
+	cityman-android-sound.pa
+	cityman-bootok.start
+	cityman-charge.start
+	cityman-firmware.start
+	cityman-modem.start
+	cityman-modem-port
+	cityman-sim
+	cityman-watchdog.start
+	cityman-wifi.start
+	cityman-devices.initd
+	cityman.stop
+"
+
+build() {
+	${CC:-cc} $CPPFLAGS $CFLAGS -o cityman-acdbtool "$srcdir"/cityman-acdbtool.c $LDFLAGS -lm
+	${CC:-cc} $CPPFLAGS $CFLAGS -o cityman-sound "$srcdir"/cityman-sound.c $LDFLAGS -lasound -lpthread
+}
+
+package() {
+	install -Dm755 -t "$pkgdir"/usr/libexec/cheip cityman-acdbtool cityman-sound
+	install -Dm644 -t "$pkgdir"/usr/share/cheip "$srcdir"/cityman-sound.conf
+	install -Dm755 "$srcdir"/cityman-sound.initd "$pkgdir"/etc/init.d/cityman-sound
+	install -Dm644 -t "$pkgdir"/var/lib/cheip "$srcdir"/shell.env "$srcdir"/renderer
+	install -Dm755 "$srcdir"/device-gpu "$pkgdir"/usr/libexec/cheip/device-gpu
+	install -Dm755 "$srcdir"/device-android "$pkgdir"/usr/libexec/cheip/device-android
+	install -Dm755 -t "$pkgdir"/usr/libexec/cheip "$srcdir"/cityman-android-camera "$srcdir"/cityman-android-camera-patch
+	install -Dm644 -t "$pkgdir"/usr/share/cheip "$srcdir"/cityman-android-cameras.xml "$srcdir"/cityman-android-sound.pa
+	install -Dm755 "$srcdir"/cityman-android-camera.initd "$pkgdir"/etc/init.d/cityman-android-camera
+	install -Dm755 "$srcdir"/cityman-android-sound.initd "$pkgdir"/etc/init.d/cityman-android-sound
+	install -Dm755 "$srcdir"/cityman-modem-port "$pkgdir"/usr/libexec/cheip/cityman-modem-port
+	install -Dm755 "$srcdir"/cityman-sim "$pkgdir"/usr/libexec/cheip/cityman-sim
+	install -Dm755 "$srcdir"/cheip-location "$pkgdir"/usr/libexec/cheip/cheip-location
+	install -Dm755 "$srcdir"/cheip-sleep "$pkgdir"/usr/libexec/cheip/cheip-sleep
+	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
+	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
+	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
+	install -Dm644 -t "$pkgdir"/etc/udev/rules.d "$srcdir"/61-cityman-flash.rules "$srcdir"/62-cityman-still.rules "$srcdir"/63-cityman-cpp.rules "$srcdir"/64-cityman-light.rules
+	install -Dm755 -t "$pkgdir"/etc/local.d "$srcdir"/cityman*.start "$srcdir"/cityman.stop
+	install -Dm755 "$srcdir"/cityman-devices.initd "$pkgdir"/etc/init.d/cityman-devices
+	install -Dm644 "$srcdir"/cityman-update.json "$pkgdir"/etc/cheip/update.json
+	install -Dm755 "$srcdir"/cityman-updates-off "$pkgdir"/etc/apk/commit_hooks.d/cityman-updates-off.sh
+	mkdir -p "$pkgdir"/etc/runlevels/sysinit
+	ln -s /etc/init.d/cityman-devices "$pkgdir"/etc/runlevels/sysinit/cityman-devices
+}
+
+sha512sums="SKIP"
