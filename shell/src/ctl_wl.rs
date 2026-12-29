@@ -1209,10 +1209,13 @@ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
     let mut deny = |p: std::path::PathBuf| {
         out.extend(["--dev-bind".to_string(), "/dev/null".to_string(), p.to_string_lossy().to_string()]);
     };
+    // some systems have a folder /dev/media too: bwrap refused to put
+    // /dev/null over it and no Store app opened
+    let device = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| std::os::unix::fs::FileTypeExt::is_char_device(&t));
     if cam {
         for e in std::fs::read_dir("/dev").into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("video") || n.starts_with("media") || n.starts_with("v4l-subdev") {
+            if device(&e) && (n.starts_with("video") || n.starts_with("media") || n.starts_with("v4l-subdev")) {
                 deny(e.path());
             }
         }
@@ -1220,7 +1223,7 @@ fn denied_devices(cam: bool, mic: bool) -> Vec<String> {
     if mic {
         for e in std::fs::read_dir("/dev/snd").into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("pcm") && n.ends_with('c') {
+            if device(&e) && n.starts_with("pcm") && n.ends_with('c') {
                 deny(e.path());
             }
         }
