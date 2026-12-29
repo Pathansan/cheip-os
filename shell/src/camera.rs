@@ -550,7 +550,14 @@ mod real {
             }
             gst::PadProbeReturn::Ok
         });
-        enc.set_property("extra-controls", gst::Structure::builder("controls").field("video_bitrate", 12_000_000i32).field("video_gop_size", 30i32).build());
+        // Its rate control drove the quality to the top on a quiet picture: QP 1
+        // on a dark room, 30 to 40 Mbit/s for the 12 asked (950 XL). A floor
+        // of 20 is still beyond what the eye tells apart: 3 Mbit/s there
+        let mut ctl = gst::Structure::builder("controls").field("video_bitrate", 12_000_000i32).field("video_gop_size", 30i32);
+        for floor in ["h264_minimum_qp_value", "h264_i_frame_minimum_qp_value", "h264_p_frame_minimum_qp_value"] {
+            ctl = ctl.field(floor, 20i32);
+        }
+        enc.set_property("extra-controls", ctl.build());
         Some(enc)
     }
 
