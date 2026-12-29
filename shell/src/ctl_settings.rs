@@ -48,6 +48,7 @@ pub fn demo_networks(ui: &AppWindow, nets: Vec<sys::WifiNet>) {
 
 thread_local! {
     static STACK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static ERASE_GEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static ERASE_ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BUILD_TAPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static WIN_ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1531,6 +1532,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         }
     }));
     s.on_back(with!(ui, st, |ui, s| {
+        ERASE_ARMED.with(|e| e.set(false));
         STACK.with(|k| {
             k.borrow_mut().pop();
         });
@@ -1715,6 +1717,17 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 s.store.save();
                 crate::ctl_clock::push_alarms(&ui, &[]);
                 toast(&ui, "All data erased");
+            } else {
+                // the second tap has five seconds: the button stayed armed for
+                // as long as Settings was open, a stray tap away from it all
+                let g = ERASE_GEN.with(|c| { c.set(c.get() + 1); c.get() });
+                slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
+                    if ERASE_GEN.with(|c| c.get()) == g && ERASE_ARMED.with(|e| e.replace(false)) {
+                        if let Some(ui) = crate::controller::ui_handle() {
+                            refresh(&ui);
+                        }
+                    }
+                });
             }
             show(&ui, &s);
         }
