@@ -242,7 +242,7 @@ msgstr "Cerca o scrivi un indirizzo"
 msgid "Browse the web"
 msgstr "Naviga sul web"
 
-#: shell/ui/browser.slint:125 shell/src/ctl_settings.rs:816
+#: shell/ui/browser.slint:125 shell/src/ctl_settings.rs:820
 msgid "Shortcuts"
 msgstr "Scorciatoie"
 
@@ -278,7 +278,7 @@ msgstr "Nessuna sveglia"
 msgid "Add a city"
 msgstr "Aggiungi una città"
 
-#: shell/ui/clock.slint:448 shell/ui/setup.slint:111 shell/src/ctl_settings.rs:921
+#: shell/ui/clock.slint:448 shell/ui/setup.slint:111 shell/src/ctl_settings.rs:925
 msgid "Time zone"
 msgstr "Fuso orario"
 
@@ -314,27 +314,27 @@ msgstr "Ferma"
 msgid "Snooze"
 msgstr "Posponi"
 
-#: shell/ui/data.slint:555
+#: shell/ui/data.slint:559
 msgid "Home"
 msgstr "Casa"
 
-#: shell/ui/data.slint:556
+#: shell/ui/data.slint:560
 msgid "Work"
 msgstr "Lavoro"
 
-#: shell/ui/data.slint:557
+#: shell/ui/data.slint:561
 msgid "Other"
 msgstr "Altro"
 
-#: shell/ui/data.slint:558
+#: shell/ui/data.slint:562
 msgid "Mobile"
 msgstr "Cellulare"
 
-#: shell/ui/data.slint:953 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:957 shell/ui/files.slint:142 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "File"
 
-#: shell/ui/data.slint:1084 shell/ui/settings.slint:289 shell/ui/webchrome.slint:277
+#: shell/ui/data.slint:1088 shell/ui/settings.slint:289 shell/ui/webchrome.slint:277
 msgid "Settings"
 msgstr "Impostazioni"
 
@@ -406,7 +406,7 @@ msgstr "Tieni premuto per uscire"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Tocca per l'orologio notturno, tieni premuto per uscire"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1196
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1202
 msgid "Name"
 msgstr "Nome"
 
@@ -510,7 +510,7 @@ msgstr "Nuova cartella"
 msgid "No preview for this file type"
 msgstr "Nessuna anteprima per questo tipo di file"
 
-#: shell/ui/files.slint:735 shell/ui/settings.slint:879 shell/ui/store.slint:36
+#: shell/ui/files.slint:735 shell/ui/settings.slint:885 shell/ui/store.slint:36
 msgid "Open"
 msgstr "Apri"
 
@@ -802,7 +802,7 @@ msgstr " per finire l'aggiornamento. App e dati restano come sono."
 msgid "Later"
 msgstr "Più tardi"
 
-#: shell/ui/main.slint:1059 shell/ui/settings.slint:841
+#: shell/ui/main.slint:1059 shell/ui/settings.slint:847
 msgid "Restart now"
 msgstr "Riavvia ora"
 
@@ -1454,11 +1454,11 @@ msgstr "Aggiungi al dock"
 msgid "Remove from dock"
 msgstr "Togli dal dock"
 
-#: shell/ui/screens.slint:1794 shell/ui/settings.slint:865
+#: shell/ui/screens.slint:1794 shell/ui/settings.slint:871
 msgid "App info"
 msgstr "Info app"
 
-#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:880
+#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:886
 msgid "Uninstall"
 msgstr "Disinstalla"
 
@@ -1486,7 +1486,7 @@ msgstr "Tieni premuta un'app e trascinala fuori"
 msgid "On"
 msgstr "Attivo"
 
-#: shell/ui/screens.slint:2004 shell/src/ctl_settings.rs:659 shell/src/ctl_settings.rs:842
+#: shell/ui/screens.slint:2004 shell/src/ctl_settings.rs:659 shell/src/ctl_settings.rs:846
 msgid "Off"
 msgstr "Disattivo"
 
@@ -1514,7 +1514,7 @@ msgstr "Tutti i riquadri sono già in uso"
 msgid "No notifications"
 msgstr "Nessuna notifica"
 
-#: shell/ui/screens.slint:2260 shell/ui/settings.slint:327 shell/src/ctl_settings.rs:819
+#: shell/ui/screens.slint:2260 shell/ui/settings.slint:327 shell/src/ctl_settings.rs:823
 msgid "Notifications"
 msgstr "Notifiche"
 
@@ -1650,7 +1650,7 @@ msgstr "Schermo e tocco"
 msgid "Brightness, navigation, screen timeout"
 msgstr "Luminosità, navigazione, spegnimento schermo"
 
-#: shell/ui/settings.slint:333 shell/ui/settings.slint:916
+#: shell/ui/settings.slint:333 shell/ui/settings.slint:922
 msgid "Wallpaper & home"
 msgstr "Sfondo e home"
 
@@ -1658,11 +1658,11 @@ msgstr "Sfondo e home"
 msgid "Style, app names, widget, icons"
 msgstr "Stile, nomi delle app, widget, icone"
 
-#: shell/ui/settings.slint:334 shell/src/ctl_settings.rs:801
+#: shell/ui/settings.slint:334 shell/src/ctl_settings.rs:805
 msgid "Accessibility"
 msgstr "Accessibilità"
 
-#: shell/ui/settings.slint:334 shell/src/ctl_settings.rs:802
+#: shell/ui/settings.slint:334 shell/src/ctl_settings.rs:806
 msgid "Remove animations"
 msgstr "Togli le animazioni"
 
@@ -1682,35 +1682,35 @@ msgstr "Posizione"
 msgid "GPS"
 msgstr "GPS"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:766 shell/ui/settings.slint:775
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:772 shell/ui/settings.slint:781
 msgid "Android apps"
 msgstr "App Android"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Downloading"
 msgstr "Download in corso"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Setting up"
 msgstr "Configurazione"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Starting"
 msgstr "Avvio"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Running"
 msgstr "Attivo"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Suspended"
 msgstr "Sospeso"
 
-#: shell/ui/settings.slint:339 shell/ui/settings.slint:787
+#: shell/ui/settings.slint:339 shell/ui/settings.slint:793
 msgid "Not set up"
 msgstr "Non configurato"
 
-#: shell/ui/settings.slint:340 shell/src/ctl_settings.rs:952 shell/src/ctl_store.rs:376
+#: shell/ui/settings.slint:340 shell/src/ctl_settings.rs:956 shell/src/ctl_store.rs:376
 msgid "System"
 msgstr "Sistema"
 
@@ -1718,7 +1718,7 @@ msgstr "Sistema"
 msgid "Languages, time, reset"
 msgstr "Lingue, ora, ripristino"
 
-#: shell/ui/settings.slint:341 shell/ui/settings.slint:825 shell/src/ctl_settings.rs:835
+#: shell/ui/settings.slint:341 shell/ui/settings.slint:831 shell/src/ctl_settings.rs:839
 msgid "System update"
 msgstr "Aggiornamento di sistema"
 
@@ -1870,7 +1870,7 @@ msgstr "Media"
 msgid "Strong"
 msgstr "Forte"
 
-#: shell/ui/settings.slint:534 shell/src/ctl_settings.rs:833
+#: shell/ui/settings.slint:534 shell/src/ctl_settings.rs:837
 msgid "Keyboard"
 msgstr "Tastiera"
 
@@ -1918,11 +1918,11 @@ msgstr "Segue la luce intorno a te"
 msgid "Bright by day, dim at night"
 msgstr "Luminoso di giorno, tenue di notte"
 
-#: shell/ui/settings.slint:566 shell/src/ctl_settings.rs:785
+#: shell/ui/settings.slint:566 shell/src/ctl_settings.rs:789
 msgid "Double tap to wake"
 msgstr "Doppio tocco per accendere"
 
-#: shell/ui/settings.slint:566 shell/src/ctl_settings.rs:785
+#: shell/ui/settings.slint:566 shell/src/ctl_settings.rs:789
 msgid "Two taps turn the dark screen on"
 msgstr "Due tocchi sullo schermo spento lo accendono"
 
@@ -1970,15 +1970,15 @@ msgstr "Intensità e orari"
 msgid "   System navigation"
 msgstr "   Navigazione di sistema"
 
-#: shell/ui/settings.slint:578 shell/src/ctl_settings.rs:907
+#: shell/ui/settings.slint:578 shell/src/ctl_settings.rs:911
 msgid "3-button navigation"
 msgstr "Navigazione con 3 pulsanti"
 
-#: shell/ui/settings.slint:579 shell/src/ctl_settings.rs:908
+#: shell/ui/settings.slint:579 shell/src/ctl_settings.rs:912
 msgid "Gesture navigation"
 msgstr "Navigazione con gesti"
 
-#: shell/ui/settings.slint:580 shell/src/ctl_settings.rs:773 shell/src/ctl_settings.rs:832
+#: shell/ui/settings.slint:580 shell/src/ctl_settings.rs:773 shell/src/ctl_settings.rs:836
 msgid "Gestures"
 msgstr "Gesti"
 
@@ -1987,250 +1987,254 @@ msgid "What pressing power twice opens"
 msgstr "Cosa si apre premendo due volte il tasto di accensione"
 
 #: shell/ui/settings.slint:581
+msgid "   Screen resolution"
+msgstr "   Risoluzione dello schermo"
+
+#: shell/ui/settings.slint:587
 msgid "   Display size"
 msgstr "   Dimensione dello schermo"
 
-#: shell/ui/settings.slint:588
+#: shell/ui/settings.slint:594
 msgid "   Screen timeout"
 msgstr "   Spegnimento schermo"
 
-#: shell/ui/settings.slint:594
+#: shell/ui/settings.slint:600
 msgid "   Frame rate"
 msgstr "   Frequenza di aggiornamento"
 
-#: shell/ui/settings.slint:624 shell/src/ctl_settings.rs:850
+#: shell/ui/settings.slint:630 shell/src/ctl_settings.rs:854
 msgid "Battery Saver on"
 msgstr "Risparmio energetico attivo"
 
-#: shell/ui/settings.slint:624
+#: shell/ui/settings.slint:630
 msgid "On battery"
 msgstr "A batteria"
 
-#: shell/ui/settings.slint:636
+#: shell/ui/settings.slint:642
 msgid "   Since last charge"
 msgstr "   Dall'ultima ricarica"
 
-#: shell/ui/settings.slint:645
+#: shell/ui/settings.slint:651
 msgid "Use the "
 msgstr "Usa il "
 
-#: shell/ui/settings.slint:645
+#: shell/ui/settings.slint:651
 msgid " on battery for a while to see the apps here"
 msgstr " a batteria per un po' per vedere qui le app"
 
-#: shell/ui/settings.slint:662
+#: shell/ui/settings.slint:668
 msgid "   Battery Saver"
 msgstr "   Risparmio energetico"
 
-#: shell/ui/settings.slint:664 shell/src/controller.rs:323
+#: shell/ui/settings.slint:670 shell/src/controller.rs:323
 msgid "Battery Saver"
 msgstr "Risparmio energetico"
 
-#: shell/ui/settings.slint:665
+#: shell/ui/settings.slint:671
 msgid "slower graphics"
 msgstr "grafica più lenta"
 
-#: shell/ui/settings.slint:670
+#: shell/ui/settings.slint:676
 msgid "Turn on automatically"
 msgstr "Attiva da solo"
 
-#: shell/ui/settings.slint:673
+#: shell/ui/settings.slint:679
 msgid "Never"
 msgstr "Mai"
 
-#: shell/ui/settings.slint:673
+#: shell/ui/settings.slint:679
 msgid "At "
 msgstr "Al "
 
-#: shell/ui/settings.slint:673
+#: shell/ui/settings.slint:679
 msgid "%, off again on the charger"
 msgstr "%, si spegne di nuovo in carica"
 
-#: shell/ui/settings.slint:682
+#: shell/ui/settings.slint:688
 msgid "   Alerts"
 msgstr "   Avvisi"
 
-#: shell/ui/settings.slint:685
+#: shell/ui/settings.slint:691
 msgid "Low battery warning"
 msgstr "Avviso di batteria scarica"
 
-#: shell/ui/settings.slint:688
+#: shell/ui/settings.slint:694
 msgid "A notification at "
 msgstr "Una notifica al "
 
-#: shell/ui/settings.slint:697
+#: shell/ui/settings.slint:703
 msgid "   Standby"
 msgstr "   Standby"
 
-#: shell/ui/settings.slint:699
+#: shell/ui/settings.slint:705
 msgid "Close apps in standby"
 msgstr "Chiudi le app in standby"
 
-#: shell/ui/settings.slint:700
+#: shell/ui/settings.slint:706
 msgid "A minute after the screen goes off"
 msgstr "Un minuto dopo che lo schermo si spegne"
 
-#: shell/ui/settings.slint:705
+#: shell/ui/settings.slint:711
 msgid "Keep running"
 msgstr "Lascia attive"
 
-#: shell/ui/settings.slint:713
+#: shell/ui/settings.slint:719
 msgid "   Battery health"
 msgstr "   Salute della batteria"
 
-#: shell/ui/settings.slint:714
+#: shell/ui/settings.slint:720
 msgid "Health"
 msgstr "Salute"
 
-#: shell/ui/settings.slint:715
+#: shell/ui/settings.slint:721
 msgid "Charge cycles"
 msgstr "Cicli di carica"
 
-#: shell/ui/settings.slint:734
+#: shell/ui/settings.slint:740
 msgid "used of "
 msgstr "usati di "
 
-#: shell/ui/settings.slint:751
+#: shell/ui/settings.slint:757
 msgid "   What uses the space"
 msgstr "   Cosa occupa lo spazio"
 
-#: shell/ui/settings.slint:757
+#: shell/ui/settings.slint:763
 msgid "Measuring apps and files"
 msgstr "Misuro app e file"
 
-#: shell/ui/settings.slint:764
+#: shell/ui/settings.slint:770
 msgid "   Memory"
 msgstr "   Memoria"
 
-#: shell/ui/settings.slint:765
+#: shell/ui/settings.slint:771
 msgid "Memory (RAM)"
 msgstr "Memoria (RAM)"
 
-#: shell/ui/settings.slint:787
+#: shell/ui/settings.slint:793
 msgid "Suspending"
 msgstr "Sospensione"
 
-#: shell/ui/settings.slint:787
+#: shell/ui/settings.slint:793
 msgid "Set up failed"
 msgstr "Configurazione non riuscita"
 
-#: shell/ui/settings.slint:804
+#: shell/ui/settings.slint:810
 msgid "Please wait…"
 msgstr "Attendi…"
 
-#: shell/ui/settings.slint:804
+#: shell/ui/settings.slint:810
 msgid "Set up"
 msgstr "Configura"
 
-#: shell/ui/settings.slint:804
+#: shell/ui/settings.slint:810
 msgid "Suspend"
 msgstr "Sospendi"
 
-#: shell/ui/settings.slint:804 apps/maps/ui/app.slint:444
+#: shell/ui/settings.slint:810 apps/maps/ui/app.slint:444
 msgid "Start"
 msgstr "Avvia"
 
-#: shell/ui/settings.slint:812
+#: shell/ui/settings.slint:818
 msgid "Ready at start"
 msgstr "Pronto all'avvio"
 
-#: shell/ui/settings.slint:813
+#: shell/ui/settings.slint:819
 msgid "Android starts by itself after the "
 msgstr "Android parte da solo dopo l'avvio del "
 
-#: shell/ui/settings.slint:813
+#: shell/ui/settings.slint:819
 msgid " turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
 msgstr " si accende, poi resta sospeso. La prima app Android si apre in pochi secondi invece che in circa un minuto, ma Android tiene occupata la memoria"
 
-#: shell/ui/settings.slint:841
+#: shell/ui/settings.slint:847
 msgid "Download and install"
 msgstr "Scarica e installa"
 
-#: shell/ui/settings.slint:841
+#: shell/ui/settings.slint:847
 msgid "Check for update"
 msgstr "Cerca aggiornamenti"
 
-#: shell/ui/settings.slint:883
+#: shell/ui/settings.slint:889
 msgid "Version"
 msgstr "Versione"
 
-#: shell/ui/settings.slint:886
+#: shell/ui/settings.slint:892
 msgid "      Permissions"
 msgstr "      Permessi"
 
-#: shell/ui/settings.slint:1038
+#: shell/ui/settings.slint:1044
 msgid "   Home screen"
 msgstr "   Schermata home"
 
-#: shell/ui/settings.slint:1039
+#: shell/ui/settings.slint:1045
 msgid "App names"
 msgstr "Nomi delle app"
 
-#: shell/ui/settings.slint:1039
+#: shell/ui/settings.slint:1045
 msgid "Show the name under each app"
 msgstr "Mostra il nome sotto ogni app"
 
-#: shell/ui/settings.slint:1040
+#: shell/ui/settings.slint:1046
 msgid "Home widgets"
 msgstr "Widget della home"
 
-#: shell/ui/settings.slint:1040
+#: shell/ui/settings.slint:1046
 msgid "Hold an empty spot on the home to add or move them"
 msgstr "Tieni premuto un punto vuoto della home per aggiungerli o spostarli"
 
-#: shell/ui/settings.slint:1043 shell/ui/settings.slint:1044 shell/src/ctl_settings.rs:781
+#: shell/ui/settings.slint:1049 shell/ui/settings.slint:1050 shell/src/ctl_settings.rs:785
 msgid "Home grid"
 msgstr "Griglia della home"
 
-#: shell/ui/settings.slint:1045 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:1051 shell/src/ctl_settings.rs:786
 msgid "Icon size"
 msgstr "Dimensione icone"
 
-#: shell/ui/settings.slint:1046
+#: shell/ui/settings.slint:1052
 msgid "   Wallpaper"
 msgstr "   Sfondo"
 
-#: shell/ui/settings.slint:1059
+#: shell/ui/settings.slint:1065
 msgid "   Color palette"
 msgstr "   Tavolozza colori"
 
-#: shell/ui/settings.slint:1080
+#: shell/ui/settings.slint:1086
 msgid "   Color style"
 msgstr "   Stile colori"
 
-#: shell/ui/settings.slint:1086
+#: shell/ui/settings.slint:1092
 msgid "AMOLED black"
 msgstr "Nero AMOLED"
 
-#: shell/ui/settings.slint:1086
+#: shell/ui/settings.slint:1092
 msgid "Black everywhere, wallpaper included, with Lumia colours"
 msgstr "Nero ovunque, sfondo compreso, con i colori Lumia"
 
-#: shell/ui/settings.slint:1090
+#: shell/ui/settings.slint:1096
 msgid "   Theme"
 msgstr "   Tema"
 
-#: shell/ui/settings.slint:1092
+#: shell/ui/settings.slint:1098
 msgid "   Icon shape"
 msgstr "   Forma icone"
 
-#: shell/ui/settings.slint:1108
+#: shell/ui/settings.slint:1114
 msgid "   Icon pack"
 msgstr "   Pacchetto icone"
 
-#: shell/ui/settings.slint:1146
+#: shell/ui/settings.slint:1152
 msgid "Keep running in standby"
 msgstr "Lascia attive in standby"
 
-#: shell/ui/settings.slint:1147
+#: shell/ui/settings.slint:1153
 msgid "The others close a minute after the screen goes off"
 msgstr "Le altre si chiudono un minuto dopo che lo schermo si spegne"
 
-#: shell/ui/settings.slint:1160
+#: shell/ui/settings.slint:1166
 msgid "  ·  always"
 msgstr "  ·  sempre"
 
-#: shell/ui/settings.slint:1245
+#: shell/ui/settings.slint:1251
 msgid "Changing language…"
 msgstr "Cambio lingua…"
 
@@ -3918,43 +3922,43 @@ msgstr "In carica: risparmio energetico spento"
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "App aggiornate. Lo schermo torna tra un attimo"
 
-#: shell/src/controller.rs:3023
+#: shell/src/controller.rs:3042 shell/src/controller.rs:3070
 msgid "The screen comes back in a moment with the new size"
 msgstr "Lo schermo torna tra un attimo con la nuova dimensione"
 
-#: shell/src/controller.rs:3522
+#: shell/src/controller.rs:3575
 msgid "Could not change it"
 msgstr "Non sono riuscito a cambiarlo"
 
-#: shell/src/controller.rs:3530
+#: shell/src/controller.rs:3583
 msgid "Android is not part of this system image"
 msgstr "Android non fa parte di questo sistema"
 
-#: shell/src/controller.rs:3535
+#: shell/src/controller.rs:3588
 msgid "Android is busy, wait a moment"
 msgstr "Android è occupato, aspetta un attimo"
 
-#: shell/src/controller.rs:3540
+#: shell/src/controller.rs:3593
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Scarico Android, circa 600 MB. Lo segui nelle notifiche"
 
-#: shell/src/controller.rs:3550
+#: shell/src/controller.rs:3603
 msgid "Starting Android"
 msgstr "Avvio Android"
 
-#: shell/src/controller.rs:3819
+#: shell/src/controller.rs:3872
 msgid "Three at most: take one off first"
 msgstr "Al massimo tre: prima togline una"
 
-#: shell/src/controller.rs:3871
+#: shell/src/controller.rs:3924
 msgid "Add the app from the Store first"
 msgstr "Prima aggiungi l'app dallo Store"
 
-#: shell/src/controller.rs:4197
+#: shell/src/controller.rs:4250
 msgid "Give the event a title"
 msgstr "Dai un titolo all'evento"
 
-#: shell/src/controller.rs:4217
+#: shell/src/controller.rs:4270
 msgid "Event deleted"
 msgstr "Evento eliminato"
 
@@ -4090,11 +4094,11 @@ msgstr "La fotocamera è spenta per questa app in Impostazioni > App"
 msgid "Video recording is not available"
 msgstr "La registrazione video non è disponibile"
 
-#: shell/src/ctl_camera.rs:244
+#: shell/src/ctl_camera.rs:253 shell/src/ctl_camera.rs:304
 msgid "The photo could not be taken"
 msgstr "Non sono riuscito a fare la foto"
 
-#: shell/src/ctl_camera.rs:355
+#: shell/src/ctl_camera.rs:415
 msgid "Camera stopped"
 msgstr "Fotocamera fermata"
 
@@ -4306,7 +4310,7 @@ msgstr "1 dispositivo collegato"
 msgid "Wi-Fi hotspot"
 msgstr "Hotspot Wi-Fi"
 
-#: shell/src/ctl_settings.rs:680 shell/src/ctl_settings.rs:1585
+#: shell/src/ctl_settings.rs:680 shell/src/ctl_settings.rs:1589
 msgid "Network name"
 msgstr "Nome della rete"
 
@@ -4406,7 +4410,7 @@ msgstr "Luminosità"
 msgid "Apps turn with the phone, the home stays upright"
 msgstr "Le app ruotano con il telefono, la home resta dritta"
 
-#: shell/src/ctl_settings.rs:772 shell/src/ctl_settings.rs:906
+#: shell/src/ctl_settings.rs:772 shell/src/ctl_settings.rs:910
 msgid "System navigation"
 msgstr "Navigazione di sistema"
 
@@ -4430,379 +4434,387 @@ msgstr "Grande"
 msgid "Makes everything on the screen smaller or larger"
 msgstr "Rende tutto sullo schermo più piccolo o più grande"
 
-#: shell/src/ctl_settings.rs:779
+#: shell/src/ctl_settings.rs:780 shell/src/ctl_settings.rs:781
+msgid "Screen resolution"
+msgstr "Risoluzione dello schermo"
+
+#: shell/src/ctl_settings.rs:781
+msgid "One size on this screen"
+msgstr "Una sola su questo schermo"
+
+#: shell/src/ctl_settings.rs:783
 msgid "Screen timeout"
 msgstr "Spegnimento schermo"
 
-#: shell/src/ctl_settings.rs:779
+#: shell/src/ctl_settings.rs:783
 msgid "Turn the screen off after a while"
 msgstr "Spegne lo schermo dopo un po'"
 
-#: shell/src/ctl_settings.rs:780
+#: shell/src/ctl_settings.rs:784
 msgid "Frame rate"
 msgstr "Frequenza di aggiornamento"
 
-#: shell/src/ctl_settings.rs:780
+#: shell/src/ctl_settings.rs:784
 msgid "Dynamic, 30 or 60 fps (more on faster screens)"
 msgstr "Dinamica, 30 o 60 fps (di più sugli schermi più veloci)"
 
-#: shell/src/ctl_settings.rs:791
+#: shell/src/ctl_settings.rs:795
 msgid "Use Night Light"
 msgstr "Usa la luce notturna"
 
-#: shell/src/ctl_settings.rs:791
+#: shell/src/ctl_settings.rs:795
 msgid "Tints the screen amber, easier on the eyes at night"
 msgstr "Colora lo schermo di ambra, più riposante di notte"
 
-#: shell/src/ctl_settings.rs:792
+#: shell/src/ctl_settings.rs:796
 msgid "Intensity"
 msgstr "Intensità"
 
-#: shell/src/ctl_settings.rs:793
+#: shell/src/ctl_settings.rs:797
 msgid "Schedule"
 msgstr "Orari"
 
-#: shell/src/ctl_settings.rs:794
+#: shell/src/ctl_settings.rs:798
 msgid "Turn on by itself"
 msgstr "Si accende da sola"
 
-#: shell/src/ctl_settings.rs:797
+#: shell/src/ctl_settings.rs:801
 msgid "Sunset and sunrise where the Weather app shows you"
 msgstr "Tramonto e alba del luogo mostrato nell'app Meteo"
 
-#: shell/src/ctl_settings.rs:802 shell/src/ctl_settings.rs:802
+#: shell/src/ctl_settings.rs:806 shell/src/ctl_settings.rs:806
 msgid "Instant transitions, smoother on this phone"
 msgstr "Passaggi istantanei, più fluido su questo telefono"
 
-#: shell/src/ctl_settings.rs:805
+#: shell/src/ctl_settings.rs:809
 msgid "Device unlock"
 msgstr "Sblocco del dispositivo"
 
-#: shell/src/ctl_settings.rs:806 shell/src/ctl_settings.rs:811
+#: shell/src/ctl_settings.rs:810 shell/src/ctl_settings.rs:815
 msgid "Lock screen"
 msgstr "Schermata di blocco"
 
-#: shell/src/ctl_settings.rs:807
+#: shell/src/ctl_settings.rs:811
 msgid "Saved passwords"
 msgstr "Password salvate"
 
-#: shell/src/ctl_settings.rs:807
+#: shell/src/ctl_settings.rs:811
 msgid "Kept encrypted, but with no PIN or pattern anyone holding the unlocked storage can open them. Set a screen lock to protect them"
 msgstr "Cifrate, ma senza PIN o sequenza chi ha in mano la memoria può aprirle. Imposta un blocco schermo per proteggerle"
 
-#: shell/src/ctl_settings.rs:807
+#: shell/src/ctl_settings.rs:811
 msgid "Encrypted, opened only by your PIN or pattern after a restart"
 msgstr "Cifrate, si aprono solo con il tuo PIN o la sequenza dopo un riavvio"
 
-#: shell/src/ctl_settings.rs:808
+#: shell/src/ctl_settings.rs:812
 msgid "Privacy"
 msgstr "Privacy"
 
-#: shell/src/ctl_settings.rs:809 shell/src/ctl_settings.rs:809
+#: shell/src/ctl_settings.rs:813 shell/src/ctl_settings.rs:813
 msgid "No account, no ads, no tracking: nothing about you leaves the phone"
 msgstr "Niente account, niente pubblicità, niente tracciamento: niente di te esce dal telefono"
 
-#: shell/src/ctl_settings.rs:812
+#: shell/src/ctl_settings.rs:816
 msgid "Screen lock"
 msgstr "Blocco schermo"
 
-#: shell/src/ctl_settings.rs:813
+#: shell/src/ctl_settings.rs:817
 msgid "Swipe"
 msgstr "Scorrimento"
 
-#: shell/src/ctl_settings.rs:814
+#: shell/src/ctl_settings.rs:818
 msgid "PIN"
 msgstr "PIN"
 
-#: shell/src/ctl_settings.rs:815
+#: shell/src/ctl_settings.rs:819
 msgid "Pattern"
 msgstr "Sequenza"
 
-#: shell/src/ctl_settings.rs:817
+#: shell/src/ctl_settings.rs:821
 msgid "Left shortcut"
 msgstr "Scorciatoia a sinistra"
 
-#: shell/src/ctl_settings.rs:818
+#: shell/src/ctl_settings.rs:822
 msgid "Right shortcut"
 msgstr "Scorciatoia a destra"
 
-#: shell/src/ctl_settings.rs:820
+#: shell/src/ctl_settings.rs:824
 msgid "On the lock screen"
 msgstr "Sulla schermata di blocco"
 
-#: shell/src/ctl_settings.rs:824
+#: shell/src/ctl_settings.rs:828
 msgid "Use location"
 msgstr "Usa la posizione"
 
-#: shell/src/ctl_settings.rs:824
+#: shell/src/ctl_settings.rs:828
 msgid "GPS of the modem"
 msgstr "GPS del modem"
 
-#: shell/src/ctl_settings.rs:824
+#: shell/src/ctl_settings.rs:828
 msgid "Works once the modem starts"
 msgstr "Funziona quando parte il modem"
 
-#: shell/src/ctl_settings.rs:825
+#: shell/src/ctl_settings.rs:829
 msgid "Weather finds places by name, without location"
 msgstr "Meteo trova i luoghi per nome, senza posizione"
 
-#: shell/src/ctl_settings.rs:831
+#: shell/src/ctl_settings.rs:835
 msgid "Languages"
 msgstr "Lingue"
 
-#: shell/src/ctl_settings.rs:832 shell/src/ctl_settings.rs:832 shell/src/ctl_settings.rs:910
+#: shell/src/ctl_settings.rs:836 shell/src/ctl_settings.rs:836 shell/src/ctl_settings.rs:914
 msgid "Press power twice"
 msgstr "Premi due volte il tasto di accensione"
 
-#: shell/src/ctl_settings.rs:833
+#: shell/src/ctl_settings.rs:837
 msgid "Vibration, key popup"
 msgstr "Vibrazione, anteprima tasti"
 
-#: shell/src/ctl_settings.rs:834
+#: shell/src/ctl_settings.rs:838
 msgid "Date & time"
 msgstr "Data e ora"
 
-#: shell/src/ctl_settings.rs:839
+#: shell/src/ctl_settings.rs:843
 msgid "More apps stay open: memory they are not using is compressed in RAM. Fast, nothing written to storage"
 msgstr "Più app restano aperte: la memoria che non usano viene compressa in RAM. Veloce, niente scritto in memoria"
 
-#: shell/src/ctl_settings.rs:840
+#: shell/src/ctl_settings.rs:844
 msgid "RAM"
 msgstr "RAM"
 
-#: shell/src/ctl_settings.rs:842
+#: shell/src/ctl_settings.rs:846
 msgid "RAM swap now"
 msgstr "Swap in RAM ora"
 
-#: shell/src/ctl_settings.rs:842
+#: shell/src/ctl_settings.rs:846
 msgid " (compressed in RAM)"
 msgstr " (compressa in RAM)"
 
-#: shell/src/ctl_settings.rs:842
+#: shell/src/ctl_settings.rs:846
 msgid "Not running: move the slider to start it"
 msgstr "Non attivo: sposta il cursore per avviarlo"
 
-#: shell/src/ctl_settings.rs:848 shell/src/ctl_settings.rs:2105 shell/src/ctl_settings.rs:2106
+#: shell/src/ctl_settings.rs:852 shell/src/ctl_settings.rs:2109 shell/src/ctl_settings.rs:2110
 msgid "Performance"
 msgstr "Prestazioni"
 
-#: shell/src/ctl_settings.rs:850 shell/src/ctl_settings.rs:850
+#: shell/src/ctl_settings.rs:854 shell/src/ctl_settings.rs:854
 msgid "slower graphics, until you turn it off"
 msgstr "grafica più lenta, finché non lo spegni"
 
-#: shell/src/ctl_settings.rs:856
+#: shell/src/ctl_settings.rs:860
 msgid " (overclock)"
 msgstr " (overclock)"
 
-#: shell/src/ctl_settings.rs:860 shell/src/ctl_settings.rs:862
+#: shell/src/ctl_settings.rs:864 shell/src/ctl_settings.rs:866
 msgid "Overclock"
 msgstr "Overclock"
 
-#: shell/src/ctl_settings.rs:860 shell/src/ctl_settings.rs:860
+#: shell/src/ctl_settings.rs:864 shell/src/ctl_settings.rs:864
 msgid "Turned off: the phone restarted while testing it"
 msgstr "Spento: il telefono si è riavviato durante la prova"
 
-#: shell/src/ctl_settings.rs:860
+#: shell/src/ctl_settings.rs:864
 msgid "Faster top speeds for this processor. Warmer, more battery; turns itself off after a crash"
 msgstr "Velocità massime più alte per questo processore. Più calore e più batteria; si spegne da solo dopo un blocco"
 
-#: shell/src/ctl_settings.rs:862
+#: shell/src/ctl_settings.rs:866
 msgid "Not available on this processor"
 msgstr "Non disponibile su questo processore"
 
-#: shell/src/ctl_settings.rs:867 shell/src/ctl_settings.rs:946
+#: shell/src/ctl_settings.rs:871 shell/src/ctl_settings.rs:950
 msgid "Processor"
 msgstr "Processore"
 
-#: shell/src/ctl_settings.rs:868
+#: shell/src/ctl_settings.rs:872
 msgid "Cores"
 msgstr "Core"
 
-#: shell/src/ctl_settings.rs:869
+#: shell/src/ctl_settings.rs:873
 msgid "Graphics"
 msgstr "Grafica"
 
-#: shell/src/ctl_settings.rs:877
+#: shell/src/ctl_settings.rs:881
 msgid "Graphics overclock"
 msgstr "Overclock della grafica"
 
-#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:880
+#: shell/src/ctl_settings.rs:881 shell/src/ctl_settings.rs:881 shell/src/ctl_settings.rs:884
 msgid "Not safe on this phone yet: it could stop it from starting"
 msgstr "Non ancora sicuro su questo telefono: potrebbe impedirne l'avvio"
 
-#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:882
+#: shell/src/ctl_settings.rs:881 shell/src/ctl_settings.rs:881 shell/src/ctl_settings.rs:886
 msgid "Not available on this phone yet"
 msgstr "Non ancora disponibile su questo telefono"
 
-#: shell/src/ctl_settings.rs:880 shell/src/ctl_settings.rs:882 shell/src/ctl_settings.rs:884
+#: shell/src/ctl_settings.rs:884 shell/src/ctl_settings.rs:886 shell/src/ctl_settings.rs:888
 msgid "Deep sleep"
 msgstr "Sospensione profonda"
 
-#: shell/src/ctl_settings.rs:889
+#: shell/src/ctl_settings.rs:893
 msgid "Sleep with the screen off"
 msgstr "Sospensione a schermo spento"
 
-#: shell/src/ctl_settings.rs:889
+#: shell/src/ctl_settings.rs:893
 msgid "Much longer battery. Messages and notifications arrive when the phone wakes up"
 msgstr "Batteria molto più lunga. Messaggi e notifiche arrivano quando il telefono si risveglia"
 
-#: shell/src/ctl_settings.rs:892
+#: shell/src/ctl_settings.rs:896
 msgid "More"
 msgstr "Altro"
 
-#: shell/src/ctl_settings.rs:893 shell/src/ctl_settings.rs:925
+#: shell/src/ctl_settings.rs:897 shell/src/ctl_settings.rs:929
 msgid "Reset options"
 msgstr "Opzioni di ripristino"
 
-#: shell/src/ctl_settings.rs:897 shell/src/ctl_settings.rs:930
+#: shell/src/ctl_settings.rs:901 shell/src/ctl_settings.rs:934
 msgid "Developer options"
 msgstr "Opzioni sviluppatore"
 
-#: shell/src/ctl_settings.rs:897
+#: shell/src/ctl_settings.rs:901
 msgid "Frame rate, test updates"
 msgstr "Frequenza di aggiornamento, aggiornamenti di prova"
 
-#: shell/src/ctl_settings.rs:901 shell/src/system.rs:1682
+#: shell/src/ctl_settings.rs:905 shell/src/system.rs:1682
 msgid "Restart into Windows Phone"
 msgstr "Riavvia in Windows Phone"
 
-#: shell/src/ctl_settings.rs:901
+#: shell/src/ctl_settings.rs:905
 msgid "Tap again to restart now"
 msgstr "Tocca di nuovo per riavviare ora"
 
-#: shell/src/ctl_settings.rs:901
+#: shell/src/ctl_settings.rs:905
 msgid "Windows starts first after this"
 msgstr "Dopo questo parte prima Windows"
 
-#: shell/src/ctl_settings.rs:909
+#: shell/src/ctl_settings.rs:913
 msgid "Quick actions"
 msgstr "Azioni rapide"
 
-#: shell/src/ctl_settings.rs:916
+#: shell/src/ctl_settings.rs:920
 msgid "Set time automatically"
 msgstr "Ora automatica"
 
-#: shell/src/ctl_settings.rs:916
+#: shell/src/ctl_settings.rs:920
 msgid "From the internet, when there is a connection"
 msgstr "Da internet, quando c'è connessione"
 
-#: shell/src/ctl_settings.rs:919
+#: shell/src/ctl_settings.rs:923
 msgid "Set date and time"
 msgstr "Imposta data e ora"
 
-#: shell/src/ctl_settings.rs:922
+#: shell/src/ctl_settings.rs:926
 msgid "Use 24-hour format"
 msgstr "Formato 24 ore"
 
-#: shell/src/ctl_settings.rs:926
+#: shell/src/ctl_settings.rs:930
 msgid "Reset Wi-Fi, mobile & Bluetooth"
 msgstr "Ripristina Wi-Fi, rete mobile e Bluetooth"
 
-#: shell/src/ctl_settings.rs:926
+#: shell/src/ctl_settings.rs:930
 msgid "Forget saved networks and paired devices"
 msgstr "Dimentica le reti salvate e i dispositivi associati"
 
-#: shell/src/ctl_settings.rs:927
+#: shell/src/ctl_settings.rs:931
 msgid "Reset app preferences"
 msgstr "Ripristina le preferenze delle app"
 
-#: shell/src/ctl_settings.rs:927
+#: shell/src/ctl_settings.rs:931
 msgid "Settings go back to their defaults, some after a restart. The screen lock stays"
 msgstr "Le impostazioni tornano a quelle iniziali, alcune dopo un riavvio. Il blocco schermo resta"
 
-#: shell/src/ctl_settings.rs:931
+#: shell/src/ctl_settings.rs:935
 msgid "Show frame rate"
 msgstr "Mostra la frequenza"
 
-#: shell/src/ctl_settings.rs:931
+#: shell/src/ctl_settings.rs:935
 msgid "Frames per second and renderer, in a corner"
 msgstr "Fotogrammi al secondo e renderer, in un angolo"
 
-#: shell/src/ctl_settings.rs:932
+#: shell/src/ctl_settings.rs:936
 msgid "Test updates"
 msgstr "Aggiornamenti di prova"
 
-#: shell/src/ctl_settings.rs:932
+#: shell/src/ctl_settings.rs:936
 msgid "New builds first, may have bugs"
 msgstr "Le versioni nuove prima, possono avere errori"
 
-#: shell/src/ctl_settings.rs:933
+#: shell/src/ctl_settings.rs:937
 msgid "USB repair access"
 msgstr "Accesso di riparazione via USB"
 
-#: shell/src/ctl_settings.rs:933
+#: shell/src/ctl_settings.rs:937
 msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
 msgstr "Permette allo sviluppatore di Cheip OS di collegarsi via cavo USB con la sua chiave, per riparare questo telefono. Dal prossimo avvio"
 
-#: shell/src/ctl_settings.rs:943
+#: shell/src/ctl_settings.rs:947
 msgid "This device"
 msgstr "Questo dispositivo"
 
-#: shell/src/ctl_settings.rs:944 shell/src/ctl_settings.rs:1591
+#: shell/src/ctl_settings.rs:948 shell/src/ctl_settings.rs:1595
 msgid "Device name"
 msgstr "Nome del dispositivo"
 
-#: shell/src/ctl_settings.rs:945
+#: shell/src/ctl_settings.rs:949
 msgid "Model"
 msgstr "Modello"
 
-#: shell/src/ctl_settings.rs:946
+#: shell/src/ctl_settings.rs:950
 msgid "Not reported"
 msgstr "Non indicato"
 
-#: shell/src/ctl_settings.rs:949
+#: shell/src/ctl_settings.rs:953
 msgid "Screen"
 msgstr "Schermo"
 
-#: shell/src/ctl_settings.rs:950
+#: shell/src/ctl_settings.rs:954
 msgid "Software"
 msgstr "Software"
 
-#: shell/src/ctl_settings.rs:951
+#: shell/src/ctl_settings.rs:955
 msgid "Cheip OS version"
 msgstr "Versione di Cheip OS"
 
-#: shell/src/ctl_settings.rs:953
+#: shell/src/ctl_settings.rs:957
 msgid "Kernel"
 msgstr "Kernel"
 
-#: shell/src/ctl_settings.rs:954
+#: shell/src/ctl_settings.rs:958
 msgid "Build number"
 msgstr "Numero build"
 
-#: shell/src/ctl_settings.rs:1269
+#: shell/src/ctl_settings.rs:1273
 msgid "Start Android (open any Android app) to see and change what this app may use"
 msgstr "Avvia Android (apri un'app Android qualsiasi) per vedere e cambiare cosa può usare questa app"
 
-#: shell/src/ctl_settings.rs:1272
+#: shell/src/ctl_settings.rs:1276
 msgid "Reading from Android…"
 msgstr "Leggo da Android…"
 
-#: shell/src/ctl_settings.rs:1285
+#: shell/src/ctl_settings.rs:1289
 msgid "Android did not answer. Open the app once and come back"
 msgstr "Android non ha risposto. Apri l'app una volta e torna qui"
 
-#: shell/src/ctl_settings.rs:1373
+#: shell/src/ctl_settings.rs:1377
 msgid "Up to 32 letters"
 msgstr "Al massimo 32 lettere"
 
-#: shell/src/ctl_settings.rs:1373
+#: shell/src/ctl_settings.rs:1377
 msgid "8 to 63 plain letters, numbers and signs"
 msgstr "Da 8 a 63 lettere, numeri e segni semplici"
 
-#: shell/src/ctl_settings.rs:1611
+#: shell/src/ctl_settings.rs:1615
 msgid "Wi-Fi did not come back: restart the phone"
 msgstr "Il Wi-Fi non è ripartito: riavvia il telefono"
 
-#: shell/src/ctl_settings.rs:2105
+#: shell/src/ctl_settings.rs:2109
 msgid "CPU top speed: 1.96 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2106
+#: shell/src/ctl_settings.rs:2110
 msgid "CPU top speed: 1.82 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2108
+#: shell/src/ctl_settings.rs:2112
 msgid "RAM swap: 3 GB"
 msgstr ""
 
@@ -4810,43 +4822,43 @@ msgstr ""
 msgid "Screen lock: swipe"
 msgstr "Blocco schermo: scorrimento"
 
-#: shell/src/ctl_settings.rs:1355
+#: shell/src/ctl_settings.rs:1359
 msgid "Android did not change it"
 msgstr "Android non l'ha cambiato"
 
-#: shell/src/ctl_settings.rs:1392
+#: shell/src/ctl_settings.rs:1396
 msgid "Letters and numbers only"
 msgstr "Solo lettere e numeri"
 
-#: shell/src/ctl_settings.rs:1600
+#: shell/src/ctl_settings.rs:1604
 msgid "Developer options are already on"
 msgstr "Le opzioni sviluppatore sono già attive"
 
-#: shell/src/ctl_settings.rs:1604
+#: shell/src/ctl_settings.rs:1608
 msgid "Developer options are on, in Settings > System"
 msgstr "Opzioni sviluppatore attive, in Impostazioni > Sistema"
 
-#: shell/src/ctl_settings.rs:1691
+#: shell/src/ctl_settings.rs:1695
 msgid "Saved Wi-Fi networks and paired devices forgotten"
 msgstr "Reti Wi-Fi salvate e dispositivi associati dimenticati"
 
-#: shell/src/ctl_settings.rs:1705
+#: shell/src/ctl_settings.rs:1709
 msgid "App preferences reset, some apply after a restart"
 msgstr "Preferenze delle app ripristinate, alcune valgono dopo un riavvio"
 
-#: shell/src/ctl_settings.rs:1719
+#: shell/src/ctl_settings.rs:1723
 msgid "All data erased"
 msgstr "Tutti i dati cancellati"
 
-#: shell/src/ctl_settings.rs:942 shell/src/system.rs:1680 shell/src/system.rs:1686
+#: shell/src/ctl_settings.rs:946 shell/src/system.rs:1680 shell/src/system.rs:1686
 msgid "About phone"
 msgstr "Info sul telefono"
 
-#: shell/src/ctl_settings.rs:1301
+#: shell/src/ctl_settings.rs:1305
 msgid "Cheip phone"
 msgstr "Cheip phone"
 
-#: shell/src/ctl_settings.rs:804
+#: shell/src/ctl_settings.rs:808
 msgid "Security & privacy"
 msgstr "Sicurezza e privacy"
 

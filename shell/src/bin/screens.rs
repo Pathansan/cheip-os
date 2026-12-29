@@ -908,6 +908,7 @@ fn main() {
         shell.set_wl_kb(false);
         shell.set_wl_app(false);
         ui.global::<cheip_shell::Kbd>().set_size(100);
+        ui.global::<Sys>().set_resolution(1);
         set.invoke_open_page("display".into());
         ctx.advance(700);
         ctx.shot("settings-display");

@@ -776,6 +776,10 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                     sl("sl:dispsize", &format!("Display size: {}", ["Small", "Default", "Large"][d as usize]), d as f32 / 2.0)
                 },
                 note("Makes everything on the screen smaller or larger"),
+                match ui.global::<Sys>().get_resolution() {
+                    r @ 0..=2 => val("", "Screen resolution", ["720p", "1080p", "1440p"][r as usize]),
+                    _ => off("Screen resolution", "One size on this screen"),
+                },
                 val("", "Screen timeout", "Turn the screen off after a while"),
                 val("", "Frame rate", "Dynamic, 30 or 60 fps (more on faster screens)"),
                 val("opt:gridcols", "Home grid", &opt(st, "gridcols")),

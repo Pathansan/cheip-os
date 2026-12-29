@@ -578,6 +578,12 @@ export component SettingsApp inherits Rectangle {
         RadioRow { first: true; label: @tr("3-button navigation"); on: Sys.nav-buttons; clicked => { Sys.pref("nav_buttons", 1); } }
         RadioRow { label: @tr("Gesture navigation"); on: !Sys.nav-buttons; clicked => { Sys.pref("nav_buttons", 0); } }
         MainRow { last: true; icon: Icons.gesture-f; hue: 3; label: @tr("Gestures"); detail: @tr("What pressing power twice opens"); clicked => { Settings.row-clicked("nav:gestures"); } }
+        if Sys.resolution >= 0: Header { text: @tr("   Screen resolution"); }
+        for r[i] in Sys.resolution >= 0 ? ["720p", "1080p", "1440p"] : []: RadioRow {
+            first: i == 0; last: i == 2;
+            label: r; on: Sys.resolution == i;
+            clicked => { if (Sys.resolution != i) { Sys.set-resolution(i); } }
+        }
         Header { text: @tr("   Display size"); }
         // everything on the screen smaller or larger: a step of this screen's own scale
         for r[i] in ["Small", "Default", "Large"]: RadioRow {

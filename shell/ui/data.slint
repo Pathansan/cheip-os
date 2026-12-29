@@ -74,6 +74,10 @@ export global Sys {
     in property <string> dev: "phone";
     // Display & touch
     in-out property <int> display-size: 1;
+    // how many pixels are drawn (0, 1, 2: 720p, 1080p, 1440p), where the
+    // display enlarges the picture; -1: no choice on this screen
+    in-out property <int> resolution: -1;
+    callback set-resolution(int);
     in-out property <int> screen-timeout: 1;
     callback set-display-size(int);
     callback set-screen-timeout(int);

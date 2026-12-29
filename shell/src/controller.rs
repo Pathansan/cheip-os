@@ -3010,6 +3010,53 @@ pub fn display_size_env() {
     }
 }
 
+/// The widths of the resolutions in Settings
+const DRAW_WIDTHS: [u32; 3] = [720, 1080, 1440];
+
+fn draw_width_file() -> std::path::PathBuf {
+    display_size_file().with_file_name("draw-width")
+}
+
+/// The resolution in use, where the session offers a choice (a panel of 1440
+/// pixels and a display controller that enlarges); -1 elsewhere
+fn resolution_now() -> i32 {
+    if std::env::var_os("CHEIP_DRAW_CHOICE").is_none() {
+        return -1;
+    }
+    let chosen = std::fs::read_to_string(draw_width_file()).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(1080);
+    DRAW_WIDTHS.iter().position(|w| *w == chosen).unwrap_or(1) as i32
+}
+
+/// Kept for the session, which starts the interface again with it. Android
+/// knows the size of its screen from its start: it is closed first
+fn resolution_picked(ui: &AppWindow, i: i32) {
+    let i = i.clamp(0, 2);
+    let f = draw_width_file();
+    if let Some(d) = f.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if std::fs::write(&f, DRAW_WIDTHS[i as usize].to_string()).is_err() {
+        return;
+    }
+    ui.global::<Sys>().set_resolution(i);
+    toast(ui, "The screen comes back in a moment with the new size");
+    std::thread::spawn(|| {
+        let from = std::time::Instant::now();
+        if crate::system::waydroid_running() {
+            crate::system::helper(&["android", "stop"]);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1800).saturating_sub(from.elapsed()));
+        let _ = slint::invoke_from_event_loop(|| {
+            if let Some(st) = shared() {
+                if let Ok(st) = st.try_borrow() {
+                    st.store.save();
+                }
+            }
+            planned_restart();
+        });
+    });
+}
+
 /// A new display size picked in Settings: kept, and on the phone the
 /// interface starts again with it (two seconds)
 pub fn display_size_picked(ui: &AppWindow, i: i32) {
@@ -3252,6 +3299,12 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                     crate::feedback::vibrate(7);
                 }
             }
+        });
+        ui.global::<Sys>().set_resolution(resolution_now());
+        let w = ui.as_weak();
+        ui.global::<Sys>().on_set_resolution(move |i| {
+            let Some(ui) = w.upgrade() else { return };
+            resolution_picked(&ui, i);
         });
         // Display size: live change of the scale factor, saved in prefs
         let w = ui.as_weak();
