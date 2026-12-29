@@ -10,9 +10,9 @@ and the authors named in its `.github/README.md`. GPL-2.0.
 - `0003-modem-windows-firmware.patch`: starts the modem with the firmware of the phone's own Windows
 - `0004-motion-sensor.patch`: rotation, the driver first written for Linux 6.16
 - `0005-sound-dmix.patch`: several apps play at once, and no endless queue after a stutter
+- `0006-start-trace.patch`: marks of the start in RAM that outlives a reset, to find why it stops
 - `0007-video-decoder-seek.patch`: the video decoder gives pictures again after a jump, whichever queue starts first
 - `0008-video-encoder-buffers.patch`: the video encoder takes no buffers after it started, its firmware stops then
-- - `0006-start-trace.patch`: marks of the start in RAM that outlives a reset, to find why it stops
 - `config`: the settings the Cheip OS kernel for this phone started from
 - `chip.config`: drivers of the chip, from the LineageOS device tree
 - `lumia.config`: what the phone and the start from UEFI need
