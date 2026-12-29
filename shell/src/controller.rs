@@ -2752,10 +2752,19 @@ fn check_update(ui: &AppWindow, live: bool) {
         s.set_update_state("You're up to date".into());
         return;
     }
+    // a build that must not get the official releases (a port whose own changes
+    // they would undo) has an empty address in /etc/cheip/update.json
+    let url = update::manifest_url();
+    if url.is_empty() {
+        crate::appinfo::clear_remote();
+        s.set_update_available(false);
+        s.set_update_state(crate::i18n::tr("Online updates are off on this phone").into());
+        return;
+    }
     s.set_update_state("Checking…".into());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let res = update::fetch(&update::manifest_url());
+        let res = update::fetch(&url);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = weak.upgrade() else { return };
             let s = ui.global::<Sys>();

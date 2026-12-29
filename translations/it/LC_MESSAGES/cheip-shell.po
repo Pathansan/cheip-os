@@ -3906,6 +3906,10 @@ msgstr "Salvato in Musica"
 msgid "Saved in Videos"
 msgstr "Salvato in Video"
 
+#: shell/src/controller.rs:2761
+msgid "Online updates are off on this phone"
+msgstr "Gli aggiornamenti online sono disattivati su questo telefono"
+
 #: shell/src/controller.rs:889
 msgid "Couldn't take a screenshot"
 msgstr "Non sono riuscito a fare lo screenshot"
@@ -3914,51 +3918,51 @@ msgstr "Non sono riuscito a fare lo screenshot"
 msgid "Couldn't save the screenshot"
 msgstr "Non sono riuscito a salvare lo screenshot"
 
-#: shell/src/controller.rs:1904
+#: shell/src/controller.rs:1905
 msgid "Charging: Battery Saver off"
 msgstr "In carica: risparmio energetico spento"
 
-#: shell/src/controller.rs:2889
+#: shell/src/controller.rs:2899
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "App aggiornate. Lo schermo torna tra un attimo"
 
-#: shell/src/controller.rs:3042 shell/src/controller.rs:3070
+#: shell/src/controller.rs:3052 shell/src/controller.rs:3080
 msgid "The screen comes back in a moment with the new size"
 msgstr "Lo schermo torna tra un attimo con la nuova dimensione"
 
-#: shell/src/controller.rs:3575
+#: shell/src/controller.rs:3585
 msgid "Could not change it"
 msgstr "Non sono riuscito a cambiarlo"
 
-#: shell/src/controller.rs:3583
+#: shell/src/controller.rs:3593
 msgid "Android is not part of this system image"
 msgstr "Android non fa parte di questo sistema"
 
-#: shell/src/controller.rs:3588
+#: shell/src/controller.rs:3598
 msgid "Android is busy, wait a moment"
 msgstr "Android è occupato, aspetta un attimo"
 
-#: shell/src/controller.rs:3593
+#: shell/src/controller.rs:3603
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Scarico Android, circa 600 MB. Lo segui nelle notifiche"
 
-#: shell/src/controller.rs:3603
+#: shell/src/controller.rs:3613
 msgid "Starting Android"
 msgstr "Avvio Android"
 
-#: shell/src/controller.rs:3872
+#: shell/src/controller.rs:3882
 msgid "Three at most: take one off first"
 msgstr "Al massimo tre: prima togline una"
 
-#: shell/src/controller.rs:3924
+#: shell/src/controller.rs:3934
 msgid "Add the app from the Store first"
 msgstr "Prima aggiungi l'app dallo Store"
 
-#: shell/src/controller.rs:4250
+#: shell/src/controller.rs:4260
 msgid "Give the event a title"
 msgstr "Dai un titolo all'evento"
 
-#: shell/src/controller.rs:4270
+#: shell/src/controller.rs:4280
 msgid "Event deleted"
 msgstr "Evento eliminato"
 
@@ -4930,11 +4934,11 @@ msgstr "Nessuna connessione al servizio meteo. Mostro l'ultima previsione"
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Ancora nessun segnale GPS. Prova all'aperto o vicino a una finestra, poi tocca di nuovo"
 
-#: shell/src/lib.rs:144
+#: shell/src/lib.rs:147
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:145
+#: shell/src/lib.rs:148
 msgid "Mostly sunny"
 msgstr "Per lo più soleggiato"
 

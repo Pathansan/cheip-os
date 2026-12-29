@@ -3906,6 +3906,10 @@ msgstr ""
 msgid "Saved in Videos"
 msgstr ""
 
+#: shell/src/controller.rs:2761
+msgid "Online updates are off on this phone"
+msgstr ""
+
 #: shell/src/controller.rs:889
 msgid "Couldn't take a screenshot"
 msgstr "Não foi possível fazer a captura de tela"
@@ -3914,51 +3918,51 @@ msgstr "Não foi possível fazer a captura de tela"
 msgid "Couldn't save the screenshot"
 msgstr "Não foi possível salvar a captura de tela"
 
-#: shell/src/controller.rs:1904
+#: shell/src/controller.rs:1905
 msgid "Charging: Battery Saver off"
 msgstr "Carregando: Economia de bateria desativada"
 
-#: shell/src/controller.rs:2889
+#: shell/src/controller.rs:2899
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Apps atualizados. A tela volta em um instante"
 
-#: shell/src/controller.rs:3042 shell/src/controller.rs:3070
+#: shell/src/controller.rs:3052 shell/src/controller.rs:3080
 msgid "The screen comes back in a moment with the new size"
 msgstr "A tela volta em um instante com o novo tamanho"
 
-#: shell/src/controller.rs:3575
+#: shell/src/controller.rs:3585
 msgid "Could not change it"
 msgstr "Não foi possível alterar"
 
-#: shell/src/controller.rs:3583
+#: shell/src/controller.rs:3593
 msgid "Android is not part of this system image"
 msgstr "O Android não faz parte desta imagem do sistema"
 
-#: shell/src/controller.rs:3588
+#: shell/src/controller.rs:3598
 msgid "Android is busy, wait a moment"
 msgstr "O Android está ocupado, aguarde um instante"
 
-#: shell/src/controller.rs:3593
+#: shell/src/controller.rs:3603
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Baixando o Android, cerca de 600 MB. Acompanhe nas notificações"
 
-#: shell/src/controller.rs:3603
+#: shell/src/controller.rs:3613
 msgid "Starting Android"
 msgstr "Iniciando o Android"
 
-#: shell/src/controller.rs:3872
+#: shell/src/controller.rs:3882
 msgid "Three at most: take one off first"
 msgstr "No máximo três: tire um primeiro"
 
-#: shell/src/controller.rs:3924
+#: shell/src/controller.rs:3934
 msgid "Add the app from the Store first"
 msgstr "Adicione o app pela Loja primeiro"
 
-#: shell/src/controller.rs:4250
+#: shell/src/controller.rs:4260
 msgid "Give the event a title"
 msgstr "Dê um título ao evento"
 
-#: shell/src/controller.rs:4270
+#: shell/src/controller.rs:4280
 msgid "Event deleted"
 msgstr "Evento excluído"
 
@@ -4930,11 +4934,11 @@ msgstr "Sem conexão com o serviço de clima. Mostrando a última previsão"
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Ainda sem sinal de GPS. Tente ao ar livre ou perto de uma janela e toque de novo"
 
-#: shell/src/lib.rs:144
+#: shell/src/lib.rs:147
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:145
+#: shell/src/lib.rs:148
 msgid "Mostly sunny"
 msgstr "Sol com poucas nuvens"
 
