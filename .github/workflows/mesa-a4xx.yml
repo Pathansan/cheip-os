@@ -28,6 +28,7 @@ jobs:
         run: |
           mkdir src out ccache && cd src && git init -q . && git fetch -q --depth 1 https://github.com/msm8994-mainline/android_external_mesa "$COMMIT"
           git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$COMMIT"
+          git apply "$GITHUB_WORKSPACE"/devices/microsoft-cityman/mesa/*.patch
       - uses: actions/cache/restore@v4
         with:
           path: ccache

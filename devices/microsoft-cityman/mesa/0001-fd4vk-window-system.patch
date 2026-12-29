@@ -1,0 +1,301 @@
+diff --git a/src/freedreno/vulkan_a4xx/fd4vk_device.c b/src/freedreno/vulkan_a4xx/fd4vk_device.c
+index 107bb4b..822437b 100644
+--- a/src/freedreno/vulkan_a4xx/fd4vk_device.c
++++ b/src/freedreno/vulkan_a4xx/fd4vk_device.c
+@@ -25,12 +25,30 @@
+ #include "vk_common_entrypoints.h"
+ #include "ir3/ir3_compiler.h"
+ #include "util/os_misc.h"
++#ifndef VK_USE_PLATFORM_ANDROID_KHR
++#include "wsi_common_drm.h"
++#include "wsi_common_entrypoints.h"
++#define FD4VK_WSI 1
++#endif
+ 
+ static const struct vk_instance_extension_table fd4vk_instance_extensions = {
+    .KHR_get_physical_device_properties2 = true,
+    .KHR_external_fence_capabilities = true,
+    .KHR_external_semaphore_capabilities = true,
+    .KHR_external_memory_capabilities = true,
++#ifdef FD4VK_WSI
++   .KHR_surface = true,
++   .KHR_get_surface_capabilities2 = true,
++#ifdef VK_USE_PLATFORM_WAYLAND_KHR
++   .KHR_wayland_surface = true,
++#endif
++#ifdef VK_USE_PLATFORM_XCB_KHR
++   .KHR_xcb_surface = true,
++#endif
++#ifdef VK_USE_PLATFORM_XLIB_KHR
++   .KHR_xlib_surface = true,
++#endif
++#endif
+ };
+ 
+ /* Instance */
+@@ -78,6 +96,10 @@ fd4vk_CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
+    struct vk_instance_dispatch_table dispatch_table;
+    vk_instance_dispatch_table_from_entrypoints(
+       &dispatch_table, &fd4vk_instance_entrypoints, true);
++#ifdef FD4VK_WSI
++   vk_instance_dispatch_table_from_entrypoints(
++      &dispatch_table, &wsi_instance_entrypoints, false);
++#endif
+ 
+    result = vk_instance_init(&instance->vk, &fd4vk_instance_extensions,
+                              &dispatch_table, pCreateInfo, pAllocator);
+@@ -142,6 +164,10 @@ fd4vk_get_device_extensions(struct vk_device_extension_table *ext)
+       .KHR_external_memory = true,
+       .KHR_external_memory_fd = true,
+       .EXT_external_memory_dma_buf = true,
++      .EXT_image_drm_format_modifier = true,
++#ifdef FD4VK_WSI
++      .KHR_swapchain = true,
++#endif
+       /* Promoted to 1.1 */
+       .KHR_descriptor_update_template = true,
+       .KHR_maintenance2 = true,
+@@ -439,6 +465,40 @@ fd4vk_get_properties(struct fd4vk_physical_device *pdev,
+    memcpy(p->driverUUID, "fd4vk-a4xx", 10);
+ }
+ 
++#ifdef FD4VK_WSI
++static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL
++fd4vk_wsi_proc_addr(VkPhysicalDevice physicalDevice, const char *pName)
++{
++   VK_FROM_HANDLE(fd4vk_physical_device, pdev, physicalDevice);
++   return vk_instance_get_proc_addr_unchecked(pdev->vk.instance, pName);
++}
++
++static bool
++fd4vk_wsi_can_present_on_device(VkPhysicalDevice physicalDevice, int fd)
++{
++   VK_FROM_HANDLE(fd4vk_physical_device, pdev, physicalDevice);
++   return wsi_common_drm_devices_equal(fd, pdev->fd);
++}
++
++static VkResult
++fd4vk_wsi_init(struct fd4vk_physical_device *pdev)
++{
++   const struct wsi_device_options options = { .sw_device = false };
++   VkResult result = wsi_device_init(&pdev->wsi_device,
++                                     fd4vk_physical_device_to_handle(pdev),
++                                     fd4vk_wsi_proc_addr,
++                                     &pdev->vk.instance->alloc, -1, NULL,
++                                     &options);
++   if (result != VK_SUCCESS)
++      return result;
++
++   pdev->wsi_device.supports_modifiers = true;
++   pdev->wsi_device.can_present_on_device = fd4vk_wsi_can_present_on_device;
++   pdev->vk.wsi_device = &pdev->wsi_device;
++   return VK_SUCCESS;
++}
++#endif
++
+ static VkResult
+ fd4vk_physical_device_try_create(struct vk_instance *vk_instance,
+                                  struct _drmDevice *drm_device,
+@@ -525,6 +585,10 @@ fd4vk_physical_device_try_create(struct vk_instance *vk_instance,
+    struct vk_physical_device_dispatch_table dispatch_table;
+    vk_physical_device_dispatch_table_from_entrypoints(
+       &dispatch_table, &fd4vk_physical_device_entrypoints, true);
++#ifdef FD4VK_WSI
++   vk_physical_device_dispatch_table_from_entrypoints(
++      &dispatch_table, &wsi_physical_device_entrypoints, false);
++#endif
+ 
+    struct vk_device_extension_table exts;
+    struct vk_features features;
+@@ -543,6 +607,17 @@ fd4vk_physical_device_try_create(struct vk_instance *vk_instance,
+ 
+    pdev->vk.supported_sync_types = pdev->sync_types;
+ 
++#ifdef FD4VK_WSI
++   result = fd4vk_wsi_init(pdev);
++   if (result != VK_SUCCESS) {
++      vk_physical_device_finish(&pdev->vk);
++      ir3_compiler_destroy(pdev->compiler);
++      fd_device_del(dev);
++      vk_free(&instance->vk.alloc, pdev);
++      return result;
++   }
++#endif
++
+    *out = &pdev->vk;
+    return VK_SUCCESS;
+ }
+@@ -553,6 +628,10 @@ fd4vk_physical_device_destroy(struct vk_physical_device *vk_pdev)
+    struct fd4vk_physical_device *pdev =
+       container_of(vk_pdev, struct fd4vk_physical_device, vk);
+ 
++#ifdef FD4VK_WSI
++   pdev->vk.wsi_device = NULL;
++   wsi_device_finish(&pdev->wsi_device, &pdev->vk.instance->alloc);
++#endif
+    vk_physical_device_finish(&pdev->vk);
+    ir3_compiler_destroy(pdev->compiler);
+    fd_device_del(pdev->dev);
+@@ -637,6 +716,10 @@ fd4vk_CreateDevice(VkPhysicalDevice physicalDevice,
+       &dispatch_table, &vk_cmd_enqueue_unless_primary_device_entrypoints, true);
+    vk_device_dispatch_table_from_entrypoints(
+       &dispatch_table, &fd4vk_device_entrypoints, false);
++#ifdef FD4VK_WSI
++   vk_device_dispatch_table_from_entrypoints(
++      &dispatch_table, &wsi_device_entrypoints, false);
++#endif
+ 
+    result = vk_device_init(&device->vk, &pdev->vk, &dispatch_table,
+                            pCreateInfo, pAllocator);
+diff --git a/src/freedreno/vulkan_a4xx/fd4vk_image.c b/src/freedreno/vulkan_a4xx/fd4vk_image.c
+index cc677e1..e0cf8eb 100644
+--- a/src/freedreno/vulkan_a4xx/fd4vk_image.c
++++ b/src/freedreno/vulkan_a4xx/fd4vk_image.c
+@@ -288,6 +288,16 @@ fd4vk_buffer_features(VkFormat vk_format)
+    return f;
+ }
+ 
++/* Formats a DRM format modifier is offered for: single-plane colour */
++static bool
++fd4vk_modifier_format(VkFormat format)
++{
++   return fd4vk_image_features(format) &&
++          !vk_format_is_depth_or_stencil(format) &&
++          !vk_format_is_compressed(format) &&
++          vk_format_get_plane_count(format) == 1;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ fd4vk_GetPhysicalDeviceFormatProperties2(VkPhysicalDevice physicalDevice,
+                                          VkFormat format,
+@@ -312,6 +322,23 @@ fd4vk_GetPhysicalDeviceFormatProperties2(VkPhysicalDevice physicalDevice,
+          p->bufferFeatures = buffer;
+          break;
+       }
++      case VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT: {
++         VkDrmFormatModifierPropertiesListEXT *list = (void *)ext;
++         VK_OUTARRAY_MAKE_TYPED(VkDrmFormatModifierPropertiesEXT, out,
++                                list->pDrmFormatModifierProperties,
++                                &list->drmFormatModifierCount);
++         if (fd4vk_modifier_format(format)) {
++            vk_outarray_append_typed(VkDrmFormatModifierPropertiesEXT, &out, m) {
++               *m = (VkDrmFormatModifierPropertiesEXT) {
++                  .drmFormatModifier = DRM_FORMAT_MOD_LINEAR,
++                  .drmFormatModifierPlaneCount = 1,
++                  .drmFormatModifierTilingFeatures =
++                     (VkFormatFeatureFlags)(image & 0xffffffffu),
++               };
++            }
++         }
++         break;
++      }
+       default:
+          break;
+       }
+@@ -331,8 +358,14 @@ fd4vk_GetPhysicalDeviceImageFormatProperties2(
+ 
+    if (!f)
+       return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-   if (info->tiling == VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT)
+-      return VK_ERROR_FORMAT_NOT_SUPPORTED;
++   if (info->tiling == VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT) {
++      const VkPhysicalDeviceImageDrmFormatModifierInfoEXT *mod =
++         vk_find_struct_const(info->pNext,
++                              PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT);
++      if (!mod || mod->drmFormatModifier != DRM_FORMAT_MOD_LINEAR ||
++          info->type != VK_IMAGE_TYPE_2D || !fd4vk_modifier_format(info->format))
++         return VK_ERROR_FORMAT_NOT_SUPPORTED;
++   }
+ 
+    VkImageUsageFlags usage = info->usage;
+    if ((usage & VK_IMAGE_USAGE_SAMPLED_BIT) &&
+@@ -567,6 +600,21 @@ fd4vk_CreateImage(VkDevice _device, const VkImageCreateInfo *pCreateInfo,
+ 
+    fd4vk_image_layout(image);
+ 
++   if (pCreateInfo->tiling == VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT) {
++      image->vk.drm_format_mod = DRM_FORMAT_MOD_LINEAR;
++      /* An imported buffer brings its own pitch */
++      const VkImageDrmFormatModifierExplicitCreateInfoEXT *explicit_mod =
++         vk_find_struct_const(pCreateInfo->pNext,
++                              IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT);
++      if (explicit_mod) {
++         VkResult result = fd4vk_image_set_gralloc_layout(image, explicit_mod);
++         if (result != VK_SUCCESS) {
++            vk_image_destroy(&device->vk, pAllocator, &image->vk);
++            return vk_error(device, result);
++         }
++      }
++   }
++
+    /* Gralloc buffers: their pitch, then their memory */
+    if (vk_image_is_android_native_buffer(&image->vk)) {
+       VkImageDrmFormatModifierExplicitCreateInfoEXT eci;
+@@ -683,6 +731,17 @@ fd4vk_BindImageMemory2(VkDevice _device, uint32_t count,
+       VK_FROM_HANDLE(fd4vk_image, image, pBindInfos[i].image);
+       VK_FROM_HANDLE(fd4vk_device_memory, mem, pBindInfos[i].memory);
+ 
++#ifndef VK_USE_PLATFORM_ANDROID_KHR
++      /* An app's own image bound to a swapchain's memory */
++      const VkBindImageMemorySwapchainInfoKHR *swapchain =
++         vk_find_struct_const(pBindInfos[i].pNext,
++                              BIND_IMAGE_MEMORY_SWAPCHAIN_INFO_KHR);
++      if (swapchain && swapchain->swapchain != VK_NULL_HANDLE) {
++         mem = fd4vk_device_memory_from_handle(wsi_common_get_memory(
++            swapchain->swapchain, swapchain->imageIndex));
++      }
++#endif
++
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+       /* Swapchain images with deferred allocation get their gralloc buffer
+        * here, with no memory: import it as at creation */
+@@ -753,6 +812,15 @@ fd4vk_BindImageMemory2(VkDevice _device, uint32_t count,
+    return VK_SUCCESS;
+ }
+ 
++VKAPI_ATTR VkResult VKAPI_CALL
++fd4vk_GetImageDrmFormatModifierPropertiesEXT(
++   VkDevice _device, VkImage _image,
++   VkImageDrmFormatModifierPropertiesEXT *pProperties)
++{
++   pProperties->drmFormatModifier = DRM_FORMAT_MOD_LINEAR;
++   return VK_SUCCESS;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ fd4vk_GetImageSubresourceLayout2KHR(VkDevice _device, VkImage _image,
+                                     const VkImageSubresource2KHR *pSubresource,
+diff --git a/src/freedreno/vulkan_a4xx/fd4vk_private.h b/src/freedreno/vulkan_a4xx/fd4vk_private.h
+index efa05ad..c8738bd 100644
+--- a/src/freedreno/vulkan_a4xx/fd4vk_private.h
++++ b/src/freedreno/vulkan_a4xx/fd4vk_private.h
+@@ -24,6 +24,7 @@
+ #include "vk_sync.h"
+ #include "vk_util.h"
+ #include "vk_ycbcr_conversion.h"
++#include "wsi_common.h"
+ 
+ #include "util/list.h"
+ #include "util/u_dynarray.h"
+@@ -77,6 +78,9 @@ struct fd4vk_physical_device {
+ 
+    struct vk_sync_type syncobj_type;
+    const struct vk_sync_type *sync_types[2];
++
++   /* Window system: swapchains of linear dma-bufs */
++   struct wsi_device wsi_device;
+ };
+ 
+ /* Queues of the one family: Android's UI renderer requires two */
+diff --git a/src/freedreno/vulkan_a4xx/meson.build b/src/freedreno/vulkan_a4xx/meson.build
+index 7e4a79d..96125ab 100644
+--- a/src/freedreno/vulkan_a4xx/meson.build
++++ b/src/freedreno/vulkan_a4xx/meson.build
+@@ -36,6 +36,7 @@ libvulkan_freedreno_a4xx = shared_library(
+     idep_vulkan_runtime,
+     idep_nir,
+     idep_vulkan_wsi_defines,
++    idep_vulkan_wsi,
+     idep_mesautil,
+   ],
+   c_args : [no_override_init_args],
