@@ -1,0 +1,102 @@
+#!/bin/sh
+# Lumia 950 XL: copy ADSP and modem firmware from the phone's own Windows
+# MainOS partition once, read-only. Zero vendor blobs live in the repository.
+#
+# Verified Windows System32 filenames (from qcsubsys_ffu8994.inf and ELF headers):
+#   qcadsp8994.mbn   - ADSP unified ELF32 (relocatable, 24 MiB -> adsp_mem)
+#   qcdsp1v28994.mbn - MBA single-PT_LOAD ELF32 wrapping signed MBN v3 MBA
+#   qcdsp28994.mbn   - MPSS unified ELF32 (relocatable, 90 MiB -> mpss_mem)
+#   qccpe8994.mbn    - optional WCD9330 CPE firmware (copied if present)
+#   0A2140*.dcc, 0AEACA*.dcc - settings of the front and the rear camera sensor
+#   qcvss8994.mbn    - video decoder (kernel 7.3)
+#   *_cal_8994.acdb  - tuning of the speakers, microphones and calls (kernel 7.3)
+
+FW=/lib/firmware/qcom/msm8994/cityman
+DONE=/var/lib/cheip/cityman-subsys-fw
+
+CAMDONE=/var/lib/cheip/cityman-camera-fw
+
+CAL=/var/lib/cheip/cityman-cal
+[ -e "$DONE" ] && [ -e "$CAMDONE" ] && [ -e "$CAL/done" ] && exit 0
+
+# what cityman-sound loads, after acdb.rc of the LineageOS port (giannoccarol).
+# The devices and apps are the ones in the databases of Windows: play 0x11134,
+# record 0x11135; earpiece 7, loudspeaker 14, headphones 10; the microphone for
+# the ear 4, for the loudspeaker 11, of the headset 8
+tuning() {
+	t() { /usr/libexec/cheip/cityman-acdbtool "$1" "$2" $3 "$CAL/$4.new" && mv "$CAL/$4.new" "$CAL/$4"; }
+	mkdir -p "$CAL"
+	t "$1" adm-topologies "" adm-topologies.bin
+	t "$1" asm-topologies "" asm-topologies.bin
+	t "$1" asm-cal "0 0x11134" asm-playback.bin
+	t "$1" asm-cal "1 0x11135" asm-record.bin
+	t "$1" adm-cal "22 14 48000 0x11134" speaker.bin
+	t "$1" adm-cal "2 10 48000 0x11134" headphones.bin
+	t "$1" adm-cal "3 4 48000 0x11135" mic.bin
+	t "$1" adm-cal "3 8 48000 0x11135" headset-mic.bin
+	t "$1" voice-cal "4 7 0" voice-earpiece.bin
+	t "$1" voice-cal "11 14 0" voice-speaker.bin
+	t "$1" voice-cal "8 10 0" voice-headset.bin
+	t "$1" voice-cal "4 10 0" voice-headphones.bin
+	rm -f "$CAL"/*.new; touch "$CAL/done"
+}
+
+part() {
+	for u in /sys/class/block/mmcblk*p*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2>/dev/null; then
+			echo "/dev/$(basename "$(dirname "$u")")"
+			return
+		fi
+	done
+}
+
+DEV=$(part MainOS)
+[ -b "$DEV" ] || exit 0
+
+M=$(mktemp -d) || exit 0
+modprobe ntfs3 2>/dev/null
+if mount -t ntfs3 -o ro "$DEV" "$M"; then
+	mkdir -p "$FW"
+	ok=1
+	for name in qcadsp8994.mbn qcdsp1v28994.mbn qcdsp28994.mbn; do
+		if [ ! -s "$FW/$name" ]; then
+			src=$(find "$M/Windows/System32" -maxdepth 3 -iname "$name" -type f 2>/dev/null | head -n 1)
+			if [ -n "$src" ] && cp "$src" "$FW/$name.new" && mv "$FW/$name.new" "$FW/$name"; then
+				:
+			else
+				rm -f "$FW/$name.new"
+				ok=0
+			fi
+		fi
+	done
+	# Optional WCD9330 CPE firmware for future voice/codec work
+	if [ ! -s "$FW/qccpe8994.mbn" ]; then
+		src=$(find "$M/Windows/System32" -maxdepth 3 -iname qccpe8994.mbn -type f 2>/dev/null | head -n 1)
+		[ -n "$src" ] && cp "$src" "$FW/qccpe8994.mbn.new" && mv "$FW/qccpe8994.mbn.new" "$FW/qccpe8994.mbn"
+		rm -f "$FW/qccpe8994.mbn.new"
+	fi
+	if [ ! -e "$CAMDONE" ]; then
+		cam=1
+		for src in "$M"/Windows/System32/Drivers/0A2140*.dcc "$M"/Windows/System32/Drivers/0AEACA*.dcc; do
+			[ -s "$src" ] || continue
+			cp "$src" "$FW/dcc.new" && mv "$FW/dcc.new" "$FW/${src##*/}" || cam=0
+		done
+		rm -f "$FW/dcc.new"
+		if [ "$cam" -eq 1 ]; then
+			mkdir -p /var/lib/cheip
+			touch "$CAMDONE"
+		fi
+	fi
+	if [ ! -s "$FW/qcvss8994.mbn" ]; then
+		cp "$M/Windows/System32/qcvss8994.mbn" "$FW/qcvss8994.mbn.new" && mv "$FW/qcvss8994.mbn.new" "$FW/qcvss8994.mbn"
+		rm -f "$FW/qcvss8994.mbn.new"
+	fi
+	[ -e "$CAL/done" ] || [ ! -e "$M/Windows/System32/Handset_cal_8994.acdb" ] || tuning "$M/Windows/System32"
+	umount "$M"
+	if [ "$ok" -eq 1 ]; then
+		mkdir -p /var/lib/cheip
+		touch "$DONE"
+	fi
+fi
+rmdir "$M" 2>/dev/null
+exit 0

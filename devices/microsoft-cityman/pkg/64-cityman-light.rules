@@ -1,0 +1,4 @@
+# The light sensor starts with its shortest measurement (steps of 9 lux, zero in
+# a dim room, and it sees lamps flicker). A tenth of a second gives steps of a
+# quarter lux and the same upper end.
+ACTION!="remove", SUBSYSTEM=="iio", ATTR{name}=="apds9930", ATTR{in_intensity0_integration_time}="0.101010"

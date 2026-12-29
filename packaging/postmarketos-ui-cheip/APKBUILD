@@ -9,7 +9,9 @@ pkgdesc="Cheip OS: interfaccia leggera per telefoni con 1 GB di RAM"
 url="https://cheipstudio.org"
 arch="noarch"
 license="GPL-3.0-or-later"
-depends="cheip-shell networkmanager networkmanager-wifi wpa_supplicant waydroid webkit2gtk-6.0 py3-gobject3 gtk4.0 adwaita-icon-theme xdg-desktop-portal"
+depends="cheip-shell networkmanager networkmanager-wifi wpa_supplicant waydroid xclip webkit2gtk-6.0 py3-gobject3 gtk4.0 adwaita-icon-theme xdg-desktop-portal"
+# xclip: asked for by name since 23/12, when the other package offering the xclip
+# command to Waydroid (wl-clipboard-x11) could not be installed any more
 # The browser is Cheip Web (WebKit 6, GTK 4): light, mobile pages, one process
 install="$pkgname.post-install"
 # Repository OTA firmato e chiave pubblica per verificarlo

@@ -1,0 +1,31 @@
+{
+  "name": "Lumia 950 XL",
+  "codename": "microsoft-cityman",
+  "arch": "aarch64",
+  "chip": "Snapdragon 810 (MSM8994)",
+  "ram": "3 GB",
+  "pmos_device": "microsoft-cityman",
+  "status": "port",
+  "maintainer": "Pathansan",
+  "works": [
+    "display",
+    "touch",
+    "gpu",
+    "wifi",
+    "battery",
+    "usb",
+    "storage",
+    "bluetooth",
+    "charging",
+    "rotation",
+    "audio",
+    "modem",
+    "camera",
+    "suspend"
+  ],
+  "missing": [
+    "gps"
+  ],
+  "install": "lumia-sd",
+  "notes": "Started on an RM-1085. Linux 7.3 of giannoccarol/linux (lineage-24-cityman) plus patches: display, touch, GPU, Wi-Fi, 4G data, loudspeaker, cameras with video, deep sleep (about 4 mA), charging. Calls, SMS and Bluetooth sound are not tried yet. Boots from microSD through BootShim and the arm64 UEFI of Lumia950XLPkg, with systemd-boot. See README.md."
+}

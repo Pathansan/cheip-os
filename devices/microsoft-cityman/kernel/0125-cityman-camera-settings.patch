@@ -1,0 +1,380 @@
+Lumia 950 XL: the cameras need their maker's settings, and faster buffers
+
+Out of reset both sensors drop the darker parts of a picture to black, the
+more so the higher the gain: purple blocks at the front, nothing recognisable
+at the back. The settings that cure it are in the camera files of the phone's
+own Windows, one for each sensor and revision. Read them from a copy in
+/lib/firmware/qcom/msm8994/cityman (put there by cityman-firmware.start) and
+write them after each power up. Without the file the camera works as before.
+
+- the exposure limit follows the picture size, it stayed at the one of the
+  size before;
+- the small pictures come 30 times a second instead of 70: more than twice
+  the light for the preview;
+- a photo starts with the exposure its preview ended with;
+- camss: cached buffers for programs that ask for them. The software ISP reads
+  the pictures with the CPU. Rear 20 MP: 1 picture a second before, 6 now.
+
+Checked on the phone: both cameras give a clean picture in both sizes.
+---
+--- a/drivers/media/i2c/cityman-cam.c
++++ b/drivers/media/i2c/cityman-cam.c
+@@ -10,10 +10,17 @@
+  * What was found by trying, not in the sensors' own limit registers:
+  * - front: the lowest bit of the video pixel clock divider is ignored
+  * - front: a line is @hpad pixels longer than the size asked for
++ *
++ * Neither works properly as it comes out of reset: the darker parts of the
++ * picture drop to black, the more so the higher the gain. The maker's settings
++ * that cure this are in the camera files of the phone's own Windows, one for
++ * each sensor and revision (0A214000.dcc: maker, model, revision). They are
++ * not part of this driver; it reads them from a copy of that file.
+  */
+ 
+ #include <linux/clk.h>
+ #include <linux/delay.h>
++#include <linux/firmware.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
+@@ -21,6 +28,7 @@
+ #include <linux/property.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/unaligned.h>
+ #include <media/v4l2-cci.h>
+ #include <media/v4l2-ctrls.h>
+ #include <media/v4l2-device.h>
+@@ -28,6 +36,7 @@
+ #include <media/v4l2-subdev.h>
+ 
+ #define REG_MODEL_ID		CCI_REG16(0x0000)
++#define REG_REVISION		CCI_REG8(0x0002)
+ #define REG_MODE_SELECT		CCI_REG8(0x0100)
+ #define REG_ORIENTATION		CCI_REG8(0x0101)
+ #define REG_SOFTWARE_RESET	CCI_REG8(0x0103)
+@@ -67,6 +76,18 @@
+ /* The gain control is linear, in steps of 1/256 */
+ #define GAIN_ONE		256
+ 
++/*
++ * Camera file: a list of sections, then the sections. Section 0 holds the
++ * settings, a big endian register address and a value each, closed by zeros.
++ */
++#define SETUP_DIR		"qcom/msm8994/cityman/"
++#define SETUP_NUM_SECTIONS	0x34
++#define SETUP_SECTIONS		0x38
++#define SETUP_SECTION_SIZE	6
++#define SETUP_ENTRY_SIZE	3
++/* what the bus takes at once, less the register address */
++#define SETUP_BURST		8
++
+ struct cityman_cam_mode {
+ 	u32 width;
+ 	u32 height;
+@@ -91,6 +112,8 @@ struct cityman_cam_model {
+ 	u32 hpad;
+ 	const struct cci_reg_sequence *clocks;
+ 	unsigned int num_clocks;
++	const u16 *setup_skip;		/* settings of the camera file to leave out */
++	unsigned int num_setup_skip;
+ 	const struct cityman_cam_mode *modes;
+ 	unsigned int num_modes;
+ };
+@@ -134,6 +157,14 @@ static const struct cityman_cam_mode rea
+ 	{ 1328, 1004, 4 },
+ };
+ 
++/*
++ * - the order of the lanes: Windows swaps them, the device tree does not
++ * - 0x3a22: needs a window for each picture size, no picture comes without
++ */
++static const u16 rear_setup_skip[] = {
++	0x50b8, 0x50b9, 0x50ba, 0x50bb, 0x3a22,
++};
++
+ static const struct cityman_cam_model front_model = {
+ 	.name = "cityman-front",
+ 	.id = 0x2140,
+@@ -175,6 +206,8 @@ static const struct cityman_cam_model re
+ 	.gain_code_step = 1,
+ 	.clocks = rear_clocks,
+ 	.num_clocks = ARRAY_SIZE(rear_clocks),
++	.setup_skip = rear_setup_skip,
++	.num_setup_skip = ARRAY_SIZE(rear_setup_skip),
+ 	.modes = rear_modes,
+ 	.num_modes = ARRAY_SIZE(rear_modes),
+ };
+@@ -194,11 +227,17 @@ struct cityman_cam {
+ 	struct v4l2_subdev sd;
+ 	struct media_pad pad;
+ 	struct regmap *regmap;
++	u8 *setup;		/* section 0 of the camera file */
++	size_t setup_size;
++	bool setup_missing;
++	bool setup_done;	/* since the last power up */
++	u8 revision;
+ 	struct clk *clk;
+ 	struct gpio_desc *reset;
+ 	struct regulator_bulk_data supplies[ARRAY_SIZE(cityman_cam_supplies)];
+ 	struct v4l2_ctrl_handler ctrls;
+ 	struct v4l2_ctrl *exposure;
++	struct v4l2_ctrl *gain;
+ 	struct v4l2_ctrl *vblank;
+ 	struct v4l2_ctrl *hblank;
+ 	struct v4l2_ctrl *hflip;
+@@ -230,6 +269,36 @@ static u32 cityman_cam_gain_code(const s
+ 	return min(code, m->gain_code_max) / m->gain_code_step * m->gain_code_step;
+ }
+ 
++/*
++ * The default is where the last picture ended, exposure and gain: a photo
++ * follows its preview, and has no time to find them again.
++ */
++static int cityman_cam_limit_exposure(struct cityman_cam *cam, u32 frame_length)
++{
++	s64 max = frame_length - cam->model->exposure_margin;
++	struct v4l2_ctrl *gain = cam->gain;
++	int ret;
++
++	ret = __v4l2_ctrl_modify_range(gain, gain->minimum, gain->maximum,
++				       gain->step, gain->cur.val);
++	if (ret)
++		return ret;
++
++	return __v4l2_ctrl_modify_range(cam->exposure, 1, max, 1,
++					min_t(s64, cam->exposure->cur.val, max));
++}
++
++/*
++ * The small pictures could come 70 times a second. 30 leave more than twice
++ * the time for the light.
++ */
++static u32 cityman_cam_def_vblank(const struct cityman_cam_model *m, u32 height)
++{
++	u32 lines = div_u64(m->pixel_rate, m->line_length * 30);
++
++	return max(m->min_vblank, lines > height ? lines - height : 0);
++}
++
+ static int cityman_cam_set_ctrl(struct v4l2_ctrl *ctrl)
+ {
+ 	struct cityman_cam *cam = container_of(ctrl->handler, struct cityman_cam, ctrls);
+@@ -242,10 +311,7 @@ static int cityman_cam_set_ctrl(struct v
+ 	fmt = v4l2_subdev_state_get_format(state, 0);
+ 
+ 	if (ctrl->id == V4L2_CID_VBLANK) {
+-		s64 max = fmt->height + ctrl->val - cam->model->exposure_margin;
+-
+-		ret = __v4l2_ctrl_modify_range(cam->exposure, 1, max, 1,
+-					       min_t(s64, cam->exposure->default_value, max));
++		ret = cityman_cam_limit_exposure(cam, fmt->height + ctrl->val);
+ 		if (ret)
+ 			return ret;
+ 	}
+@@ -309,9 +375,9 @@ static int cityman_cam_init_ctrls(struct
+ 	cam->vblank = v4l2_ctrl_new_std(h, ops, V4L2_CID_VBLANK, m->min_vblank,
+ 					0xffff - m->height, 1, m->min_vblank);
+ 	cam->exposure = v4l2_ctrl_new_std(h, ops, V4L2_CID_EXPOSURE, 1, max, 1, max / 2);
+-	v4l2_ctrl_new_std(h, ops, V4L2_CID_ANALOGUE_GAIN, GAIN_ONE,
+-			  GAIN_ONE * m->gain_base / (m->gain_base - m->gain_code_max),
+-			  1, GAIN_ONE);
++	cam->gain = v4l2_ctrl_new_std(h, ops, V4L2_CID_ANALOGUE_GAIN, GAIN_ONE,
++				      GAIN_ONE * m->gain_base / (m->gain_base - m->gain_code_max),
++				      1, GAIN_ONE);
+ 	cam->hflip = v4l2_ctrl_new_std(h, ops, V4L2_CID_HFLIP, 0, 1, 1, 0);
+ 	if (cam->hflip)
+ 		cam->hflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
+@@ -374,6 +440,7 @@ static int cityman_cam_set_fmt(struct v4
+ 	const struct cityman_cam_mode *mode;
+ 	struct v4l2_mbus_framefmt *fmt = &format->format;
+ 	struct v4l2_rect *crop;
++	u32 vblank;
+ 	int ret;
+ 
+ 	if (format->which == V4L2_SUBDEV_FORMAT_ACTIVE && v4l2_subdev_is_streaming(sd))
+@@ -405,12 +472,18 @@ static int cityman_cam_set_fmt(struct v4
+ 	if (ret)
+ 		return ret;
+ 
++	vblank = cityman_cam_def_vblank(m, mode->height);
+ 	ret = __v4l2_ctrl_modify_range(cam->vblank, m->min_vblank,
+-				       0xffff - mode->height, 1, m->min_vblank);
++				       0xffff - mode->height, 1, vblank);
+ 	if (ret)
+ 		return ret;
+ 
+-	return __v4l2_ctrl_s_ctrl(cam->vblank, m->min_vblank);
++	ret = __v4l2_ctrl_s_ctrl(cam->vblank, vblank);
++	if (ret)
++		return ret;
++
++	/* also when the blanking is the same as before: the height is not */
++	return cityman_cam_limit_exposure(cam, mode->height + vblank);
+ }
+ 
+ static int cityman_cam_get_selection(struct v4l2_subdev *sd,
+@@ -446,6 +519,107 @@ static int cityman_cam_init_state(struct
+ 	return cityman_cam_set_fmt(sd, state, &format);
+ }
+ 
++static int cityman_cam_load_setup(struct cityman_cam *cam, struct device *dev)
++{
++	const struct firmware *fw;
++	size_t pos, size, i;
++	char name[64];
++	int ret;
++
++	snprintf(name, sizeof(name), SETUP_DIR "0A%04X%02X.dcc",
++		 cam->model->id, cam->revision);
++
++	ret = firmware_request_nowarn(&fw, name, dev);
++	if (ret) {
++		dev_warn(dev, "%s is missing, dark parts of the picture will be black\n",
++			 name);
++		return ret;
++	}
++
++	ret = -EINVAL;
++	if (fw->size < SETUP_SECTIONS)
++		goto out;
++
++	i = get_unaligned_le32(fw->data + SETUP_NUM_SECTIONS);
++	if (i > (fw->size - SETUP_SECTIONS) / SETUP_SECTION_SIZE)
++		goto out;
++
++	pos = SETUP_SECTIONS + i * SETUP_SECTION_SIZE;
++	for (const u8 *s = fw->data + SETUP_SECTIONS; i; i--, s += SETUP_SECTION_SIZE) {
++		size = get_unaligned_be32(s + 2);
++		if (size > fw->size - pos)
++			goto out;
++		if (!get_unaligned_be16(s))
++			break;
++		pos += size;
++	}
++	if (!i)
++		goto out;
++
++	cam->setup = devm_kmemdup(dev, fw->data + pos, size, GFP_KERNEL);
++	cam->setup_size = size;
++	ret = cam->setup ? 0 : -ENOMEM;
++out:
++	if (ret)
++		dev_err(dev, "%s: no settings: %d\n", name, ret);
++	release_firmware(fw);
++
++	return ret;
++}
++
++static bool cityman_cam_skip(const struct cityman_cam_model *m, u16 reg)
++{
++	for (unsigned int i = 0; i < m->num_setup_skip; i++)
++		if (m->setup_skip[i] == reg)
++			return true;
++
++	return false;
++}
++
++static int cityman_cam_setup(struct cityman_cam *cam, struct device *dev)
++{
++	u8 buf[SETUP_BURST];
++	size_t pos = 0;
++	int ret;
++
++	if (cam->setup_done || cam->setup_missing)
++		return 0;
++
++	if (!cam->setup && cityman_cam_load_setup(cam, dev)) {
++		cam->setup_missing = true;
++		return 0;
++	}
++
++	while (pos + SETUP_ENTRY_SIZE <= cam->setup_size) {
++		u16 reg = get_unaligned_be16(cam->setup + pos);
++		unsigned int n = 0;
++
++		if (!reg)
++			break;
++
++		if (cityman_cam_skip(cam->model, reg)) {
++			pos += SETUP_ENTRY_SIZE;
++			continue;
++		}
++
++		do {
++			buf[n++] = cam->setup[pos + 2];
++			pos += SETUP_ENTRY_SIZE;
++		} while (n < SETUP_BURST &&
++			 pos + SETUP_ENTRY_SIZE <= cam->setup_size &&
++			 get_unaligned_be16(cam->setup + pos) == reg + n &&
++			 !cityman_cam_skip(cam->model, reg + n));
++
++		ret = regmap_bulk_write(cam->regmap, reg, buf, n);
++		if (ret)
++			return ret;
++	}
++
++	cam->setup_done = true;
++
++	return 0;
++}
++
+ static int cityman_cam_enable_streams(struct v4l2_subdev *sd,
+ 				      struct v4l2_subdev_state *state,
+ 				      u32 pad, u64 streams)
+@@ -462,6 +636,10 @@ static int cityman_cam_enable_streams(st
+ 	if (ret)
+ 		return ret;
+ 
++	ret = cityman_cam_setup(cam, &client->dev);
++	if (ret)
++		goto err;
++
+ 	cci_write(cam->regmap, REG_EXTCLK_MHZ, 0x0999, &ret);	/* 9.6 */
+ 	cci_write(cam->regmap, REG_DATA_FORMAT, 0x0a0a, &ret);
+ 	cci_write(cam->regmap, REG_LANE_MODE, m->lanes - 1, &ret);
+@@ -579,6 +757,7 @@ static int cityman_cam_power_off(struct
+ {
+ 	struct cityman_cam *cam = to_cam(dev_get_drvdata(dev));
+ 
++	cam->setup_done = false;
+ 	gpiod_set_value_cansleep(cam->reset, 1);
+ 	clk_disable_unprepare(cam->clk);
+ 	usleep_range(5000, 6000);
+@@ -617,7 +796,7 @@ static int cityman_cam_probe(struct i2c_
+ 	struct device *dev = &client->dev;
+ 	struct cityman_cam *cam;
+ 	unsigned int i;
+-	u64 id;
++	u64 id, revision;
+ 	int ret;
+ 
+ 	cam = devm_kzalloc(dev, sizeof(*cam), GFP_KERNEL);
+@@ -666,6 +845,7 @@ static int cityman_cam_probe(struct i2c_
+ 		return dev_err_probe(dev, ret, "failed to power up\n");
+ 
+ 	ret = cci_read(cam->regmap, REG_MODEL_ID, &id, NULL);
++	cci_read(cam->regmap, REG_REVISION, &revision, &ret);
+ 	if (!ret && id != cam->model->id)
+ 		ret = -ENXIO;
+ 	if (ret) {
+@@ -673,6 +853,8 @@ static int cityman_cam_probe(struct i2c_
+ 		goto err_power;
+ 	}
+ 
++	cam->revision = revision;
++
+ 	ret = cityman_cam_init_ctrls(cam);
+ 	if (ret)
+ 		goto err_power;
+--- a/drivers/media/platform/qcom/camss/camss-video.c
++++ b/drivers/media/platform/qcom/camss/camss-video.c
+@@ -726,6 +726,8 @@ int msm_video_register(struct camss_vide
+ 	q->ops = &msm_video_vb2_q_ops;
+ 	q->type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+ 	q->io_modes = VB2_DMABUF | VB2_MMAP | VB2_READ;
++	/* cached buffers for those who ask: the software ISP reads them */
++	q->allow_cache_hints = 1;
+ 	q->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
+ 	q->buf_struct_size = sizeof(struct camss_buffer);
+ 	q->dev = video->camss->dev;

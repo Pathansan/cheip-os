@@ -1,0 +1,199 @@
+Lumia 950 XL: vibration
+
+PMI8994 haptics block (SPMI slave 3, 0xc000) with an ERM motor, as an input
+device with FF_RUMBLE. The voltage limit is the one the firmware sets.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -451,6 +451,11 @@
+  */
+ &spmi_bus {
+ 	pmic@3 {
++		haptics@c000 {
++			compatible = "qcom,pmi8994-haptics";
++			reg = <0xc000>;
++		};
++
+ 		led-controller@d300 {
+ 			compatible = "qcom,pmi8994-flash-led";
+ 			reg = <0xd300>;
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -23,6 +23,14 @@
+ 	  To compile this driver as a module, choose M here: the module
+ 	  will be called 88pm860x_onkey.
+ 
++config INPUT_PMI8994_HAPTICS
++	tristate "Qualcomm PMI8994 vibration motor"
++	depends on MFD_SPMI_PMIC || COMPILE_TEST
++	select INPUT_FF_MEMLESS
++	help
++	  The vibration motor on the haptics block of the PMI8994, as in the
++	  Microsoft Lumia 950 XL.
++
+ config INPUT_88PM80X_ONKEY
+ 	tristate "88PM80x ONKEY support"
+ 	depends on MFD_88PM800
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -93,3 +93,4 @@
+ obj-$(CONFIG_INPUT_XEN_KBDDEV_FRONTEND)	+= xen-kbdfront.o
+ obj-$(CONFIG_INPUT_YEALINK)		+= yealink.o
+ obj-$(CONFIG_INPUT_IDEAPAD_SLIDEBAR)	+= ideapad_slidebar.o
++obj-$(CONFIG_INPUT_PMI8994_HAPTICS)	+= pmi8994-haptics.o
+--- a/drivers/input/misc/pmi8994-haptics.c
++++ b/drivers/input/misc/pmi8994-haptics.c
+@@ -0,0 +1,153 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Vibration motor on the haptics block of the Qualcomm PMI8994.
++ *
++ * For a plain motor (ERM) driven at a constant voltage. What the motor needs
++ * (its kind, voltage and current limit) is taken as the firmware left it, and
++ * the driver never goes above that voltage.
++ *
++ * Registers: qpnp-haptic.c of Qualcomm's 3.10 kernel.
++ */
++#include <linux/bits.h>
++#include <linux/input.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regmap.h>
++#include <linux/workqueue.h>
++
++#define HAP_EN		0x46
++#define  HAP_ON		BIT(7)
++#define HAP_ACTUATOR	0x4c
++#define  ACTUATOR_ERM	1
++#define HAP_PLAY_MODE	0x4e	/* bits 5:4, 0: the voltage of HAP_VMAX */
++#define HAP_VMAX	0x51	/* bits 5:1, 116 mV each */
++#define  VMAX_STEP	BIT(1)
++#define  VMAX_MASK	GENMASK(5, 1)
++#define  VMAX_WEAKEST	(10 * VMAX_STEP)	/* 1.2 V, less does not turn it */
++#define HAP_PLAY	0x70
++#define  PLAY_ON	BIT(7)
++
++struct pmi_hap {
++	struct input_dev *input;
++	struct regmap *map;
++	struct work_struct work;
++	u32 base;
++	u16 level;
++	unsigned int vmax;
++	bool on;
++};
++
++static int hap_set(struct pmi_hap *hap, u16 level)
++{
++	unsigned int v;
++	int ret;
++
++	if (!level) {
++		ret = regmap_write(hap->map, hap->base + HAP_PLAY, 0);
++		ret = regmap_update_bits(hap->map, hap->base + HAP_EN, HAP_ON, 0) ?: ret;
++		hap->on = false;
++		return ret;
++	}
++	v = VMAX_WEAKEST + (hap->vmax - VMAX_WEAKEST) * level / U16_MAX;
++	ret = regmap_update_bits(hap->map, hap->base + HAP_VMAX, VMAX_MASK, v);
++	if (ret || hap->on)
++		return ret;
++	ret = regmap_update_bits(hap->map, hap->base + HAP_EN, HAP_ON, HAP_ON);
++	ret = ret ?: regmap_write(hap->map, hap->base + HAP_PLAY, PLAY_ON);
++	hap->on = true;
++	return ret;
++}
++
++static void hap_work(struct work_struct *work)
++{
++	struct pmi_hap *hap = container_of(work, struct pmi_hap, work);
++	int ret = hap_set(hap, READ_ONCE(hap->level));
++
++	if (ret)
++		dev_err_ratelimited(&hap->input->dev, "vibration: %d\n", ret);
++}
++
++static int hap_play(struct input_dev *input, void *data, struct ff_effect *effect)
++{
++	struct pmi_hap *hap = input_get_drvdata(input);
++
++	WRITE_ONCE(hap->level, max(effect->u.rumble.strong_magnitude,
++				   effect->u.rumble.weak_magnitude));
++	schedule_work(&hap->work);
++	return 0;
++}
++
++static void hap_close(struct input_dev *input)
++{
++	struct pmi_hap *hap = input_get_drvdata(input);
++
++	cancel_work_sync(&hap->work);
++	hap_set(hap, 0);
++}
++
++static int hap_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct pmi_hap *hap;
++	unsigned int kind, mode;
++	int ret;
++
++	hap = devm_kzalloc(dev, sizeof(*hap), GFP_KERNEL);
++	if (!hap)
++		return -ENOMEM;
++	hap->map = dev_get_regmap(dev->parent, NULL);
++	if (!hap->map)
++		return -ENODEV;
++	ret = of_property_read_u32(dev->of_node, "reg", &hap->base);
++	ret = ret ?: regmap_read(hap->map, hap->base + HAP_ACTUATOR, &kind);
++	ret = ret ?: regmap_read(hap->map, hap->base + HAP_PLAY_MODE, &mode);
++	ret = ret ?: regmap_read(hap->map, hap->base + HAP_VMAX, &hap->vmax);
++	if (ret)
++		return ret;
++	hap->vmax &= VMAX_MASK;
++	if ((kind & 1) != ACTUATOR_ERM || (mode & 0x30) || hap->vmax < VMAX_WEAKEST)
++		return dev_err_probe(dev, -ENODEV, "not set up for a plain motor: %02x %02x %02x\n",
++				     kind, mode, hap->vmax);
++
++	INIT_WORK(&hap->work, hap_work);
++	hap->input = devm_input_allocate_device(dev);
++	if (!hap->input)
++		return -ENOMEM;
++	hap->input->name = "pmi8994-haptics";
++	hap->input->id.bustype = BUS_HOST;
++	hap->input->close = hap_close;
++	input_set_drvdata(hap->input, hap);
++	platform_set_drvdata(pdev, hap);
++	input_set_capability(hap->input, EV_FF, FF_RUMBLE);
++	ret = input_ff_create_memless(hap->input, NULL, hap_play);
++	return ret ?: input_register_device(hap->input);
++}
++
++static int hap_suspend(struct device *dev)
++{
++	struct pmi_hap *hap = dev_get_drvdata(dev);
++
++	cancel_work_sync(&hap->work);
++	return hap_set(hap, 0);
++}
++static DEFINE_SIMPLE_DEV_PM_OPS(hap_pm, hap_suspend, NULL);
++
++static const struct of_device_id hap_match[] = {
++	{ .compatible = "qcom,pmi8994-haptics" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, hap_match);
++
++static struct platform_driver hap_driver = {
++	.driver = {
++		.name = "pmi8994-haptics",
++		.of_match_table = hap_match,
++		.pm = pm_sleep_ptr(&hap_pm),
++	},
++	.probe = hap_probe,
++};
++module_platform_driver(hap_driver);
++
++MODULE_DESCRIPTION("Qualcomm PMI8994 vibration motor");
++MODULE_LICENSE("GPL");

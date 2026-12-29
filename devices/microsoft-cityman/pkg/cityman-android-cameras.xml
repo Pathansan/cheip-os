@@ -1,0 +1,118 @@
+<!--
+ Source:
+ https://github.com/BlissOS/device_generic_common/blob/7096d60e36653744f9f55fd2f02ff115f0b49774/external_camera_config.xml
+-->
+
+<ExternalCamera>
+    <Provider>
+        <ignore> <!-- Internal video devices to be ignored by external camera HAL -->
+            <id>0</id>
+            <id>1</id>
+            <id>2</id>
+            <id>3</id>
+            <id>4</id>
+            <id>5</id>
+            <id>6</id>
+            <id>7</id>
+            <id>8</id>
+            <id>9</id>
+            <id>10</id>
+            <id>11</id>
+            <id>12</id>
+            <id>13</id>
+            <id>14</id>
+            <id>15</id>
+            <id>16</id>
+            <id>17</id>
+            <id>18</id>
+            <id>19</id>
+            <id>20</id>
+            <id>21</id>
+            <id>22</id>
+            <id>23</id>
+            <id>24</id>
+            <id>25</id>
+            <id>26</id>
+            <id>27</id>
+            <id>28</id>
+            <id>29</id>
+            <id>30</id>
+            <id>31</id>
+            <id>32</id>
+            <id>33</id>
+            <id>34</id>
+            <id>35</id>
+            <id>36</id>
+            <id>37</id>
+            <id>38</id>
+            <id>39</id>
+        </ignore>
+    </Provider>
+    <!-- See ExternalCameraUtils.cpp for default values of Device configurations below -->
+    <Device>
+        <!-- Max JPEG buffer size in bytes-->
+        <MaxJpegBufferSize bytes="3145728"/> <!-- 3MB (~= 1080p YUV420) -->
+        <!-- Size of v4l2 buffer queue when streaming >= 30fps -->
+        <!-- Larger value: more request can be cached pipeline (less janky)  -->
+        <!-- Smaller value: use less memory -->
+        <NumVideoBuffers count="4"/>
+        <!-- Size of v4l2 buffer queue when streaming < 30fps -->
+        <NumStillBuffers count="2"/>
+
+        <!-- the sensors lie across: a quarter turn makes the picture upright -->
+        <Orientation degree="90"/>
+
+        <!-- List of maximum fps for various output sizes -->
+        <!-- Any image size smaller than the size listed in Limit row will report
+            fps (as minimum frame duration) up to the fpsBound value. -->
+        <FpsList>
+            <!-- width/height must be increasing, fpsBound must be decreasing-->
+            <Limit  width="176" height="144" fpsBound="60.0" />
+            <Limit  width="176" height="144" fpsBound="30.0" />
+            <Limit  width="176" height="144" fpsBound="20.0" />
+            <Limit  width="176" height="144" fpsBound="15.0" />
+            <Limit  width="320" height="240" fpsBound="60.0" />
+            <Limit  width="320" height="240" fpsBound="30.0" />
+            <Limit  width="320" height="240" fpsBound="20.0" />
+            <Limit  width="320" height="240" fpsBound="15.0" />
+            <Limit  width="352" height="288" fpsBound="30.0" />
+            <Limit  width="352" height="288" fpsBound="20.0" />
+            <Limit  width="352" height="288" fpsBound="15.0" />
+            <Limit  width="640" height="480" fpsBound="60.0" />
+            <Limit  width="640" height="480" fpsBound="30.0" />
+            <Limit  width="640" height="480" fpsBound="20.0" />
+            <Limit  width="640" height="480" fpsBound="15.0" />
+            <Limit  width="640" height="480" fpsBound="10.0" />
+            <Limit  width="800" height="600" fpsBound="30.0" />
+            <Limit  width="800" height="600" fpsBound="20.0" />
+            <Limit  width="800" height="600" fpsBound="15.0" />
+            <Limit  width="1024" height="768" fpsBound="30.0" />
+            <Limit  width="1024" height="768" fpsBound="20.0" />
+            <Limit  width="1024" height="768" fpsBound="15.0" />
+            <Limit  width="1024" height="768" fpsBound="10.0" />
+            <Limit  width="1280" height="720" fpsBound="60.0" />
+            <Limit  width="1280" height="720" fpsBound="30.0" />
+            <Limit  width="1280" height="720" fpsBound="20.0" />
+            <Limit  width="1280" height="720" fpsBound="15.0" />
+            <Limit  width="1280" height="720" fpsBound="10.0" />
+            <Limit  width="1280" height="800" fpsBound="30.0" />
+            <Limit  width="1280" height="800" fpsBound="20.0" />
+            <Limit  width="1280" height="800" fpsBound="15.0" />
+            <Limit  width="1280" height="960" fpsBound="30.0" />
+            <Limit  width="1280" height="960" fpsBound="20.0" />
+            <Limit  width="1280" height="960" fpsBound="15.0" />
+            <Limit  width="1280" height="1024" fpsBound="30.0" />
+            <Limit  width="1280" height="1024" fpsBound="20.0" />
+            <Limit  width="1280" height="1024" fpsBound="15.0" />
+            <Limit  width="1600" height="1200" fpsBound="30.0" />
+            <Limit  width="1600" height="1200" fpsBound="15.0" />
+            <Limit  width="1920" height="1080" fpsBound="30.0" />
+            <Limit  width="1920" height="1080" fpsBound="15.0" />
+            <Limit  width="2592" height="1944" fpsBound="30.0" />
+            <Limit  width="2592" height="1944" fpsBound="15.0" />
+            <Limit  width="2592" height="1944" fpsBound="10.0" />
+            <Limit  width="2592" height="1944" fpsBound="5.0" />
+            <!-- image size larger than the last entry will not be supported-->
+        </FpsList>
+    </Device>
+</ExternalCamera>

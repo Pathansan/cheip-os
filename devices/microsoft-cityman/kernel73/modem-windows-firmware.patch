@@ -1,0 +1,178 @@
+diff -urN a/drivers/remoteproc/qcom_q6v5_mss.c b/drivers/remoteproc/qcom_q6v5_mss.c
+--- a/drivers/remoteproc/qcom_q6v5_mss.c	2026-12-28 02:33:59.057478744 -0500
++++ b/drivers/remoteproc/qcom_q6v5_mss.c	2026-12-28 02:33:59.101312998 -0500
+@@ -11,6 +11,7 @@
+ #include <linux/delay.h>
+ #include <linux/devcoredump.h>
+ #include <linux/dma-mapping.h>
++#include <linux/elf.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+ #include <linux/mfd/syscon.h>
+@@ -513,10 +514,40 @@
+ static int q6v5_load(struct rproc *rproc, const struct firmware *fw)
+ {
+ 	struct q6v5 *qproc = rproc->priv;
++	const u8 *src = fw->data;
++	size_t len = fw->size;
+ 	void *mba_region;
++	int i;
++
++	/*
++	 * The Windows firmware of the MSM8994 wraps the signed MBA in an ELF32
++	 * file: one segment with data, the other headers are empty. The boot ROM
++	 * of the Hexagon wants the MBA itself.
++	 */
++	if (qproc->version == MSS_MSM8994 && fw->size >= sizeof(struct elf32_hdr) &&
++	    !memcmp(fw->data, ELFMAG, SELFMAG)) {
++		const struct elf32_hdr *ehdr = (const void *)fw->data;
++		const struct elf32_phdr *phdr;
++
++		if (ehdr->e_phentsize != sizeof(*phdr) ||
++		    ehdr->e_phoff > fw->size ||
++		    ehdr->e_phnum * sizeof(*phdr) > fw->size - ehdr->e_phoff)
++			return -EINVAL;
++
++		phdr = (const void *)(fw->data + ehdr->e_phoff);
++		for (i = 0; i < ehdr->e_phnum; i++)
++			if (phdr[i].p_type == PT_LOAD && phdr[i].p_filesz)
++				break;
++		if (i == ehdr->e_phnum || phdr[i].p_offset > fw->size ||
++		    phdr[i].p_filesz > fw->size - phdr[i].p_offset)
++			return -EINVAL;
++
++		src = fw->data + phdr[i].p_offset;
++		len = phdr[i].p_filesz;
++	}
+ 
+ 	/* MBA is restricted to a maximum size of 1M */
+-	if (fw->size > qproc->mba_size || fw->size > SZ_1M) {
++	if (len > qproc->mba_size || len > SZ_1M) {
+ 		dev_err(qproc->dev, "MBA firmware load failed\n");
+ 		return -EINVAL;
+ 	}
+@@ -535,7 +566,7 @@
+ 	    !memcmp(fw->data, ELFMAG, SELFMAG))
+ 		memcpy(mba_region, fw->data + MSM8974_B00_OFFSET, fw->size - MSM8974_B00_OFFSET);
+ 	else
+-		memcpy(mba_region, fw->data, fw->size);
++		memcpy(mba_region, src, len);
+ 	q6v5_debug_policy_load(qproc, mba_region);
+ 	memunmap(mba_region);
+ 
+@@ -1164,6 +1195,22 @@
+ 	return true;
+ }
+ 
++/*
++ * Windows holds the IPA clock of the MSM8994 at 75 MHz until the modem runs.
++ * Without it the boot loader of the modem (MBA) often does not start.
++ */
++#define MSM8994_IPA_BOOT_RATE	75000000
++#define MSM8994_AUTH_MS		2500
++
++static int q6v5_msm8994_ipa_rate(struct q6v5 *qproc, unsigned long rate)
++{
++	/* the second proxy clock; a minimum also holds against the IPA driver */
++	if (qproc->version != MSS_MSM8994 || qproc->proxy_clk_count < 2)
++		return 0;
++
++	return clk_set_min_rate(qproc->proxy_clks[1], rate);
++}
++
+ static int q6v5_mba_load(struct q6v5 *qproc)
+ {
+ 	int ret;
+@@ -1194,10 +1241,17 @@
+ 		goto disable_fallback_proxy_reg;
+ 	}
+ 
++	ret = q6v5_msm8994_ipa_rate(qproc, MSM8994_IPA_BOOT_RATE);
++	if (ret) {
++		dev_err(qproc->dev, "failed to set the IPA clock\n");
++		goto disable_proxy_reg;
++	}
++
+ 	ret = q6v5_clk_enable(qproc->dev, qproc->proxy_clks,
+ 			      qproc->proxy_clk_count);
+ 	if (ret) {
+ 		dev_err(qproc->dev, "failed to enable proxy clocks\n");
++		q6v5_msm8994_ipa_rate(qproc, 0);
+ 		goto disable_proxy_reg;
+ 	}
+ 
+@@ -1325,6 +1379,7 @@
+ disable_proxy_clk:
+ 	q6v5_clk_disable(qproc->dev, qproc->proxy_clks,
+ 			 qproc->proxy_clk_count);
++	q6v5_msm8994_ipa_rate(qproc, 0);
+ disable_proxy_reg:
+ 	q6v5_regulator_disable(qproc, qproc->proxy_regs,
+ 			       qproc->proxy_reg_count);
+@@ -1405,6 +1460,7 @@
+ 				 qproc->proxy_pd_count);
+ 		q6v5_clk_disable(qproc->dev, qproc->proxy_clks,
+ 				 qproc->proxy_clk_count);
++		q6v5_msm8994_ipa_rate(qproc, 0);
+ 		q6v5_regulator_disable(qproc, qproc->fallback_proxy_regs,
+ 				       qproc->fallback_proxy_reg_count);
+ 		q6v5_regulator_disable(qproc, qproc->proxy_regs,
+@@ -1617,7 +1673,8 @@
+ 		goto release_firmware;
+ 	}
+ 
+-	ret = q6v5_rmb_mba_wait(qproc, RMB_MBA_AUTH_COMPLETE, 10000);
++	ret = q6v5_rmb_mba_wait(qproc, RMB_MBA_AUTH_COMPLETE,
++				qproc->version == MSS_MSM8994 ? MSM8994_AUTH_MS : 10000);
+ 	if (ret == -ETIMEDOUT)
+ 		dev_err(qproc->dev, "MPSS authentication timed out\n");
+ 	else if (ret < 0)
+@@ -1679,12 +1736,21 @@
+ 	}
+ }
+ 
++/*
++ * About every second time the MBA of the MSM8994 hangs while it checks the
++ * modem firmware, which otherwise takes less than a second. A new start of the
++ * MBA helps.
++ */
++#define MSM8994_START_TRIES	12
++
+ static int q6v5_start(struct rproc *rproc)
+ {
+ 	struct q6v5 *qproc = rproc->priv;
+ 	int xfermemop_ret;
++	int tries = qproc->version == MSS_MSM8994 ? MSM8994_START_TRIES : 1;
+ 	int ret;
+ 
++retry:
+ 	ret = q6v5_mba_load(qproc);
+ 	if (ret)
+ 		return ret;
+@@ -1693,6 +1759,10 @@
+ 		 qproc->dp_size ? "" : "out");
+ 
+ 	ret = q6v5_mpss_load(qproc);
++	if (ret == -ETIMEDOUT && --tries > 0) {
++		q6v5_mba_reclaim(qproc);
++		goto retry;
++	}
+ 	if (ret)
+ 		goto reclaim_mpss;
+ 
+@@ -1800,6 +1870,7 @@
+ 
+ 	q6v5_clk_disable(qproc->dev, qproc->proxy_clks,
+ 			 qproc->proxy_clk_count);
++	q6v5_msm8994_ipa_rate(qproc, 0);
+ 	q6v5_regulator_disable(qproc, qproc->proxy_regs,
+ 			       qproc->proxy_reg_count);
+ 	q6v5_regulator_disable(qproc, qproc->fallback_proxy_regs,
+@@ -2441,6 +2512,7 @@
+ 	},
+ 	.proxy_clk_names = (char*[]){
+ 		"xo",
++		"ipa",
+ 		NULL
+ 	},
+ 	.active_clk_names = (char*[]){

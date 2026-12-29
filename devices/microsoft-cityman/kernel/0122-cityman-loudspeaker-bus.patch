@@ -1,0 +1,179 @@
+Lumia 950 XL: the loudspeaker hangs on the quaternary I2S bus
+
+The amplifier (TAS2553) was described on the primary bus, GPIOs 65 to 67. All
+of it ran without an error, but the amplifier never saw a clock: its PLL
+reported "not locked" and the phone was silent.
+
+Found by letting the amplifier drive the bus and watching the pins of the
+phone: SCK is GPIO 58, WS 59, its voltage/current sense 60. Noise on GPIO 62
+changes the sensed voltage, so 62 (SD2) is the data line. With this the PLL
+locks, and voltage and current at the loudspeaker follow the played level.
+
+apq8096: request the bit clock for every MI2S port of the MSM8994.
+---
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -59,15 +59,16 @@
+ 	};
+ 
+ 	/*
+-	 * Loudspeaker via PRIMARY_MI2S_RX -> TAS2553 (digital I2S, GPIOs 65-67),
+-	 * independent of WCD9330. Confirmed via DSDT.asl AUDD.HPAM & PEP0 APCC.
++	 * Loudspeaker: QUATERNARY_MI2S_RX -> TAS2553 (SCK 58, WS 59, data 62; the
++	 * amplifier's own output comes back on 60). Found by letting the amplifier
++	 * drive the bus, and by watching its voltage sense.
+ 	 */
+ 	sound {
+ 		compatible = "qcom,msm8994-sndcard";
+ 		model = "Lumia950XL";
+ 		pinctrl-names = "default", "sleep";
+-		pinctrl-0 = <&pri_mi2s_active>;
+-		pinctrl-1 = <&pri_mi2s_sleep>;
++		pinctrl-0 = <&quat_mi2s_active>;
++		pinctrl-1 = <&quat_mi2s_sleep>;
+ 
+ 		widgets = "Speaker", "Speaker";
+ 		audio-routing = "Speaker", "OUT";
+@@ -81,10 +82,10 @@
+ 			};
+ 		};
+ 
+-		pri-mi2s-rx-dai-link {
+-			link-name = "Primary MI2S Playback";
++		quat-mi2s-rx-dai-link {
++			link-name = "Quaternary MI2S Playback";
+ 			cpu {
+-				sound-dai = <&q6afedai PRIMARY_MI2S_RX>;
++				sound-dai = <&q6afedai QUATERNARY_MI2S_RX>;
+ 			};
+ 
+ 			platform {
+@@ -162,17 +163,17 @@
+ };
+ 
+ &tlmm {
+-	/* PRIMARY_MI2S (SCK=65, WS=66, SD0=67) -> TAS2553 loudspeaker */
+-	pri_mi2s_active: pri-mi2s-active-state {
+-		pins = "gpio65", "gpio66", "gpio67";
+-		function = "pri_mi2s";
++	/* QUATERNARY_MI2S (SCK=58, WS=59, SD2=62) -> TAS2553 loudspeaker */
++	quat_mi2s_active: quat-mi2s-active-state {
++		pins = "gpio58", "gpio59", "gpio62";
++		function = "qua_mi2s";
+ 		drive-strength = <8>;
+ 		bias-disable;
+ 	};
+ 
+-	pri_mi2s_sleep: pri-mi2s-sleep-state {
+-		pins = "gpio65", "gpio66", "gpio67";
+-		function = "pri_mi2s";
++	quat_mi2s_sleep: quat-mi2s-sleep-state {
++		pins = "gpio58", "gpio59", "gpio62";
++		function = "qua_mi2s";
+ 		drive-strength = <2>;
+ 		bias-pull-down;
+ 	};
+@@ -279,9 +280,9 @@
+ 						#size-cells = <0>;
+ 						#sound-dai-cells = <1>;
+ 
+-						dai@16 {
+-							reg = <PRIMARY_MI2S_RX>;
+-							qcom,sd-lines = <0>;
++						dai@22 {
++							reg = <QUATERNARY_MI2S_RX>;
++							qcom,sd-lines = <2>;
+ 						};
+ 					};
+ 				};
+--- a/sound/soc/qcom/apq8096.c
++++ b/sound/soc/qcom/apq8096.c
+@@ -23,8 +23,9 @@
+ struct apq8096_snd_data {
+ 	struct snd_soc_card card;
+ 	struct mutex lock;
+-	unsigned int pri_mi2s_clk_count;
+-	int pri_mi2s_clk;
++	unsigned int mi2s_clk_count;
++	int mi2s_clk;
++	bool any_mi2s;
+ };
+ 
+ static bool apq8096_is_mi2s(unsigned int id)
+@@ -32,6 +33,15 @@
+ 	return id >= PRIMARY_MI2S_RX && id <= QUATERNARY_MI2S_TX;
+ }
+ 
++static bool apq8096_needs_bclk(struct apq8096_snd_data *data, unsigned int id)
++{
++	/* The older bit clock request names no port, it fits each of them */
++	if (data->any_mi2s)
++		return apq8096_is_mi2s(id);
++
++	return id == PRIMARY_MI2S_RX || id == PRIMARY_MI2S_TX;
++}
++
+ static int apq8096_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				      struct snd_pcm_hw_params *params)
+ {
+@@ -96,21 +106,21 @@
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	int ret = 0;
+ 
+-	if (cpu_dai->id != PRIMARY_MI2S_RX && cpu_dai->id != PRIMARY_MI2S_TX)
++	if (!apq8096_needs_bclk(data, cpu_dai->id))
+ 		return 0;
+ 
+ 	mutex_lock(&data->lock);
+-	if (data->pri_mi2s_clk_count == 0) {
++	if (data->mi2s_clk_count == 0) {
+ 		ret = snd_soc_dai_set_sysclk(cpu_dai,
+-					     data->pri_mi2s_clk,
++					     data->mi2s_clk,
+ 					     MI2S_BCLK_RATE,
+ 					     SNDRV_PCM_STREAM_PLAYBACK);
+ 		if (ret < 0) {
+-			dev_err(rtd->dev, "PRI_MI2S bit clock enable failed: %d\n", ret);
++			dev_err(rtd->dev, "MI2S bit clock enable failed: %d\n", ret);
+ 			goto out;
+ 		}
+ 	}
+-	data->pri_mi2s_clk_count++;
++	data->mi2s_clk_count++;
+ out:
+ 	mutex_unlock(&data->lock);
+ 	return ret;
+@@ -122,13 +132,13 @@
+ 	struct apq8096_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+-	if (cpu_dai->id != PRIMARY_MI2S_RX && cpu_dai->id != PRIMARY_MI2S_TX)
++	if (!apq8096_needs_bclk(data, cpu_dai->id))
+ 		return;
+ 
+ 	mutex_lock(&data->lock);
+-	if (data->pri_mi2s_clk_count && --data->pri_mi2s_clk_count == 0)
++	if (data->mi2s_clk_count && --data->mi2s_clk_count == 0)
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+-				       data->pri_mi2s_clk,
++				       data->mi2s_clk,
+ 				       0, SNDRV_PCM_STREAM_PLAYBACK);
+ 	mutex_unlock(&data->lock);
+ }
+@@ -218,10 +228,12 @@
+ 
+ 	mutex_init(&data->lock);
+ 	/* The MSM8994 DSP takes the newer clock call, but starts no clock for it */
+-	if (of_device_is_compatible(dev->of_node, "qcom,msm8994-sndcard"))
+-		data->pri_mi2s_clk = LPAIF_BIT_CLK;
+-	else
+-		data->pri_mi2s_clk = Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT;
++	if (of_device_is_compatible(dev->of_node, "qcom,msm8994-sndcard")) {
++		data->mi2s_clk = LPAIF_BIT_CLK;
++		data->any_mi2s = true;
++	} else {
++		data->mi2s_clk = Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT;
++	}
+ 	card = &data->card;
+ 	card->driver_name = "apq8096";
+ 	card->dev = dev;

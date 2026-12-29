@@ -1,0 +1,90 @@
+#!/usr/bin/python3
+"""Lumia 950 XL: ask the modem to open its control channel.
+
+The modem offers the SIM, network, message and call services only on the
+shared memory channel DATA5_CNTL, and opens that channel when its "data port
+mapper" (QMI service 47) is told to. After that the kernel shows
+/dev/wwan0qmi0 and ModemManager finds the modem.
+"""
+import ctypes
+import socket
+import struct
+import subprocess
+
+AF_QIPCRTR = 42
+CTRL_PORT = 0xFFFFFFFE
+NEW_SERVER, NEW_LOOKUP = 4, 10
+MODEM_NODE, DPM_SERVICE, DPM_OPEN_PORT = 0, 47, 0x20
+EP_EMBEDDED, IPA_PORT = 4, 1
+
+
+class Address(ctypes.Structure):
+    _fields_ = [("family", ctypes.c_uint16), ("node", ctypes.c_uint32), ("port", ctypes.c_uint32)]
+
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def services(service):
+    """Yields the port of a service of the modem, now and each time it comes
+    back. Python has no address type for the qrtr control port of the local
+    node, so libc is called."""
+    with socket.socket(AF_QIPCRTR, socket.SOCK_DGRAM) as s:
+        own, size = Address(), ctypes.c_uint(ctypes.sizeof(Address))
+        libc.getsockname(s.fileno(), ctypes.byref(own), ctypes.byref(size))
+        to = Address(AF_QIPCRTR, own.node, CTRL_PORT)
+        ask = struct.pack("<5I", NEW_LOOKUP, service, 0, 0, 0)
+        if libc.sendto(s.fileno(), ask, len(ask), 0, ctypes.byref(to), ctypes.sizeof(to)) < 0:
+            raise OSError(ctypes.get_errno(), "qrtr lookup")
+        buf = ctypes.create_string_buffer(256)
+        while True:
+            got = libc.recv(s.fileno(), buf, 256, 0)
+            if got < 0:
+                raise OSError(ctypes.get_errno(), "qrtr")
+            if got < 20:
+                continue
+            cmd, found, _, node, port = struct.unpack("<5I", buf.raw[:20])
+            if cmd == NEW_SERVER and found == service and node == MODEM_NODE:
+                yield port
+
+
+def open_port(port, name):
+    item = bytes([1, len(name)]) + name + struct.pack("<II", EP_EMBEDDED, IPA_PORT)
+    body = struct.pack("<BH", 0x10, len(item)) + item
+    # and the hardware data port, for mobile data: the pipes are named from the
+    # side of the IPA, 4 is what we send and 5 what we get
+    body += struct.pack("<BHB4I", 0x11, 17, 1, EP_EMBEDDED, IPA_PORT, 4, 5)
+    with socket.socket(AF_QIPCRTR, socket.SOCK_DGRAM) as s:
+        s.settimeout(5)
+        s.sendto(struct.pack("<BHHH", 0, 1, DPM_OPEN_PORT, len(body)) + body, (MODEM_NODE, port))
+        while True:
+            data = s.recv(4096)
+            kind, _, msg, _ = struct.unpack_from("<BHHH", data)
+            if kind == 2 and msg == DPM_OPEN_PORT:
+                break
+    pos = 7
+    while pos + 3 <= len(data):
+        tag, size = struct.unpack_from("<BH", data, pos)
+        if tag == 2:
+            return struct.unpack_from("<HH", data, pos + 3) == (0, 0)
+        pos += 3 + size
+    return False
+
+
+def log(text):
+    subprocess.run(["logger", "-t", "cityman-modem", text])
+    with open("/dev/kmsg", "w") as k:
+        k.write("cityman-modem: %s\n" % text)
+
+
+def main():
+    # stays: a modem that crashed is started again by the kernel and then
+    # has to be asked again
+    for port in services(DPM_SERVICE):
+        try:
+            log("ready" if open_port(port, b"DATA5_CNTL") else "refused to open the control channel")
+        except OSError as e:
+            log("no answer from the port mapper: %s" % e)
+
+
+main()

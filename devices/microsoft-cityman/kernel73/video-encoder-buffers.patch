@@ -1,0 +1,20 @@
+media: venus: venc: no new bitstream buffers in a running stream (static buffer mode)
+
+--- a/drivers/media/platform/qcom/venus/venc.c
++++ b/drivers/media/platform/qcom/venus/venc.c
+@@ -1132,6 +1132,15 @@
+ 		    !venus_helper_is_dyn_bufmode(inst))
+ 			return -EINVAL;
+ 
++		/*
++		 * The firmware was told its bitstream buffers when the stream
++		 * started, and dies of one it does not know.
++		 */
++		if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
++		    vb2_is_streaming(q) &&
++		    !venus_helper_is_dyn_bufmode(inst))
++			return -EBUSY;
++
+ 		return 0;
+ 	}
+ 

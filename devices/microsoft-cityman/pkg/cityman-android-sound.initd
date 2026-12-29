@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# Lumia 950 XL: the sound server of Android apps, on the phone's shared output.
+# Started by device-android just before Android.
+description="Sound for Android apps"
+supervisor=supervise-daemon
+R=/run/user/10000/android
+command=/usr/bin/pulseaudio
+command_args="-n -F /usr/share/cheip/cityman-android-sound.pa --daemonize=no --exit-idle-time=-1 --use-pid-file=no --realtime=no --high-priority=no --log-target=stderr"
+command_user=cheip:cheip
+output_log=/run/cityman-android-sound.log
+error_log=/run/cityman-android-sound.log
+respawn_delay=2
+respawn_max=5
+
+start_pre() {
+	checkpath -f -m 0644 -o cheip:cheip /run/cityman-android-sound.log
+	checkpath -d -m 0700 -o cheip:cheip $R $R/state
+	checkpath -d -m 0755 -o cheip:cheip $R/pulse
+	rm -f $R/pulse/native
+	export HOME=/home/cheip XDG_RUNTIME_DIR=$R PULSE_STATE_PATH=$R/state
+}
+
+start_post() {
+	local n=0
+	while [ ! -S $R/pulse/native ] && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+	[ -S $R/pulse/native ]
+}

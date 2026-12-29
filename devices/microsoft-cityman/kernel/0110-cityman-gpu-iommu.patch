@@ -1,0 +1,432 @@
+From: Cheip OS <noreply@cheipstudio.org>
+Subject: [PATCH] iommu/qcom: support MSM8994 GPU and VFE SMMUv1 IOMMUs
+
+MSM8994 TrustZone owns SMMU global space and requires qcom_scm_restore_sec_cfg
+and secure page table pool sizing (qcom_scm_iommu_set_cp_pool_size) on resume,
+with per-IOMMU bulk clocks (GPU IOMMU uses 2 clocks, VFE IOMMU uses 4 clocks)
+and a safe 180 MHz clamp on gfx3d_clk_src for GPU IOMMU (sec_id=18).
+
+---
+--- a/drivers/iommu/arm/arm-smmu/qcom_iommu.c
++++ b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
+@@ -48,9 +48,13 @@
+ 	struct iommu_device	 iommu;
+ 	struct device		*dev;
+ 	struct clk_bulk_data clks[CLK_NUM];
++	struct clk_bulk_data	*msm8994_clks;
++	int			 num_msm8994_clks;
++	struct clk		*bus_clk;
+ 	void __iomem		*local_base;
+ 	u32			 sec_id;
+ 	u8			 max_asid;
++	bool			 is_msm8994;
+ 	struct qcom_iommu_ctx	*ctxs[];   /* indexed by asid */
+ };
+ 
+@@ -70,6 +74,10 @@
+ 	struct iommu_domain	 domain;
+ 	struct qcom_iommu_dev	*iommu;
+ 	struct iommu_fwspec	*fwspec;
++	u64			 ttbr0;
++	u32			 tcr;
++	u32			 tcr2;
++	u64			 mair;
+ };
+ 
+ static struct qcom_iommu_domain *to_qcom_iommu_domain(struct iommu_domain *dom)
+@@ -151,7 +159,8 @@
+ 	struct iommu_fwspec *fwspec = qcom_domain->fwspec;
+ 	unsigned i, reg;
+ 
+-	reg = leaf ? ARM_SMMU_CB_S1_TLBIVAL : ARM_SMMU_CB_S1_TLBIVA;
++	reg = (leaf && !qcom_domain->iommu->is_msm8994) ?
++		ARM_SMMU_CB_S1_TLBIVAL : ARM_SMMU_CB_S1_TLBIVA;
+ 
+ 	for (i = 0; i < fwspec->num_ids; i++) {
+ 		struct qcom_iommu_ctx *ctx = to_ctx(qcom_domain, fwspec->ids[i]);
+@@ -164,6 +173,8 @@
+ 			iova += granule;
+ 		} while (s -= granule);
+ 	}
++	if (qcom_domain->iommu->is_msm8994)
++		mb();
+ }
+ 
+ static void qcom_iommu_tlb_flush_walk(unsigned long iova, size_t size,
+@@ -192,6 +203,9 @@
+ 	u32 fsr, fsynr;
+ 	u64 iova;
+ 
++	if (!ctx->domain || !pm_runtime_active(ctx->dev->parent))
++		return IRQ_NONE;
++
+ 	fsr = iommu_readl(ctx, ARM_SMMU_CB_FSR);
+ 
+ 	if (!(fsr & ARM_SMMU_CB_FSR_FAULT))
+@@ -208,11 +222,67 @@
+ 	}
+ 
+ 	iommu_writel(ctx, ARM_SMMU_CB_FSR, fsr);
+-	iommu_writel(ctx, ARM_SMMU_CB_RESUME, ARM_SMMU_RESUME_TERMINATE);
++	if (fsr & ARM_SMMU_CB_FSR_SS)
++		iommu_writel(ctx, ARM_SMMU_CB_RESUME, ARM_SMMU_RESUME_TERMINATE);
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++static void qcom_iommu_program_ctx(struct qcom_iommu_ctx *ctx,
++				   struct qcom_iommu_domain *qcom_domain)
++{
++	struct qcom_iommu_dev *qcom_iommu = qcom_domain->iommu;
++	u32 reg, val;
++
++	/* Disable context bank before programming */
++	iommu_writel(ctx, ARM_SMMU_CB_SCTLR, 0);
++
++	/* Clear context bank fault address fault status registers */
++	iommu_writel(ctx, ARM_SMMU_CB_FAR, 0);
++	iommu_writel(ctx, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
++
++	/* TTBRs */
++	iommu_writeq(ctx, ARM_SMMU_CB_TTBR0,
++		     qcom_domain->ttbr0 |
++		     FIELD_PREP(ARM_SMMU_TTBRn_ASID, ctx->asid));
++	iommu_writeq(ctx, ARM_SMMU_CB_TTBR1, 0);
++
++	/* TCR (SMMUv1 on MSM8994 has no TCR2; accessing 0x10 hangs the SoC) */
++	if (!qcom_iommu->is_msm8994)
++		iommu_writel(ctx, ARM_SMMU_CB_TCR2, qcom_domain->tcr2);
++	iommu_writel(ctx, ARM_SMMU_CB_TCR, qcom_domain->tcr);
++
++	/* MAIRs (stage-1 only) */
++	iommu_writel(ctx, ARM_SMMU_CB_S1_MAIR0, qcom_domain->mair);
++	iommu_writel(ctx, ARM_SMMU_CB_S1_MAIR1, qcom_domain->mair >> 32);
++
++	/* Invalidate TLB before enabling translation on MSM8994 */
++	if (qcom_iommu->is_msm8994) {
++		mb();
++		iommu_writel(ctx, ARM_SMMU_CB_S1_TLBIASID, ctx->asid);
++		iommu_writel(ctx, ARM_SMMU_CB_TLBSYNC, 0);
++		if (readl_poll_timeout_atomic(ctx->base + ARM_SMMU_CB_TLBSTATUS,
++					      val, (val & 0x1) == 0, 0, 500000))
++			dev_err(ctx->dev, "timeout waiting for TLB SYNC on init\n");
++	}
++
++	/* SCTLR */
++	reg = ARM_SMMU_SCTLR_CFIE | ARM_SMMU_SCTLR_CFRE |
++	      ARM_SMMU_SCTLR_AFE | ARM_SMMU_SCTLR_TRE |
++	      ARM_SMMU_SCTLR_M | ARM_SMMU_SCTLR_S1_ASIDPNE;
++	if (qcom_iommu->is_msm8994)
++		reg |= ARM_SMMU_SCTLR_HUPCF;
++	else
++		reg |= ARM_SMMU_SCTLR_CFCFG;
++
++	if (IS_ENABLED(CONFIG_CPU_BIG_ENDIAN))
++		reg |= ARM_SMMU_SCTLR_E;
++
++	iommu_writel(ctx, ARM_SMMU_CB_SCTLR, reg);
++	if (qcom_iommu->is_msm8994)
++		mb();
++}
++
+ static int qcom_iommu_init_domain(struct iommu_domain *domain,
+ 				  struct qcom_iommu_dev *qcom_iommu,
+ 				  struct device *dev)
+@@ -222,11 +292,20 @@
+ 	struct io_pgtable_ops *pgtbl_ops;
+ 	struct io_pgtable_cfg pgtbl_cfg;
+ 	int i, ret = 0;
+-	u32 reg;
+ 
+ 	mutex_lock(&qcom_domain->init_mutex);
+-	if (qcom_domain->iommu)
++	if (qcom_domain->iommu) {
++		if (qcom_domain->iommu == qcom_iommu) {
++			for (i = 0; i < fwspec->num_ids; i++) {
++				struct qcom_iommu_ctx *ctx = to_ctx(qcom_domain, fwspec->ids[i]);
++
++				if (!ctx->secured_ctx && ctx->domain != domain)
++					qcom_iommu_program_ctx(ctx, qcom_domain);
++				ctx->domain = domain;
++			}
++		}
+ 		goto out_unlock;
++	}
+ 
+ 	pgtbl_cfg = (struct io_pgtable_cfg) {
+ 		.pgsize_bitmap	= qcom_iommu_ops.pgsize_bitmap,
+@@ -251,14 +330,24 @@
+ 	domain->geometry.aperture_end = (1ULL << pgtbl_cfg.ias) - 1;
+ 	domain->geometry.force_aperture = true;
+ 
++	qcom_domain->ttbr0 = pgtbl_cfg.arm_lpae_s1_cfg.ttbr;
++	qcom_domain->tcr2 = arm_smmu_lpae_tcr2(&pgtbl_cfg);
++	qcom_domain->tcr = arm_smmu_lpae_tcr(&pgtbl_cfg) | ARM_SMMU_TCR_EAE;
++	if (qcom_iommu->is_msm8994)
++		/* ARMv7 LPAE TTBCR.T0SZ is 32 - IAS (= 0), not 64 - IAS */
++		qcom_domain->tcr &= ~ARM_SMMU_TCR_T0SZ;
++	qcom_domain->mair = pgtbl_cfg.arm_lpae_s1_cfg.mair;
++
+ 	for (i = 0; i < fwspec->num_ids; i++) {
+ 		struct qcom_iommu_ctx *ctx = to_ctx(qcom_domain, fwspec->ids[i]);
+ 
+ 		if (!ctx->secure_init) {
+-			ret = qcom_scm_restore_sec_cfg(qcom_iommu->sec_id, ctx->asid);
+-			if (ret) {
+-				dev_err(qcom_iommu->dev, "secure init failed: %d\n", ret);
+-				goto out_clear_iommu;
++			if (!qcom_iommu->is_msm8994) {
++				ret = qcom_scm_restore_sec_cfg(qcom_iommu->sec_id, ctx->asid);
++				if (ret) {
++					dev_err(qcom_iommu->dev, "secure init failed: %d\n", ret);
++					goto out_clear_iommu;
++				}
+ 			}
+ 			ctx->secure_init = true;
+ 		}
+@@ -269,41 +358,7 @@
+ 			continue;
+ 		}
+ 
+-		/* Disable context bank before programming */
+-		iommu_writel(ctx, ARM_SMMU_CB_SCTLR, 0);
+-
+-		/* Clear context bank fault address fault status registers */
+-		iommu_writel(ctx, ARM_SMMU_CB_FAR, 0);
+-		iommu_writel(ctx, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
+-
+-		/* TTBRs */
+-		iommu_writeq(ctx, ARM_SMMU_CB_TTBR0,
+-				pgtbl_cfg.arm_lpae_s1_cfg.ttbr |
+-				FIELD_PREP(ARM_SMMU_TTBRn_ASID, ctx->asid));
+-		iommu_writeq(ctx, ARM_SMMU_CB_TTBR1, 0);
+-
+-		/* TCR */
+-		iommu_writel(ctx, ARM_SMMU_CB_TCR2,
+-				arm_smmu_lpae_tcr2(&pgtbl_cfg));
+-		iommu_writel(ctx, ARM_SMMU_CB_TCR,
+-			     arm_smmu_lpae_tcr(&pgtbl_cfg) | ARM_SMMU_TCR_EAE);
+-
+-		/* MAIRs (stage-1 only) */
+-		iommu_writel(ctx, ARM_SMMU_CB_S1_MAIR0,
+-				pgtbl_cfg.arm_lpae_s1_cfg.mair);
+-		iommu_writel(ctx, ARM_SMMU_CB_S1_MAIR1,
+-				pgtbl_cfg.arm_lpae_s1_cfg.mair >> 32);
+-
+-		/* SCTLR */
+-		reg = ARM_SMMU_SCTLR_CFIE | ARM_SMMU_SCTLR_CFRE |
+-		      ARM_SMMU_SCTLR_AFE | ARM_SMMU_SCTLR_TRE |
+-		      ARM_SMMU_SCTLR_M | ARM_SMMU_SCTLR_S1_ASIDPNE |
+-		      ARM_SMMU_SCTLR_CFCFG;
+-
+-		if (IS_ENABLED(CONFIG_CPU_BIG_ENDIAN))
+-			reg |= ARM_SMMU_SCTLR_E;
+-
+-		iommu_writel(ctx, ARM_SMMU_CB_SCTLR, reg);
++		qcom_iommu_program_ctx(ctx, qcom_domain);
+ 
+ 		ctx->domain = domain;
+ 	}
+@@ -610,7 +665,7 @@
+ 	}
+ };
+ 
+-static int qcom_iommu_sec_ptbl_init(struct device *dev)
++static int qcom_iommu_sec_ptbl_init(struct device *dev, bool set_cp_pool)
+ {
+ 	size_t psize = 0;
+ 	unsigned int spare = 0;
+@@ -623,6 +678,15 @@
+ 	if (allocated)
+ 		return 0;
+ 
++	if (set_cp_pool) {
++		ret = qcom_scm_iommu_set_cp_pool_size(spare, 300 * SZ_1M);
++		if (ret) {
++			dev_err(dev, "failed to set iommu cp pool size (%d)\n",
++				ret);
++			return ret;
++		}
++	}
++
+ 	ret = qcom_scm_iommu_secure_ptbl_size(spare, &psize);
+ 	if (ret) {
+ 		dev_err(dev, "failed to get iommu secure pgtable size (%d)\n",
+@@ -705,9 +769,9 @@
+ 		ctx->secured_ctx = true;
+ 
+ 	/* clear IRQs before registering fault handler, just in case the
+-	 * boot-loader left us a surprise:
++	 * boot-loader left us a surprise (skip on MSM8994 while suspended):
+ 	 */
+-	if (!ctx->secured_ctx)
++	if (!ctx->secured_ctx && !qcom_iommu->is_msm8994)
+ 		iommu_writel(ctx, ARM_SMMU_CB_FSR, iommu_readl(ctx, ARM_SMMU_CB_FSR));
+ 
+ 	ret = devm_request_irq(dev, irq,
+@@ -798,6 +862,11 @@
+ 		return -ENOMEM;
+ 	qcom_iommu->max_asid = max_asid;
+ 	qcom_iommu->dev = dev;
++	qcom_iommu->is_msm8994 = of_device_is_compatible(dev->of_node,
++							 "qcom,msm8994-iommu");
++
++	if (qcom_iommu->is_msm8994 && !qcom_scm_is_available())
++		return -EPROBE_DEFER;
+ 
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+ 	if (res) {
+@@ -806,26 +875,38 @@
+ 			return PTR_ERR(qcom_iommu->local_base);
+ 	}
+ 
+-	clk = devm_clk_get(dev, "iface");
+-	if (IS_ERR(clk)) {
+-		dev_err(dev, "failed to get iface clock\n");
+-		return PTR_ERR(clk);
+-	}
+-	qcom_iommu->clks[CLK_IFACE].clk = clk;
+-
+-	clk = devm_clk_get(dev, "bus");
+-	if (IS_ERR(clk)) {
+-		dev_err(dev, "failed to get bus clock\n");
+-		return PTR_ERR(clk);
+-	}
+-	qcom_iommu->clks[CLK_BUS].clk = clk;
+-
+-	clk = devm_clk_get_optional(dev, "tbu");
+-	if (IS_ERR(clk)) {
+-		dev_err(dev, "failed to get tbu clock\n");
+-		return PTR_ERR(clk);
++	if (qcom_iommu->is_msm8994) {
++		ret = devm_clk_bulk_get_all(dev, &qcom_iommu->msm8994_clks);
++		if (ret < 0) {
++			dev_err(dev, "failed to get msm8994 clocks: %d\n", ret);
++			return ret;
++		}
++		qcom_iommu->num_msm8994_clks = ret;
++		qcom_iommu->bus_clk = devm_clk_get_optional(dev, "bus");
++		if (IS_ERR(qcom_iommu->bus_clk))
++			return PTR_ERR(qcom_iommu->bus_clk);
++	} else {
++		clk = devm_clk_get(dev, "iface");
++		if (IS_ERR(clk)) {
++			dev_err(dev, "failed to get iface clock\n");
++			return PTR_ERR(clk);
++		}
++		qcom_iommu->clks[CLK_IFACE].clk = clk;
++
++		clk = devm_clk_get(dev, "bus");
++		if (IS_ERR(clk)) {
++			dev_err(dev, "failed to get bus clock\n");
++			return PTR_ERR(clk);
++		}
++		qcom_iommu->clks[CLK_BUS].clk = clk;
++
++		clk = devm_clk_get_optional(dev, "tbu");
++		if (IS_ERR(clk)) {
++			dev_err(dev, "failed to get tbu clock\n");
++			return PTR_ERR(clk);
++		}
++		qcom_iommu->clks[CLK_TBU].clk = clk;
+ 	}
+-	qcom_iommu->clks[CLK_TBU].clk = clk;
+ 
+ 	if (of_property_read_u32(dev->of_node, "qcom,iommu-secure-id",
+ 				 &qcom_iommu->sec_id)) {
+@@ -833,8 +914,11 @@
+ 		return -ENODEV;
+ 	}
+ 
+-	if (qcom_iommu_has_secure_context(qcom_iommu)) {
+-		ret = qcom_iommu_sec_ptbl_init(dev);
++	if (qcom_iommu->is_msm8994 || qcom_iommu_has_secure_context(qcom_iommu)) {
++		if (!qcom_scm_is_available())
++			return -EPROBE_DEFER;
++		dma_coerce_mask_and_coherent(dev, DMA_BIT_MASK(32));
++		ret = qcom_iommu_sec_ptbl_init(dev, qcom_iommu->is_msm8994);
+ 		if (ret) {
+ 			dev_err(dev, "cannot init secure pg table(%d)\n", ret);
+ 			return ret;
+@@ -871,6 +955,10 @@
+ 		pm_runtime_put_sync(dev);
+ 	}
+ 
++	if (qcom_iommu->is_msm8994)
++		dev_info(dev, "MSM8994 IOMMU ready (sec_id=%u, ctxs=%u)\n",
++			 qcom_iommu->sec_id, qcom_iommu->max_asid + 1);
++
+ 	return 0;
+ 
+ err_pm_disable:
+@@ -891,23 +979,64 @@
+ static int __maybe_unused qcom_iommu_resume(struct device *dev)
+ {
+ 	struct qcom_iommu_dev *qcom_iommu = dev_get_drvdata(dev);
+-	int ret;
++	int i, ret;
+ 
+-	ret = clk_bulk_prepare_enable(CLK_NUM, qcom_iommu->clks);
++	if (qcom_iommu->is_msm8994)
++		ret = clk_bulk_prepare_enable(qcom_iommu->num_msm8994_clks,
++					      qcom_iommu->msm8994_clks);
++	else
++		ret = clk_bulk_prepare_enable(CLK_NUM, qcom_iommu->clks);
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	if (dev->pm_domain)
+-		return qcom_scm_restore_sec_cfg(qcom_iommu->sec_id, 0);
++	if (qcom_iommu->is_msm8994 && qcom_iommu->sec_id == 18 &&
++	    qcom_iommu->bus_clk) {
++		struct clk *src = clk_get_parent(qcom_iommu->bus_clk);
+ 
+-	return ret;
++		if (src) {
++			unsigned long rate = clk_get_rate(src);
++
++			if (!rate || rate >= 1000000000UL)
++				clk_set_rate(src, 180000000);
++		}
++	}
++
++	if (dev->pm_domain) {
++		ret = qcom_scm_restore_sec_cfg(qcom_iommu->sec_id, 0);
++		if (ret) {
++			dev_err(dev, "restore_sec_cfg(sec_id=%u) failed: %d\n",
++				qcom_iommu->sec_id, ret);
++			if (qcom_iommu->is_msm8994)
++				clk_bulk_disable_unprepare(qcom_iommu->num_msm8994_clks,
++							   qcom_iommu->msm8994_clks);
++			else
++				clk_bulk_disable_unprepare(CLK_NUM, qcom_iommu->clks);
++			return ret;
++		}
++	}
++
++	if (qcom_iommu->is_msm8994) {
++		for (i = 0; i <= qcom_iommu->max_asid; i++) {
++			struct qcom_iommu_ctx *ctx = qcom_iommu->ctxs[i];
++
++			if (ctx && !ctx->secured_ctx && ctx->domain)
++				qcom_iommu_program_ctx(ctx,
++						to_qcom_iommu_domain(ctx->domain));
++		}
++	}
++
++	return 0;
+ }
+ 
+ static int __maybe_unused qcom_iommu_suspend(struct device *dev)
+ {
+ 	struct qcom_iommu_dev *qcom_iommu = dev_get_drvdata(dev);
+ 
+-	clk_bulk_disable_unprepare(CLK_NUM, qcom_iommu->clks);
++	if (qcom_iommu->is_msm8994)
++		clk_bulk_disable_unprepare(qcom_iommu->num_msm8994_clks,
++					   qcom_iommu->msm8994_clks);
++	else
++		clk_bulk_disable_unprepare(CLK_NUM, qcom_iommu->clks);
+ 
+ 	return 0;
+ }

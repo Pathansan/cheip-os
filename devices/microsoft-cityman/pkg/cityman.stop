@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lumia 950 XL: a shutdown that gets here is no freeze. Take away the marks that
+# would leave out the GPU, the sound or the modem the next time.
+rm -f /var/lib/cheip/cityman-gpu-trying /var/lib/cheip/cityman-audio-trying /var/lib/cheip/cityman-modem-trying
+exit 0

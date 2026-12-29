@@ -1,0 +1,204 @@
+Lumia 950 XL: the flashlight is a chip of its own behind the camera bus
+
+The flash block of the PMI8994, used as torch so far, drives the infrared lamp
+at the front (made for iris recognition). The white flash next to the rear
+camera hangs on a separate driver at address 0x30 of the first camera I2C bus.
+
+Add a small LED driver for it, with the register values of the phone's own
+Windows driver for the lowest continuous light, and disable the node of the
+infrared lamp so that nothing can take it for a flashlight.
+
+Checked with the rear camera: picture brightness 0 with the light off, above
+120 with it on.
+---
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -457,12 +457,14 @@
+ 			reg = <0xc000>;
+ 		};
+ 
++		/* drives the infrared lamp at the front, not the flash */
+ 		led-controller@d300 {
+ 			compatible = "qcom,pmi8994-flash-led";
+ 			reg = <0xd300>;
++			status = "disabled";
+ 
+ 			led {
+-				label = "white:torch";
++				label = "infrared:front";
+ 				led-max-microamp = <100000>;
+ 			};
+ 		};
+@@ -725,6 +727,12 @@
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+ 
++			led-controller@30 {
++				compatible = "microsoft,cityman-torch";
++				reg = <0x30>;
++				label = "white:torch";
++			};
++
+ 			front_camera: camera@10 {
+ 				compatible = "microsoft,cityman-front-camera";
+ 				reg = <0x10>;
+--- a/drivers/leds/Kconfig
++++ b/drivers/leds/Kconfig
+@@ -903,6 +903,16 @@
+ 	  devices. This will only work with device tree enabled
+ 	  devices.
+ 
++config LEDS_CITYMAN_TORCH
++	tristate "Rear flash of the Lumia 950 XL as a torch"
++	depends on LEDS_CLASS && I2C
++	select REGMAP_I2C
++	help
++	  The three LED flash of the Lumia 950 XL at its assist light level.
++
++	  To compile this driver as a module, choose M here: it will be
++	  called leds-cityman-torch.
++
+ config LEDS_PMI8994_TORCH
+ 	tristate "Torch LED support for the Qualcomm PMI8994 PMIC"
+ 	depends on MFD_SPMI_PMIC || COMPILE_TEST
+--- a/drivers/leds/leds-cityman-torch.c
++++ b/drivers/leds/leds-cityman-torch.c
+@@ -0,0 +1,128 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Rear flash of the Lumia 950 XL as a torch.
++ *
++ * Three white LEDs behind a driver chip without a public data sheet, address
++ * 0x30 on the camera control bus, chip number 0x16. The values are those the
++ * phone's own system uses for its assist light. Only that level is offered:
++ * the flash (strobe) currents are left out on purpose.
++ */
++
++#include <linux/i2c.h>
++#include <linux/leds.h>
++#include <linux/module.h>
++#include <linux/regmap.h>
++
++#define REG_CHIP_ID		0x00
++#define  CHIP_ID		0x16
++#define REG_LED1_CURRENT	0x02
++#define REG_LED2_CURRENT	0x03
++#define REG_LED3_CURRENT	0x04
++#define  CURRENT_ASSIST		0xc0
++#define REG_TIMER		0x05
++#define REG_CONFIG1		0x06
++#define REG_CONFIG2		0x07
++#define REG_CONTROL		0x08
++#define  CONTROL_OFF		0x03
++#define  CONTROL_ASSIST		0x06
++#define REG_FAULT		0x09
++
++struct cityman_torch {
++	struct led_classdev cdev;
++	struct regmap *map;
++};
++
++static const struct reg_sequence cityman_torch_assist[] = {
++	{ REG_LED1_CURRENT, CURRENT_ASSIST },
++	{ REG_LED2_CURRENT, CURRENT_ASSIST },
++	{ REG_LED3_CURRENT, CURRENT_ASSIST },
++	{ REG_TIMER, 0x19 },
++	{ REG_CONFIG1, 0x00 },
++	{ REG_CONFIG2, 0x00 },
++	{ REG_CONTROL, CONTROL_ASSIST },
++};
++
++static int cityman_torch_set(struct led_classdev *cdev, enum led_brightness level)
++{
++	struct cityman_torch *t = container_of(cdev, struct cityman_torch, cdev);
++	unsigned int fault;
++	int ret;
++
++	if (!level)
++		return regmap_write(t->map, REG_CONTROL, CONTROL_OFF);
++
++	/* Reading the faults clears them */
++	ret = regmap_read(t->map, REG_FAULT, &fault);
++	if (!ret)
++		ret = regmap_multi_reg_write(t->map, cityman_torch_assist,
++					     ARRAY_SIZE(cityman_torch_assist));
++	if (ret)
++		regmap_write(t->map, REG_CONTROL, CONTROL_OFF);
++
++	return ret;
++}
++
++static const struct regmap_config cityman_torch_regmap = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = 0x0f,
++};
++
++static int cityman_torch_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct led_init_data init = { .fwnode = dev_fwnode(dev) };
++	struct cityman_torch *t;
++	unsigned int id;
++	int ret;
++
++	t = devm_kzalloc(dev, sizeof(*t), GFP_KERNEL);
++	if (!t)
++		return -ENOMEM;
++
++	t->map = devm_regmap_init_i2c(client, &cityman_torch_regmap);
++	if (IS_ERR(t->map))
++		return PTR_ERR(t->map);
++
++	ret = regmap_read(t->map, REG_CHIP_ID, &id);
++	if (ret)
++		return dev_err_probe(dev, ret, "no answer\n");
++	if (id != CHIP_ID)
++		return dev_err_probe(dev, -ENODEV, "unknown chip %#x\n", id);
++
++	ret = regmap_write(t->map, REG_CONTROL, CONTROL_OFF);
++	if (ret)
++		return ret;
++
++	t->cdev.max_brightness = 1;
++	t->cdev.brightness_set_blocking = cityman_torch_set;
++	i2c_set_clientdata(client, t);
++
++	return devm_led_classdev_register_ext(dev, &t->cdev, &init);
++}
++
++static void cityman_torch_shutdown(struct i2c_client *client)
++{
++	struct cityman_torch *t = i2c_get_clientdata(client);
++
++	regmap_write(t->map, REG_CONTROL, CONTROL_OFF);
++}
++
++static const struct of_device_id cityman_torch_of_match[] = {
++	{ .compatible = "microsoft,cityman-torch" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, cityman_torch_of_match);
++
++static struct i2c_driver cityman_torch_driver = {
++	.driver = {
++		.name = "cityman-torch",
++		.of_match_table = cityman_torch_of_match,
++	},
++	.probe = cityman_torch_probe,
++	.shutdown = cityman_torch_shutdown,
++};
++module_i2c_driver(cityman_torch_driver);
++
++MODULE_DESCRIPTION("Rear flash of the Lumia 950 XL as a torch");
++MODULE_LICENSE("GPL");
+--- a/drivers/leds/Makefile
++++ b/drivers/leds/Makefile
+@@ -80,6 +80,7 @@
+ obj-$(CONFIG_LEDS_PCA963X)		+= leds-pca963x.o
+ obj-$(CONFIG_LEDS_PCA995X)		+= leds-pca995x.o
+ obj-$(CONFIG_LEDS_PM8058)		+= leds-pm8058.o
++obj-$(CONFIG_LEDS_CITYMAN_TORCH)	+= leds-cityman-torch.o
+ obj-$(CONFIG_LEDS_PMI8994_TORCH)	+= leds-pmi8994-torch.o
+ obj-$(CONFIG_LEDS_POWERNV)		+= leds-powernv.o
+ obj-$(CONFIG_LEDS_PWM)			+= leds-pwm.o

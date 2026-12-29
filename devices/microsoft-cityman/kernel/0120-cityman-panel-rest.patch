@@ -1,0 +1,361 @@
+Lumia 950 XL: the panel rests while the screen is off, and small fixes
+
+- backlight: with the screen off the panel (DSI command mode, it has its own
+  memory) gets no more pictures and goes to sleep; memory and system bus may
+  run slower. From about 500 mA to 260 mA, screen off, Wi-Fi on.
+- i2c-qcom-cci: after a suspend it switched on clocks without their power.
+- tas2552: one runtime power reference too many was given back.
+- device tree: the registers for the panel.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -330,8 +330,10 @@
+ 	backlight@fd955000 {
+ 		compatible = "microsoft,cityman-backlight";
+ 		reg = <0xfd955000 0x100>, <0xfd957000 0x100>,
+-		      <0xfd902018 0x4>, <0xfd902218 0x4>;
+-		reg-names = "dspp0", "dspp1", "flush0", "flush1";
++		      <0xfd902018 0x4>, <0xfd902218 0x4>,
++		      <0xfd971000 0x100>, <0xfd998000 0x200>, <0xfd9a0000 0x200>;
++		reg-names = "dspp0", "dspp1", "flush0", "flush1",
++			    "pingpong0", "dsi0", "dsi1";
+ 	};
+ 
+ 	/*
+--- a/drivers/i2c/busses/i2c-qcom-cci.c
++++ b/drivers/i2c/busses/i2c-qcom-cci.c
+@@ -497,25 +497,12 @@
+ 	return 0;
+ }
+ 
+-static int __maybe_unused cci_suspend(struct device *dev)
+-{
+-	if (!pm_runtime_suspended(dev))
+-		return cci_suspend_runtime(dev);
+-
+-	return 0;
+-}
+-
+-static int __maybe_unused cci_resume(struct device *dev)
+-{
+-	cci_resume_runtime(dev);
+-	pm_runtime_mark_last_busy(dev);
+-	pm_request_autosuspend(dev);
+-
+-	return 0;
+-}
+-
+ static const struct dev_pm_ops qcom_cci_pm = {
+-	SET_SYSTEM_SLEEP_PM_OPS(cci_suspend, cci_resume)
++	/*
++	 * A controller that was off stays off: its power domain is too, and
++	 * its clocks do not start without it.
++	 */
++	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	SET_RUNTIME_PM_OPS(cci_suspend_runtime, cci_resume_runtime, NULL)
+ };
+ 
+--- a/drivers/video/backlight/cityman-backlight.c
++++ b/drivers/video/backlight/cityman-backlight.c
+@@ -9,14 +9,31 @@
+  *
+  * Checked with the light sensor beside the screen: with a white picture,
+  * multiplied by 0 it reads what it reads with a black one.
++ *
++ * With the screen off the panel rests. It has a memory of its own (DSI command
++ * mode), but the firmware left the controller sending the same picture again
++ * and again. That stops, the panel goes to sleep by its standard commands, and
++ * the memory and the system bus may run slower: nothing else asks for less
++ * than the maximum on this phone. From about 500 mA to 250 mA (battery, idle).
++ *
++ * The clocks of the display controller stay on: the shell writes the address
++ * of its pictures into the registers whether the screen is on or not.
+  */
+ #include <linux/backlight.h>
+ #include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/dma-mapping.h>
+ #include <linux/err.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
++#include <linux/of_platform.h>
+ #include <linux/platform_device.h>
++#include <linux/soc/qcom/smd-rpm.h>
++#include <linux/workqueue.h>
++#include <video/mipi_display.h>
+ 
+ /* DSPP, "polynomial color correction": c + r*R + g*G + b*B + ... per channel */
+ #define DSPP_OP_MODE		0x00
+@@ -34,7 +51,47 @@
+ #define CITYMAN_BL_MIN		80
+ #define CITYMAN_BL_FLOOR	(PCC_ONE / 10)
+ 
++/*
++ * Ping-pong 0: sends the picture again after so many frames. It must not be
++ * switched off, nor started by CTL_START: a new picture address at that moment
++ * leaves the link waiting for pixels that never come. A very long interval
++ * (18 minutes) does the same and has no such moment.
++ */
++#define PP_AUTOREFRESH		0x30
++#define  AUTOREFRESH_EVERY	(BIT(31) | 1)
++#define  AUTOREFRESH_PAUSE	(BIT(31) | 0xffff)
++
++/* DSI 6G host, like msm's dsi.xml plus 4 */
++#define DSI_STATUS		0x08
++#define  DSI_BUSY		GENMASK(4, 0)
++#define DSI_DMA_CTRL		0x3c
++#define  DSI_DMA_FROM_MEMORY	BIT(28)
++#define  DSI_DMA_LOW_POWER	BIT(26)
++#define DSI_DMA_BASE		0x48
++#define DSI_DMA_LEN		0x4c
++#define DSI_TRIG_DMA		0x90
++#define DSI_INTR		0x110
++#define  DSI_PICTURE_SENT	BIT(8)	/* write 1 to clear */
++#define DSI_LAST_COMMAND	BIT(7)
++
++#define RPM_KEY_KHZ		0x007a484b
++#define BIMC_REST_KHZ		200000	/* memory */
++#define SNOC_REST_KHZ		100000	/* system bus */
++
++/* off and on again within this time: the panel does not notice */
++#define REST_DELAY		msecs_to_jiffies(1000)
++
+ struct cityman_bl {
++	struct device *dev;
++	struct mutex lock;		/* the panel's state */
++	struct delayed_work rest;
++	bool resting;
++	/* all of these or none */
++	void __iomem *dsi[2];
++	void __iomem *pp;
++	__le32 *cmd;
++	dma_addr_t cmd_dma;
++	struct qcom_smd_rpm *rpm;
+ 	struct {
+ 		void __iomem *dspp;
+ 		void __iomem *flush;	/* CTL_FLUSH: takes the DSPP over at the next frame */
+@@ -60,13 +117,119 @@
+ 		writel(bl->half[i].flush_dspp, bl->half[i].flush);
+ }
+ 
++static int cityman_dsi_idle(struct cityman_bl *bl)
++{
++	u32 v;
++	int i, ret = 0;
++
++	for (i = 0; i < ARRAY_SIZE(bl->dsi) && !ret; i++)
++		ret = readl_poll_timeout(bl->dsi[i] + DSI_STATUS, v, !(v & DSI_BUSY), 50, 100000);
++	return ret;
++}
++
++/* both halves complete a picture */
++static bool cityman_refresh_runs(struct cityman_bl *bl)
++{
++	int i, tries;
++
++	for (i = 0; i < ARRAY_SIZE(bl->dsi); i++)
++		writel(DSI_PICTURE_SENT, bl->dsi[i] + DSI_INTR);
++	for (tries = 0; tries < 12; tries++) {
++		msleep(10);
++		if (readl(bl->dsi[0] + DSI_INTR) & readl(bl->dsi[1] + DSI_INTR) & DSI_PICTURE_SENT)
++			return true;
++	}
++	return false;
++}
++
++/* a command without parameters, to both halves. No picture may be under way */
++static int cityman_dcs(struct cityman_bl *bl, u8 cmd)
++{
++	int i, ret = cityman_dsi_idle(bl);
++
++	if (ret)
++		return ret;
++	*bl->cmd = cpu_to_le32(cmd | MIPI_DSI_DCS_SHORT_WRITE << 16 | DSI_LAST_COMMAND << 24);
++	for (i = 0; i < ARRAY_SIZE(bl->dsi); i++) {
++		writel(DSI_DMA_FROM_MEMORY | DSI_DMA_LOW_POWER, bl->dsi[i] + DSI_DMA_CTRL);
++		writel(bl->cmd_dma, bl->dsi[i] + DSI_DMA_BASE);
++		writel(sizeof(*bl->cmd), bl->dsi[i] + DSI_DMA_LEN);
++	}
++	for (i = 0; i < ARRAY_SIZE(bl->dsi); i++)
++		writel(1, bl->dsi[i] + DSI_TRIG_DMA);
++	return cityman_dsi_idle(bl);
++}
++
++static void cityman_bus_speed(struct cityman_bl *bl, u32 type, u32 id, u32 khz)
++{
++	__le32 req[] = { cpu_to_le32(RPM_KEY_KHZ), cpu_to_le32(4), cpu_to_le32(khz) };
++	int ret;
++
++	ret = qcom_rpm_smd_write(bl->rpm, QCOM_SMD_RPM_ACTIVE_STATE, type, id, req, sizeof(req));
++	ret = qcom_rpm_smd_write(bl->rpm, QCOM_SMD_RPM_SLEEP_STATE, type, id, req, sizeof(req)) ?: ret;
++	if (ret)
++		dev_warn(bl->dev, "bus %x/%u: %d\n", type, id, ret);
++}
++
++static void cityman_bl_rest(struct work_struct *work)
++{
++	struct cityman_bl *bl = container_of(to_delayed_work(work), struct cityman_bl, rest);
++	int ret;
++
++	mutex_lock(&bl->lock);
++	if (bl->resting)
++		goto out;
++	writel(AUTOREFRESH_PAUSE, bl->pp + PP_AUTOREFRESH);
++	msleep(40);		/* the picture under way and one more */
++	ret = cityman_dcs(bl, MIPI_DCS_SET_DISPLAY_OFF);
++	if (!ret) {
++		msleep(20);
++		ret = cityman_dcs(bl, MIPI_DCS_ENTER_SLEEP_MODE);
++	}
++	if (ret)
++		dev_warn(bl->dev, "the panel did not take the sleep command: %d\n", ret);
++	cityman_bus_speed(bl, QCOM_SMD_RPM_MEM_CLK, 0, BIMC_REST_KHZ);
++	cityman_bus_speed(bl, QCOM_SMD_RPM_BUS_CLK, 1, SNOC_REST_KHZ);
++	bl->resting = true;
++out:
++	mutex_unlock(&bl->lock);
++}
++
++static void cityman_bl_wake(struct cityman_bl *bl)
++{
++	int ret;
++
++	cancel_delayed_work_sync(&bl->rest);
++	mutex_lock(&bl->lock);
++	if (!bl->resting)
++		goto out;
++	cityman_bus_speed(bl, QCOM_SMD_RPM_BUS_CLK, 1, INT_MAX);
++	cityman_bus_speed(bl, QCOM_SMD_RPM_MEM_CLK, 0, INT_MAX);
++	ret = cityman_dcs(bl, MIPI_DCS_EXIT_SLEEP_MODE);
++	msleep(120);		/* DCS: the panel starts its supplies */
++	ret = cityman_dcs(bl, MIPI_DCS_SET_DISPLAY_ON) ?: ret;
++	if (ret)
++		dev_warn(bl->dev, "the panel did not take the wake command: %d\n", ret);
++	writel(AUTOREFRESH_EVERY, bl->pp + PP_AUTOREFRESH);
++	if (!cityman_refresh_runs(bl))
++		dev_err(bl->dev, "the screen gets no pictures\n");
++	bl->resting = false;
++out:
++	mutex_unlock(&bl->lock);
++}
++
+ static int cityman_bl_update_status(struct backlight_device *bd)
+ {
++	struct cityman_bl *bl = bl_get_data(bd);
+ 	u32 level = clamp(backlight_get_brightness(bd), CITYMAN_BL_MIN, CITYMAN_BL_MAX);
+ 	u32 scale = CITYMAN_BL_FLOOR + (PCC_ONE - CITYMAN_BL_FLOOR) * level / CITYMAN_BL_MAX;
+ 
++	if (bl->rpm && !backlight_is_blank(bd))
++		cityman_bl_wake(bl);
+ 	/* off: no pixel gives light */
+-	cityman_bl_scale(bl_get_data(bd), backlight_is_blank(bd) ? 0 : scale);
++	cityman_bl_scale(bl, backlight_is_blank(bd) ? 0 : scale);
++	if (bl->rpm && backlight_is_blank(bd))
++		schedule_delayed_work(&bl->rest, REST_DELAY);
+ 	return 0;
+ }
+ 
+@@ -75,6 +238,40 @@
+ 	.update_status = cityman_bl_update_status,
+ };
+ 
++/* without the registers in the device tree the screen only gets black */
++static int cityman_bl_rest_init(struct platform_device *pdev, struct cityman_bl *bl)
++{
++	static const char * const dsi[] = { "dsi0", "dsi1" };
++	struct device_node *np;
++	struct platform_device *rpmcc;
++	int i;
++
++	if (!platform_get_resource_byname(pdev, IORESOURCE_MEM, "pingpong0"))
++		return 0;
++	np = of_find_compatible_node(NULL, NULL, "qcom,rpmcc-msm8994");
++	rpmcc = of_find_device_by_node(np);
++	of_node_put(np);
++	if (!rpmcc)
++		return -EPROBE_DEFER;
++	bl->pp = devm_platform_ioremap_resource_byname(pdev, "pingpong0");
++	if (IS_ERR(bl->pp))
++		return PTR_ERR(bl->pp);
++	for (i = 0; i < ARRAY_SIZE(bl->dsi); i++) {
++		bl->dsi[i] = devm_platform_ioremap_resource_byname(pdev, dsi[i]);
++		if (IS_ERR(bl->dsi[i]))
++			return PTR_ERR(bl->dsi[i]);
++	}
++	if (readl(bl->pp + PP_AUTOREFRESH) != AUTOREFRESH_EVERY) {
++		dev_warn(&pdev->dev, "not the refresh the firmware sets up, the panel stays awake\n");
++		return 0;
++	}
++	bl->cmd = dmam_alloc_coherent(&pdev->dev, sizeof(*bl->cmd), &bl->cmd_dma, GFP_KERNEL);
++	if (!bl->cmd)
++		return -ENOMEM;
++	bl->rpm = dev_get_drvdata(rpmcc->dev.parent);
++	return 0;
++}
++
+ static int cityman_bl_probe(struct platform_device *pdev)
+ {
+ 	static const char * const dspp[] = { "dspp0", "dspp1" }, * const ctl[] = { "flush0", "flush1" };
+@@ -86,11 +283,14 @@
+ 	};
+ 	struct backlight_device *bd;
+ 	struct cityman_bl *bl;
+-	int i;
++	int i, ret;
+ 
+ 	bl = devm_kzalloc(&pdev->dev, sizeof(*bl), GFP_KERNEL);
+ 	if (!bl)
+ 		return -ENOMEM;
++	bl->dev = &pdev->dev;
++	mutex_init(&bl->lock);
++	INIT_DELAYED_WORK(&bl->rest, cityman_bl_rest);
+ 	for (i = 0; i < ARRAY_SIZE(bl->half); i++) {
+ 		bl->half[i].dspp = devm_platform_ioremap_resource_byname(pdev, dspp[i]);
+ 		if (IS_ERR(bl->half[i].dspp))
+@@ -104,6 +304,10 @@
+ 			return dev_err_probe(&pdev->dev, -EBUSY, "the color stage is in use\n");
+ 	}
+ 
++	ret = cityman_bl_rest_init(pdev, bl);
++	if (ret)
++		return ret;
++
+ 	bd = devm_backlight_device_register(&pdev->dev, "cityman", &pdev->dev, bl,
+ 					    &cityman_bl_ops, &props);
+ 	if (IS_ERR(bd))
+@@ -115,7 +319,11 @@
+ 
+ static void cityman_bl_remove(struct platform_device *pdev)
+ {
+-	cityman_bl_scale(platform_get_drvdata(pdev), PCC_ONE);
++	struct cityman_bl *bl = platform_get_drvdata(pdev);
++
++	if (bl->rpm)
++		cityman_bl_wake(bl);
++	cityman_bl_scale(bl, PCC_ONE);
+ }
+ 
+ static const struct of_device_id cityman_bl_of_match[] = {
+--- a/sound/soc/codecs/tas2552.c
++++ b/sound/soc/codecs/tas2552.c
+@@ -725,7 +725,7 @@
+ 	pm_runtime_use_autosuspend(&client->dev);
+ 	pm_runtime_enable(&client->dev);
+ 	pm_runtime_mark_last_busy(&client->dev);
+-	pm_runtime_put_sync_autosuspend(&client->dev);
++	pm_request_autosuspend(&client->dev);
+ 
+ 	dev_set_drvdata(&client->dev, data);
+ 
+@@ -734,7 +734,7 @@
+ 				      tas2552_dai, ARRAY_SIZE(tas2552_dai));
+ 	if (ret < 0) {
+ 		dev_err(&client->dev, "Failed to register component: %d\n", ret);
+-		pm_runtime_get_noresume(&client->dev);
++		pm_runtime_disable(&client->dev);
+ 	}
+ 
+ 	return ret;

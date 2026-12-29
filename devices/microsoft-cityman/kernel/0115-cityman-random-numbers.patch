@@ -1,0 +1,62 @@
+Lumia 950 XL: random numbers from the chip
+
+Without a source of random numbers the first programs waited 10 to 113
+seconds at the start. The generator of the MSM8994 is set up by the firmware;
+its data register is read with the bus clock on. The kernel's pool is ready
+after 3 seconds. The node is in 0116.
+
+--- a/drivers/crypto/qcom-rng.c
++++ b/drivers/crypto/qcom-rng.c
+@@ -116,8 +116,16 @@
+ static int qcom_hwrng_read(struct hwrng *hwrng, void *data, size_t max, bool wait)
+ {
+ 	struct qcom_rng *qrng = container_of(hwrng, struct qcom_rng, hwrng);
++	int ret;
++
++	ret = clk_prepare_enable(qrng->clk);
++	if (ret)
++		return ret;
++
++	ret = qcom_rng_read(qrng, data, max);
++	clk_disable_unprepare(qrng->clk);
+ 
+-	return qcom_rng_read(qrng, data, max);
++	return ret;
+ }
+ 
+ static int qcom_rng_enable(struct qcom_rng *rng)
+@@ -198,6 +206,13 @@
+ 
+ 	rng->match_data = (struct qcom_rng_match_data *)device_get_match_data(&pdev->dev);
+ 
++	/* the first read of the hwrng comes before any user of the crypto API */
++	if (rng->match_data->hwrng_support && !rng->match_data->skip_init) {
++		ret = qcom_rng_enable(rng);
++		if (ret)
++			return ret;
++	}
++
+ 	qcom_rng_dev = rng;
+ 	ret = crypto_register_rng(&qcom_rng_alg);
+ 	if (ret) {
+@@ -246,6 +261,12 @@
+ 	.hwrng_support = true,
+ };
+ 
++/* The generator of the MSM8994 feeds the random pool in Qualcomm's kernel too */
++static struct qcom_rng_match_data qcom_msm8994_match_data = {
++	.skip_init = false,
++	.hwrng_support = true,
++};
++
+ static const struct acpi_device_id __maybe_unused qcom_rng_acpi_match[] = {
+ 	{ .id = "QCOM8160", .driver_data = (kernel_ulong_t)&qcom_prng_ee_match_data },
+ 	{}
+@@ -255,6 +276,7 @@
+ static const struct of_device_id __maybe_unused qcom_rng_of_match[] = {
+ 	{ .compatible = "qcom,prng", .data = &qcom_prng_match_data },
+ 	{ .compatible = "qcom,prng-ee", .data = &qcom_prng_ee_match_data },
++	{ .compatible = "qcom,msm8994-prng", .data = &qcom_msm8994_match_data },
+ 	{ .compatible = "qcom,trng", .data = &qcom_trng_match_data },
+ 	{}
+ };

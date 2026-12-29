@@ -1,0 +1,297 @@
+Lumia 950 XL: every chip slows down by its own warmth
+
+The CPU slowed down by the temperature of the power chip only: the big cores
+fell to half their speed at 60 degC there, which the camera alone reaches. Now
+the sensors in the small cores, the big cores and the GPU are read, with the
+calibration burned into each chip, and each of the three slows down by itself
+at 78 to 80 degC. The power chip stands for the warmth of the whole phone and
+comes in a little later, at 66 and 72 degC.
+
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts	2026-12-27 22:59:51.347775895 -0500
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts	2026-12-27 23:00:38.779543946 -0500
+@@ -37,20 +37,20 @@
+ 
+ 	thermal-zones {
+ 		pm8994-thermal {
+-			/* no sensor of the CPU itself has a driver yet */
++			/* stands for the warmth of the whole phone; the chips have their own */
+ 			polling-delay-passive = <1000>;
+ 			polling-delay = <10000>;
+ 
+ 			trips {
+ 				/* the big cores first, they make the most heat */
+ 				big_hot: big-hot {
+-					temperature = <60000>;
++					temperature = <66000>;
+ 					hysteresis = <4000>;
+ 					type = "passive";
+ 				};
+ 
+ 				cpu_hot: cpu-hot {
+-					temperature = <65000>;
++					temperature = <72000>;
+ 					hysteresis = <5000>;
+ 					type = "passive";
+ 				};
+@@ -68,6 +68,69 @@
+ 				};
+ 			};
+ 		};
++
++		small-cores-thermal {
++			polling-delay-passive = <500>;
++			polling-delay = <2000>;
++			thermal-sensors = <&tsens 0>;
++
++			trips {
++				small_cores_hot: hot {
++					temperature = <80000>;
++					hysteresis = <5000>;
++					type = "passive";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&small_cores_hot>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		big-cores-thermal {
++			polling-delay-passive = <500>;
++			polling-delay = <2000>;
++			thermal-sensors = <&tsens 1>;
++
++			trips {
++				big_cores_hot: hot {
++					temperature = <78000>;
++					hysteresis = <5000>;
++					type = "passive";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&big_cores_hot>;
++					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		gpu-thermal {
++			polling-delay-passive = <500>;
++			polling-delay = <2000>;
++			thermal-sensors = <&tsens 2>;
++
++			trips {
++				gpu_hot: hot {
++					temperature = <80000>;
++					hysteresis = <5000>;
++					type = "passive";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpu_hot>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
+ 	};
+ 
+ 	/*
+@@ -442,6 +505,12 @@
+ 		};
+ 	};
+ 
++	tsens: thermal-sensor@fc4a9000 {
++		compatible = "microsoft,cityman-tsens";
++		reg = <0xfc4a9000 0x1000>, <0xfc4bc000 0x1000>;
++		#thermal-sensor-cells = <1>;
++	};
++
+ 	/* the speed of the four Cortex-A53 cores */
+ 	cpufreq@f900d054 {
+ 		compatible = "microsoft,cityman-cpufreq";
+@@ -541,6 +610,7 @@
+ 	 */
+ 	gpu: gpu@fdb00000 {
+ 		compatible = "qcom,adreno-430.2", "qcom,adreno";
++		#cooling-cells = <2>;
+ 		reg = <0xfdb00000 0x10000>;
+ 		reg-names = "kgsl_3d0_reg_memory";
+ 
+--- a/drivers/thermal/qcom/Kconfig	2026-12-27 22:59:51.355785157 -0500
++++ b/drivers/thermal/qcom/Kconfig	2026-12-27 23:00:38.787773124 -0500
+@@ -41,3 +41,10 @@
+ 	  input from temperature and current sensors.  On many newer Qualcomm SoCs
+ 	  LMh is configured in the firmware and this feature need not be enabled.
+ 	  However, on certain SoCs like sdm845 LMh has to be configured from kernel.
++
++config CITYMAN_TSENS
++	tristate "Lumia 950 XL temperature sensors"
++	depends on ARCH_QCOM && THERMAL_OF
++	help
++	  Reads the temperature sensors in the CPU and GPU of the MSM8994 in
++	  the Lumia 950 XL, so that each slows down by its own warmth.
+--- a/drivers/thermal/qcom/Makefile	2026-12-27 22:59:51.351816979 -0500
++++ b/drivers/thermal/qcom/Makefile	2026-12-27 23:00:38.783755865 -0500
+@@ -6,3 +6,4 @@
+ obj-$(CONFIG_QCOM_SPMI_ADC_TM5)	+= qcom-spmi-adc-tm5.o
+ obj-$(CONFIG_QCOM_SPMI_TEMP_ALARM)	+= qcom-spmi-temp-alarm.o
+ obj-$(CONFIG_QCOM_LMH)		+= lmh.o
++obj-$(CONFIG_CITYMAN_TSENS)	+= tsens-cityman.o
+--- a/drivers/thermal/qcom/tsens-cityman.c	1969-12-31 19:00:00.000000000 -0500
++++ b/drivers/thermal/qcom/tsens-cityman.c	2026-12-27 23:00:38.791989732 -0500
+@@ -0,0 +1,148 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Temperature sensors of the MSM8994, for the Lumia 950 XL.
++ *
++ * The firmware leaves the block running. This only reads it: no thresholds, no
++ * interrupts. Three zones, each the warmest of its sensors: the small cores,
++ * the big cores and the GPU.
++ *
++ * Fuse layout and sensor places: msm8974-tsens.c and msm8994.dtsi of
++ * Qualcomm's 3.10 kernel (Nexus 6P).
++ */
++#include <linux/bitfield.h>
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/thermal.h>
++
++#define SENSORS		16
++#define STATUS(n)	(0x44 + 4 * (n))
++#define STATUS_VALID	BIT(14)
++#define STATUS_CODE	GENMASK(9, 0)
++
++#define FUSE_CAL	0xd0		/* three words */
++#define FUSE_BACKUP	0x464		/* bits 29 to 31: 3 if the copy counts */
++#define CAL_TWO_POINT	3
++#define CAL_LOW		30000		/* 0.001 degC */
++#define CAL_SPAN	90000
++
++struct cityman_tsens {
++	void __iomem *tm;
++	int code_low[SENSORS];		/* at 30 degC */
++	int code_span;			/* from 30 to 120 degC */
++};
++
++struct cityman_zone {
++	struct cityman_tsens *ts;
++	unsigned long sensors;
++};
++
++static const unsigned long zone_sensors[] = {
++	BIT(7) | BIT(8) | BIT(9) | BIT(10),	/* CPU 0 to 3 */
++	BIT(6) | BIT(13) | BIT(14) | BIT(15),	/* CPU 4 to 7 */
++	BIT(12),				/* GPU */
++};
++
++static int cityman_tsens_get_temp(struct thermal_zone_device *tz, int *temp)
++{
++	struct cityman_zone *z = thermal_zone_device_priv(tz);
++	int n, t, hottest = INT_MIN;
++	u32 v;
++
++	for_each_set_bit(n, &z->sensors, SENSORS) {
++		v = readl_relaxed(z->ts->tm + STATUS(n));
++		if (!(v & STATUS_VALID))	/* a new value is being written */
++			v = readl_relaxed(z->ts->tm + STATUS(n));
++		if (!(v & STATUS_VALID))
++			continue;
++		t = CAL_LOW + ((int)FIELD_GET(STATUS_CODE, v) - z->ts->code_low[n]) *
++			      CAL_SPAN / z->ts->code_span;
++		hottest = max(hottest, t);
++	}
++	if (hottest == INT_MIN)
++		return -EAGAIN;
++	*temp = hottest;
++	return 0;
++}
++
++static const struct thermal_zone_device_ops cityman_tsens_ops = {
++	.get_temp = cityman_tsens_get_temp,
++};
++
++static int cityman_tsens_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct thermal_zone_device *tz;
++	struct cityman_tsens *ts;
++	struct cityman_zone *z;
++	struct resource *res;
++	void __iomem *fuses;
++	int i, base, ofs;
++	u32 c[3];
++
++	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
++	if (!ts)
++		return -ENOMEM;
++	ts->tm = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(ts->tm))
++		return PTR_ERR(ts->tm);
++	/* shared with the CPU speed driver, so not claimed */
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
++	if (!res)
++		return -EINVAL;
++	fuses = devm_ioremap(dev, res->start, resource_size(res));
++	if (!fuses)
++		return -ENOMEM;
++
++	for (i = 0; i < 3; i++)
++		c[i] = readl(fuses + FUSE_CAL + 4 * i);
++	if (readl(fuses + FUSE_BACKUP) >> 29 == 3 ||
++	    ((c[2] >> 20) & 7) != CAL_TWO_POINT)
++		return dev_err_probe(dev, -ENODEV, "no calibration this driver knows\n");
++	base = c[0] & 0x3ff;
++	ts->code_span = ((c[0] >> 10) & 0x3ff) - base;
++	if (ts->code_span < 200 || ts->code_span > 400)
++		return dev_err_probe(dev, -ERANGE, "calibration makes no sense\n");
++	/* four bits each: 3 in the first word, 8 in the second, 5 in the third */
++	for (i = 0; i < SENSORS; i++) {
++		if (i < 3)
++			ofs = c[0] >> (20 + 4 * i);
++		else if (i < 11)
++			ofs = c[1] >> (4 * (i - 3));
++		else
++			ofs = c[2] >> (4 * (i - 11));
++		ts->code_low[i] = base + (ofs & 0xf);
++	}
++
++	for (i = 0; i < ARRAY_SIZE(zone_sensors); i++) {
++		z = devm_kzalloc(dev, sizeof(*z), GFP_KERNEL);
++		if (!z)
++			return -ENOMEM;
++		z->ts = ts;
++		z->sensors = zone_sensors[i];
++		tz = devm_thermal_of_zone_register(dev, i, z, &cityman_tsens_ops);
++		if (IS_ERR(tz))
++			return dev_err_probe(dev, PTR_ERR(tz), "zone %d\n", i);
++	}
++	return 0;
++}
++
++static const struct of_device_id cityman_tsens_match[] = {
++	{ .compatible = "microsoft,cityman-tsens" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, cityman_tsens_match);
++
++static struct platform_driver cityman_tsens_driver = {
++	.probe = cityman_tsens_probe,
++	.driver = {
++		.name = "cityman-tsens",
++		.of_match_table = cityman_tsens_match,
++	},
++};
++module_platform_driver(cityman_tsens_driver);
++
++MODULE_DESCRIPTION("Lumia 950 XL temperature sensors");
++MODULE_LICENSE("GPL");

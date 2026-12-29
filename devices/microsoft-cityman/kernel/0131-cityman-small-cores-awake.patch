@@ -1,0 +1,32 @@
+Lumia 950 XL: the small cores stay awake while their clock changes
+
+The clock multiplexer of a cluster is also moved by the hardware when it
+switches a core off. A switch by software at that moment stops the cluster and
+with it the phone, without a word. The big cores were kept awake for the
+switch already; the small ones were not. The downstream driver does it for both.
+This did not cure the freezes during Android's start.
+
+--- a/drivers/cpufreq/cityman-cpufreq.c
++++ b/drivers/cpufreq/cityman-cpufreq.c
+@@ -218,18 +218,15 @@
+ }
+ 
+ /*
+- * No Cortex-A57 may fall asleep or wake up while their mux changes, or the cluster can stop for
+- * good. The downstream driver keeps them awake for that time, and so does this.
++ * No core may fall asleep or wake up while the mux of its cluster changes, or the cluster can stop
++ * for good, and the whole phone with it: the hardware moves the same mux when it switches a core
++ * off. The downstream driver keeps both clusters awake for that time, and so does this.
+  */
+ static void hf_set_awake(struct lumia_cluster *c, unsigned int sel)
+ {
+ 	struct cpumask cores;
+ 	int others, i;
+ 
+-	if (!c->cpu) {
+-		hf_set(c, sel);
+-		return;
+-	}
+ 	cpumask_clear(&cores);
+ 	bitmap_set(cpumask_bits(&cores), c->cpu, 4);
+ 	preempt_disable();		/* and no core comes or goes */

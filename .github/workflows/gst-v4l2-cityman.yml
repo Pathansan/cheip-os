@@ -1,0 +1,40 @@
+# Only the corrected V4L2 plugin of GStreamer for the Lumia 950 XL, in a few
+# minutes, to try on the phone. An artifact of the run: nothing is released.
+name: Lumia 950 XL video plugin
+
+on:
+  push:
+    branches: ["kernel/microsoft-cityman-73"]
+    paths:
+      - "devices/microsoft-cityman/gst-v4l2/**"
+      - ".github/workflows/gst-v4l2-cityman.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with abuild
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm -v "$PWD/devices/microsoft-cityman/gst-v4l2:/in:ro" -v "$PWD/out:/out" alpine:edge sh -euc '
+            apk add -q alpine-sdk
+            adduser -D b && addgroup b abuild
+            cp -r /in /home/b/p && chown -R b /home/b /var/cache/distfiles
+            su b -c "abuild-keygen -an" && cp /home/b/.config/abuild/*.pub /etc/apk/keys/
+            cd /home/b/p
+            su b -c "abuild checksum"
+            set +u; . ./APKBUILD; apk add -q $makedepends $depends
+            su b -c "abuild -d -P /home/b/out"
+            find /home/b/out -name "cheip-gst*.apk" -exec cp {} /out/ \;'
+          ls -la out && mkdir so && tar -xzf out/cheip-gst*.apk -C so && cp so/usr/lib/cheip/gstreamer-1.0/*.so out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gst-v4l2-cityman
+          path: out/
+          retention-days: 14

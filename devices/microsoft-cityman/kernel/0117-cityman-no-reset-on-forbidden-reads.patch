@@ -1,0 +1,62 @@
+Lumia 950 XL: a sound no longer restarts the phone
+
+The audio DSP makes a forbidden memory read now and then when a sound starts
+(0.4 to 13 of 100 times). The secure firmware answered with a reset of the
+whole phone. It is told to refuse the access and go on instead.
+
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -486,6 +486,33 @@
+ }
+ EXPORT_SYMBOL_GPL(qcom_scm_set_remote_state);
+ 
++/*
++ * The secure firmware resets the whole phone at the first forbidden memory
++ * access. The audio DSP of the MSM8994 makes one now and then when a sound
++ * starts. With this the access is still refused, but the phone goes on.
++ */
++static void qcom_scm_xpu_nonfatal(void)
++{
++	struct qcom_scm_desc desc = {
++		.svc = QCOM_SCM_SVC_MP,
++		.cmd = QCOM_SCM_MP_XPU_ERR_FATAL,
++		.args[0] = 1, /* non-fatal */
++		.args[1] = 0,
++		.arginfo = QCOM_SCM_ARGS(2),
++		.owner = ARM_SMCCC_OWNER_SIP,
++	};
++	struct qcom_scm_res res;
++	int ret;
++
++	ret = qcom_scm_clk_enable();
++	if (ret)
++		return;
++	ret = qcom_scm_call(__scm->dev, &desc, &res);
++	qcom_scm_clk_disable();
++	dev_info(__scm->dev, "forbidden memory accesses no longer reset the phone: %d\n",
++		 ret ? : (int)res.result[0]);
++}
++
+ static int qcom_scm_disable_sdi(void)
+ {
+ 	int ret;
+@@ -2270,6 +2297,9 @@
+ 
+ 	__get_convention();
+ 
++	if (of_machine_is_compatible("microsoft,cityman"))
++		qcom_scm_xpu_nonfatal();
++
+ 	/*
+ 	 * If "download mode" is requested, from this point on warmboot
+ 	 * will cause the boot stages to enter download mode, unless
+--- a/drivers/firmware/qcom/qcom_scm.h
++++ b/drivers/firmware/qcom/qcom_scm.h
+@@ -114,6 +114,7 @@
+ 
+ #define QCOM_SCM_SVC_MP				0x0c
+ #define QCOM_SCM_MP_RESTORE_SEC_CFG		0x02
++#define QCOM_SCM_MP_XPU_ERR_FATAL		0x0e
+ #define QCOM_SCM_MP_IOMMU_SECURE_PTBL_SIZE	0x03
+ #define QCOM_SCM_MP_IOMMU_SECURE_PTBL_INIT	0x04
+ #define QCOM_SCM_MP_IOMMU_SET_CP_POOL_SIZE	0x05

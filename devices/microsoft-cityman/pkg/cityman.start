@@ -1,0 +1,83 @@
+#!/bin/sh
+# Lumia 950 XL, at the end of the boot (OpenRC local service).
+
+# 1. All 8 cores start with the kernel (maxcpus=8 in kernel-cmdline.conf). The
+# big ones cannot be added later: started with 4, the kernel refuses them with
+# "Detected conflict for capability 68 (Spectre-v2)".
+
+# A device event that gets stuck in udev holds up the start for two minutes: 15
+# seconds are enough, cityman-devices looks after what is left (next start on).
+grep -q '^udev_settle_timeout=' /etc/conf.d/udev-settle 2>/dev/null ||
+	echo 'udev_settle_timeout=15' >> /etc/conf.d/udev-settle
+
+# A picture of the rear camera takes 86 MB, the kernel allows 64 for one buffer
+echo 128 > /sys/module/udmabuf/parameters/size_limit_mb 2>/dev/null
+
+# The block device of an eMMC partition of the phone, by its name
+part() {
+	for u in /sys/class/block/mmcblk*p*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2>/dev/null; then
+			echo "/dev/$(basename "$(dirname "$u")")"
+			return
+		fi
+	done
+}
+
+# 2. The addresses the factory gave this phone, in the DPP partition (read
+# only): one length byte block "01 06", then the Bluetooth address; "01 19 04",
+# then four Wi-Fi ones. Without the first, Bluetooth has no adapter at all;
+# without the second, Wi-Fi uses 00:03:7f:.., the same on every phone.
+mac() { # file, bytes to skip
+	od -An -v -tx1 -j "$2" -N 6 "$1" 2>/dev/null | sed 's/^ *//; s/ *$//; s/  */:/g' |
+		grep -Ex '([0-9a-f]{2}:){5}[0-9a-f]{2}' | grep -vE '^(00:00:00:00:00:00|ff:ff:ff:ff:ff:ff)$'
+}
+MACS=/var/lib/cheip/cityman-macs
+if [ ! -s "$MACS" ]; then
+	DEV=$(part DPP); M=$(mktemp -d)
+	if [ -b "$DEV" ] && mount -t vfat -o ro "$DEV" "$M"; then
+		BT=$(mac "$M/QCOM/BT.PROVISION" 2); WL=$(mac "$M/QCOM/WLAN.PROVISION" 3)
+		umount "$M"
+		mkdir -p /var/lib/cheip
+		[ -n "$BT" ] && [ -n "$WL" ] && printf 'BT=%s\nWL=%s\n' "$BT" "$WL" > "$MACS"
+	fi
+	rmdir "$M" 2>/dev/null
+fi
+if [ -s "$MACS" ]; then
+	. "$MACS"
+	C=/etc/NetworkManager/conf.d/50-cityman-mac.conf
+	if [ ! -e "$C" ]; then
+		mkdir -p /etc/NetworkManager/conf.d
+		printf '[connection-cityman]\nmatch-device=interface-name:wlan0\nwifi.cloned-mac-address=%s\n' "$WL" > "$C"
+		nmcli general reload conf 2>/dev/null
+	fi
+	# no terminal here: btmgmt needs an input that stays open
+	n=0
+	while [ $n -lt 20 ]; do
+		sleep 2 | timeout 5 btmgmt config 2>/dev/null | grep -q 'missing options: public-address' &&
+			sleep 2 | timeout 5 btmgmt --index 0 public-addr "$BT" >/dev/null 2>&1
+		bluetoothctl list 2>/dev/null </dev/null | grep -qi "$BT" && break
+		n=$((n + 1)); sleep 1
+	done
+fi
+
+# 3. The Wi-Fi board data of this phone is not free to redistribute, but it is
+# in the Windows partition: copied once, read only.
+FW=/lib/firmware/ath10k/QCA6174/hw3.0
+DONE=/var/lib/cheip/cityman-wifi-board
+[ -e "$DONE" ] && exit 0
+DEV=$(part MainOS)
+[ -b "$DEV" ] || exit 0
+M=$(mktemp -d) || exit 0
+modprobe ntfs3 2>/dev/null
+if mount -t ntfs3 -o ro "$DEV" "$M"; then
+	B=$(find "$M/Windows/System32" -iname bdwlan30.bin -type f 2>/dev/null | head -n 1)
+	if [ -n "$B" ] && mkdir -p "$FW" && cp "$B" "$FW/board.bin.new" && mv "$FW/board.bin.new" "$FW/board.bin"; then
+		mkdir -p /var/lib/cheip
+		touch "$DONE"
+		modprobe -r ath10k_pci 2>/dev/null
+		modprobe ath10k_pci 2>/dev/null
+	fi
+	umount "$M"
+fi
+rmdir "$M" 2>/dev/null
+exit 0

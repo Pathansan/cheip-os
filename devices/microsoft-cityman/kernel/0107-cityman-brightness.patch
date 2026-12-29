@@ -1,0 +1,192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS port <noreply@example.org>
+Date: Fri, 25 Dec 2026 18:00:00 -0500
+Subject: [PATCH 107/108] backlight: add the screen of the Lumia 950 XL
+
+What: brightness for the AMOLED screen, by the color stage of the display
+controller.
+
+Why: the screen shows the frame buffer of the firmware and its panel has no
+driver, so Cheip OS drew a translucent black layer over the whole picture,
+half of the work of every frame.
+
+Tested: on a Lumia 950 XL (RM-1085) with 6.16 and the light sensor beside
+the screen: white at 50 % reads as white times 0.55 in the picture, off
+reads as black.
+---
+diff --git a/drivers/video/backlight/Kconfig b/drivers/video/backlight/Kconfig
+--- a/drivers/video/backlight/Kconfig
++++ b/drivers/video/backlight/Kconfig
+@@ -175,6 +175,18 @@
+ 	  computers. Say yes if you have one of the h3100/h3600/h3700
+ 	  machines.
+ 
++config BACKLIGHT_CITYMAN
++	tristate "Lumia 950 XL screen brightness"
++	depends on ARCH_QCOM || COMPILE_TEST
++	depends on OF
++	help
++	  Brightness of the AMOLED screen of the Microsoft Lumia 950 XL while
++	  it shows the frame buffer of its firmware: the color stage of the
++	  display controller dims the picture.
++
++	  This driver can also be built as a module. If so, the module will be
++	  called cityman-backlight.
++
+ config BACKLIGHT_KTD253
+ 	tristate "Backlight Driver for Kinetic KTD253"
+ 	depends on GPIOLIB || COMPILE_TEST
+diff --git a/drivers/video/backlight/Makefile b/drivers/video/backlight/Makefile
+--- a/drivers/video/backlight/Makefile
++++ b/drivers/video/backlight/Makefile
+@@ -27,6 +27,7 @@
+ obj-$(CONFIG_BACKLIGHT_AS3711)		+= as3711_bl.o
+ obj-$(CONFIG_BACKLIGHT_BD6107)		+= bd6107.o
+ obj-$(CONFIG_BACKLIGHT_CLASS_DEVICE)	+= backlight.o
++obj-$(CONFIG_BACKLIGHT_CITYMAN)		+= cityman-backlight.o
+ obj-$(CONFIG_BACKLIGHT_DA903X)		+= da903x_bl.o
+ obj-$(CONFIG_BACKLIGHT_DA9052)		+= da9052_bl.o
+ obj-$(CONFIG_BACKLIGHT_EP93XX)		+= ep93xx_bl.o
+diff --git a/drivers/video/backlight/cityman-backlight.c b/drivers/video/backlight/cityman-backlight.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/video/backlight/cityman-backlight.c
+@@ -0,0 +1,138 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Brightness of the Lumia 950 XL without a driver for its AMOLED panel.
++ *
++ * The firmware leaves the display controller (MDP5 1.9) showing its frame
++ * buffer on both halves of the panel, and simpledrm draws into that. The color
++ * stage of each half (DSPP) is off: it multiplies the color channels here. The
++ * pixels of an AMOLED panel are the light, so darker ones are dimmer ones.
++ *
++ * Checked with the light sensor beside the screen: with a white picture,
++ * multiplied by 0 it reads what it reads with a black one.
++ */
++#include <linux/backlight.h>
++#include <linux/bits.h>
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++/* DSPP, "polynomial color correction": c + r*R + g*G + b*B + ... per channel */
++#define DSPP_OP_MODE		0x00
++#define  DSPP_OP_MODE_PCC	BIT(4)
++#define DSPP_PCC(term, channel)	(0x30 + 0x10 * (term) + 4 * (channel))
++#define  PCC_TERMS		8
++#define  PCC_ONE		0x8000
++
++#define CITYMAN_BL_MAX		1000
++/*
++ * From here down it gets no darker, and even there the picture keeps a sixth
++ * of its values: the same curve as the black layer Cheip OS draws over the
++ * picture on phones without a brightness control.
++ */
++#define CITYMAN_BL_MIN		80
++#define CITYMAN_BL_FLOOR	(PCC_ONE / 10)
++
++struct cityman_bl {
++	struct {
++		void __iomem *dspp;
++		void __iomem *flush;	/* CTL_FLUSH: takes the DSPP over at the next frame */
++		u32 flush_dspp;
++	} half[2];
++};
++
++static void cityman_bl_scale(struct cityman_bl *bl, u32 scale)
++{
++	int i, term, channel;
++
++	for (i = 0; i < ARRAY_SIZE(bl->half); i++) {
++		void __iomem *dspp = bl->half[i].dspp;
++
++		for (term = 0; term < PCC_TERMS; term++)
++			for (channel = 0; channel < 3; channel++)
++				writel_relaxed(term == channel + 1 ? scale : 0,
++					       dspp + DSPP_PCC(term, channel));
++		writel_relaxed(scale == PCC_ONE ? 0 : DSPP_OP_MODE_PCC, dspp + DSPP_OP_MODE);
++	}
++	/* both halves in the same frame, unless a new one starts right here */
++	for (i = 0; i < ARRAY_SIZE(bl->half); i++)
++		writel(bl->half[i].flush_dspp, bl->half[i].flush);
++}
++
++static int cityman_bl_update_status(struct backlight_device *bd)
++{
++	u32 level = clamp(backlight_get_brightness(bd), CITYMAN_BL_MIN, CITYMAN_BL_MAX);
++	u32 scale = CITYMAN_BL_FLOOR + (PCC_ONE - CITYMAN_BL_FLOOR) * level / CITYMAN_BL_MAX;
++
++	/* off: no pixel gives light */
++	cityman_bl_scale(bl_get_data(bd), backlight_is_blank(bd) ? 0 : scale);
++	return 0;
++}
++
++static const struct backlight_ops cityman_bl_ops = {
++	.options = BL_CORE_SUSPENDRESUME,
++	.update_status = cityman_bl_update_status,
++};
++
++static int cityman_bl_probe(struct platform_device *pdev)
++{
++	static const char * const dspp[] = { "dspp0", "dspp1" }, * const ctl[] = { "flush0", "flush1" };
++	const struct backlight_properties props = {
++		.type = BACKLIGHT_RAW,
++		.scale = BACKLIGHT_SCALE_NON_LINEAR,
++		.max_brightness = CITYMAN_BL_MAX,
++		.brightness = CITYMAN_BL_MAX,
++	};
++	struct backlight_device *bd;
++	struct cityman_bl *bl;
++	int i;
++
++	bl = devm_kzalloc(&pdev->dev, sizeof(*bl), GFP_KERNEL);
++	if (!bl)
++		return -ENOMEM;
++	for (i = 0; i < ARRAY_SIZE(bl->half); i++) {
++		bl->half[i].dspp = devm_platform_ioremap_resource_byname(pdev, dspp[i]);
++		if (IS_ERR(bl->half[i].dspp))
++			return PTR_ERR(bl->half[i].dspp);
++		bl->half[i].flush = devm_platform_ioremap_resource_byname(pdev, ctl[i]);
++		if (IS_ERR(bl->half[i].flush))
++			return PTR_ERR(bl->half[i].flush);
++		bl->half[i].flush_dspp = BIT(13 + i);
++		/* as found so far: off. Anything else is somebody's setup, leave it */
++		if (readl_relaxed(bl->half[i].dspp + DSPP_OP_MODE) & ~DSPP_OP_MODE_PCC)
++			return dev_err_probe(&pdev->dev, -EBUSY, "the color stage is in use\n");
++	}
++
++	bd = devm_backlight_device_register(&pdev->dev, "cityman", &pdev->dev, bl,
++					    &cityman_bl_ops, &props);
++	if (IS_ERR(bd))
++		return PTR_ERR(bd);
++	platform_set_drvdata(pdev, bl);
++	backlight_update_status(bd);
++	return 0;
++}
++
++static void cityman_bl_remove(struct platform_device *pdev)
++{
++	cityman_bl_scale(platform_get_drvdata(pdev), PCC_ONE);
++}
++
++static const struct of_device_id cityman_bl_of_match[] = {
++	{ .compatible = "microsoft,cityman-backlight" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, cityman_bl_of_match);
++
++static struct platform_driver cityman_bl_driver = {
++	.driver = {
++		.name = "cityman-backlight",
++		.of_match_table = cityman_bl_of_match,
++	},
++	.probe = cityman_bl_probe,
++	.remove = cityman_bl_remove,
++};
++module_platform_driver(cityman_bl_driver);
++
++MODULE_DESCRIPTION("Lumia 950 XL screen brightness");
++MODULE_LICENSE("GPL");

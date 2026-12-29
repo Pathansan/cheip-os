@@ -1,0 +1,31 @@
+media: venus: vdec: take the capture buffers of a queue started first
+
+After a seek userspace may start the capture queue before the output queue.
+vdec_start_capture() returns without doing anything while the output queue is
+stopped, and vdec_start_output() then only queues the output buffers: the
+firmware never gets a capture buffer and no frame comes out any more.
+
+--- a/drivers/media/platform/qcom/venus/vdec.c	2026-12-28 14:27:58.618981324 -0500
++++ b/drivers/media/platform/qcom/venus/vdec.c	2026-12-28 14:27:58.636782326 -0500
+@@ -1127,6 +1127,21 @@
+ 				ret = venus_helper_queue_dpb_bufs(inst);
+ 				if (ret)
+ 					return ret;
++			} else if (vb2_is_streaming(v4l2_m2m_get_dst_vq(inst->m2m_ctx))) {
++				/*
++				 * The capture queue was started first, while
++				 * this one was stopped: vdec_start_capture()
++				 * left its buffers for now.
++				 */
++				ret = venus_helper_queue_dpb_bufs(inst);
++				if (ret)
++					return ret;
++
++				ret = venus_helper_process_initial_cap_bufs(inst);
++				if (ret)
++					return ret;
++
++				inst->streamon_cap = 1;
+ 			}
+ 		}
+ 		goto done;

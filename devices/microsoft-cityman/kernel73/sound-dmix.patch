@@ -1,0 +1,102 @@
+ASoC: qcom: q6asm-dai: play what is mixed straight into the buffer
+
+Periods are queued to the DSP as appl_ptr moves. dmix of alsa-lib writes into
+the buffer and never moves it, so nothing was queued and every program waited
+for ever. Queue the periods of a stream that runs on for ever as they are
+played, as before "schedule all available frames".
+
+Also start counting again in prepare: after an underrun appl_ptr is back at 0,
+and the difference to the old count asked for a huge number of periods.
+
+diff -ru a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c	2026-12-28 03:07:27.561854115 -0500
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c	2026-12-28 03:10:00.970332882 -0500
+@@ -78,6 +78,7 @@
+ 	uint32_t initial_samples_drop;
+ 	uint32_t trailing_samples_drop;
+ 	bool notify_on_drain;
++	bool free_run;
+ };
+ 
+ #define Q6ASM_CAL_MAGIC		0x4c414351	/* "QCAL" */
+@@ -211,6 +212,16 @@
+ 	.descriptor[0].formats = 0,
+ };
+ 
++/*
++ * A program that mixes straight into the buffer (dmix of alsa-lib) never
++ * moves appl_ptr: it lets the stream run on for ever, and the periods have to
++ * be queued without it. The same test as snd_pcm_playback_data().
++ */
++static bool q6asm_dai_runs_free(struct snd_pcm_runtime *runtime)
++{
++	return runtime->stop_threshold >= runtime->boundary;
++}
++
+ static void event_handler(uint32_t opcode, uint32_t token,
+ 			  void *payload, void *priv)
+ {
+@@ -224,6 +235,9 @@
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_WRITE_DONE:
+ 		snd_pcm_period_elapsed(substream);
++		if (READ_ONCE(prtd->free_run))
++			q6asm_write_async(prtd->audio_client, prtd->stream_id,
++					  prtd->pcm_count, 0, 0, 0);
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_READ_DONE:
+ 		snd_pcm_period_elapsed(substream);
+@@ -308,6 +322,8 @@
+ 	}
+ 
+ 	prtd->pcm_count = snd_pcm_lib_period_bytes(substream);
++	/* appl_ptr starts again at 0, after an underrun too */
++	prtd->queue_ptr = 0;
+ 	/* rate and channels are sent to audio driver */
+ 	if (prtd->state == Q6ASM_STREAM_RUNNING) {
+ 		/* clear the previous setup if any  */
+@@ -407,7 +423,8 @@
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+ 	int i, ret = 0, avail_periods;
+ 
+-	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING) {
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING &&
++	    !q6asm_dai_runs_free(runtime)) {
+ 		avail_periods = (runtime->control->appl_ptr - prtd->queue_ptr)/runtime->period_size;
+ 		for (i = 0; i < avail_periods; i++) {
+ 			ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
+@@ -427,23 +444,33 @@
+ static int q6asm_dai_trigger(struct snd_soc_component *component,
+ 			     struct snd_pcm_substream *substream, int cmd)
+ {
+-	int ret = 0;
++	int ret = 0, i;
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
++	bool free_run = substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++			q6asm_dai_runs_free(runtime);
+ 
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_START:
++		/* one plays, one waits: what is mixed in late is still heard */
++		for (i = 0; free_run && i < 2; i++)
++			q6asm_write_async(prtd->audio_client, prtd->stream_id,
++					  prtd->pcm_count, 0, 0, 0);
++		fallthrough;
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		WRITE_ONCE(prtd->free_run, free_run);
+ 		ret = q6asm_run_nowait(prtd->audio_client, prtd->stream_id,
+ 				       0, 0, 0);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_STOP:
++		WRITE_ONCE(prtd->free_run, false);
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_EOS);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_SUSPEND:
+ 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		WRITE_ONCE(prtd->free_run, false);
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+ 				       CMD_PAUSE);
+ 		break;

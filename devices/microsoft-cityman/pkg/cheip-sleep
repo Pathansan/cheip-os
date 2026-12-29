@@ -1,0 +1,146 @@
+#!/bin/sh
+# Suspend-to-idle of the Lumia 950 XL, for the Cheip OS automatic sleep.
+#
+#   cheip-sleep SECONDS      sleep at most SECONDS (0: no limit), if nothing
+#                            below needs the phone awake. Run as root
+#
+# The kernel switches off the cores, both L2 caches, the interconnect and the
+# crystal, and the RPM slows memory and buses down (about 4 mA). Power button,
+# cable, modem and the alarm of the clock chip wake the phone.
+#
+# The modem also speaks up when nobody calls (signal, network). Then the phone
+# looks for a call or a message for a moment and goes on sleeping.
+#
+# /var/lib/cheip/no-sleep       never sleep
+# /var/lib/cheip/sleep-plugged  sleep even with a cable in (testing)
+LOG=/var/log/cheip-sleep.log
+RTC=/sys/class/rtc/rtc0
+secs=${1:-}
+case "$secs" in ""|*[!0-9]*) echo "usage: cheip-sleep SECONDS" >&2; exit 2 ;; esac
+
+note() {
+	[ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -lt 200000 ] || : > "$LOG"
+	echo "$(date '+%F %T') $*" >> "$LOG"
+}
+# refused: said once, not every half minute
+no() {
+	echo "$*"
+	[ "$(cat /run/cheip-sleep-why 2>/dev/null)" = "$*" ] || { echo "$*" > /run/cheip-sleep-why; note "awake: $*"; }
+	exit 3
+}
+
+calling() { timeout 5 mmcli -m any --voice-list-calls 2>/dev/null | grep /Call/ | grep -qv terminated; }
+
+[ ! -e /var/lib/cheip/no-sleep ] || no "switched off (/var/lib/cheip/no-sleep)"
+
+# A wake-up event from here on makes the write further down fail
+count=$(timeout 5 cat /sys/power/wakeup_count) || no "a wake-up event is being handled"
+
+# Screen on again since the shell asked (power button just pressed)
+for f in /sys/class/backlight/*/bl_power; do
+	[ ! -e "$f" ] || [ "$(cat "$f")" != 0 ] || no "the screen is on"
+done
+
+# On a cable (charger or computer): nothing to save, and USB stays usable for
+# development. No charger driver means we cannot know, so stay awake
+if [ ! -e /var/lib/cheip/sleep-plugged ]; then
+	charger=
+	for p in /sys/class/power_supply/*; do
+		[ "$(cat "$p/type" 2>/dev/null)" != Battery ] || continue
+		[ -r "$p/online" ] || continue
+		charger=1
+		[ "$(cat "$p/online" 2>/dev/null)" = 0 ] || no "plugged in"
+	done
+	[ -n "$charger" ] || no "no charger driver, cannot tell if plugged in"
+fi
+
+# A call is running or ringing: the shell keeps the phone awake for that, but
+# do not take the chance
+if command -v mmcli >/dev/null; then
+	! calling || no "a call is running"
+fi
+
+# Anything playing or recording
+! grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status || no "sound is playing or recording"
+
+# Others are on the internet through this phone
+[ ! -e /run/cheip-hotspot ] || no "the hotspot is on"
+
+# Flashlight on
+for f in /sys/class/leds/*flash*/brightness /sys/class/leds/*torch*/brightness; do
+	[ ! -e "$f" ] || [ "$(cat "$f")" = 0 ] || no "the flashlight is on"
+done
+
+# Installing or updating
+! pidof apk >/dev/null || no "packages are being installed"
+
+# The alarm counts on the RTC itself, so its wrong date does not matter
+echo 0 > "$RTC/wakealarm" 2>/dev/null
+if [ "$secs" -gt 0 ]; then
+	echo "+$secs" > "$RTC/wakealarm" || no "cannot set the wake-up alarm"
+fi
+
+echo "$count" > /sys/power/wakeup_count 2>/dev/null || { echo 0 > "$RTC/wakealarm"; no "a wake-up event just came"; }
+rm -f /run/cheip-sleep-why
+
+screen_on() {
+	for f in /sys/class/backlight/*/bl_power; do
+		[ -e "$f" ] && [ "$(cat "$f")" = 0 ] && return 0
+	done
+	return 1
+}
+# Woken by the modem (the only other processor that may is the one for sound)
+modem_woke() {
+	irq=$(cat /sys/power/pm_wakeup_irq 2>/dev/null) && [ -n "$irq" ] || return 1
+	grep -qE "^ *$irq: .*smd-edge" /proc/interrupts
+}
+# A call, or a text message the shell has not fetched yet
+wanted() {
+	calling && return 0
+	timeout 5 mmcli -m any --messaging-list-sms 2>/dev/null | grep -qE "received|receiving"
+}
+
+# The chip only rests when all eight cores wait, plugged in
+big=$(cat /sys/devices/system/cpu/offline 2>/dev/null)
+for c in 4 5 6 7; do echo 1 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; done
+start=$(cat "$RTC/since_epoch")
+note "sleeping (at most ${secs} s)"
+sync
+# Every small change of the signal would wake the phone. The modem ignores a
+# coarser step, so no reports at all while asleep: this phone's ModemManager
+# takes 100 dB as "off" (calls and messages are not part of this)
+signals() { timeout 5 mmcli -m any --signal-setup-thresholds=rssi-threshold=$1,error-rate-threshold=no >/dev/null 2>&1; }
+trap '(signals 0 &)' EXIT
+signals 100
+talks=0
+while :; do
+	echo freeze > /sys/power/state
+	status=$?
+	slept=$(($(cat "$RTC/since_epoch") - start))
+	left=$((secs - slept))
+	[ $status = 0 ] && modem_woke && ! screen_on || break
+	[ "$secs" = 0 ] || [ $left -gt 20 ] || break
+	talks=$((talks + 1))
+	quiet=1
+	for i in 1 2; do
+		sleep 0.7
+		if screen_on || wanted; then quiet=0; break; fi
+	done
+	[ $quiet = 1 ] || break
+	count=$(timeout 5 cat /sys/power/wakeup_count) || break
+	! screen_on || break
+	if [ "$secs" -gt 0 ]; then
+		left=$((secs - ($(cat "$RTC/since_epoch") - start)))
+		[ $left -gt 15 ] || break
+		echo 0 > "$RTC/wakealarm"; echo "+$left" > "$RTC/wakealarm" || break
+	fi
+	echo "$count" > /sys/power/wakeup_count 2>/dev/null || break
+done
+echo 0 > "$RTC/wakealarm" 2>/dev/null
+# the screen may be on by now: then the big cores stay
+if [ -n "$big" ] && [ -e /run/cheip-screen-off ]; then
+	for c in 7 6 5 4; do echo 0 > /sys/devices/system/cpu/cpu$c/online 2>/dev/null; done
+fi
+why=$(sed -n "s/^ *$(cat /sys/power/pm_wakeup_irq 2>/dev/null || echo none): .* //p" /proc/interrupts | head -n 1)
+note "awake after ${slept} s (status $status, ${why:-?}, modem $talks times), battery $(cat /sys/class/power_supply/battery/capacity 2>/dev/null)%"
+exit $status

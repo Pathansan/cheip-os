@@ -1,0 +1,125 @@
+Know the cameras of the Lumia 950 XL, and be quick about a photo
+
+- The drivers "cityman-front" and "cityman-rear" take the gain in 1/256. The
+  black level (64 at 10 bits) was measured in the dark, in both picture sizes.
+- Start with the gain the sensor driver has as default: the one of the last
+  picture.
+- The first three measurements of the white balance count in full. With a
+  fifth each, photos were still greenish.
+- Ask for cached buffers. The software ISP reads them with the CPU, which took
+  up to 250 ms for a picture.
+---
+--- a/src/ipa/libipa/agc.cpp
++++ b/src/ipa/libipa/agc.cpp
+@@ -426,7 +426,8 @@ int AgcAlgorithm::configure(agc::Session
+ 
+ 	/* Configure the default exposure and gain. */
+ 	state = {};
+-	state.automatic.gain = session.minAnalogueGain;
++	/* the sensor driver offers the gain of the last picture */
++	state.automatic.gain = session.defAnalogueGain;
+ 	state.automatic.exposure = defExposure;
+ 	state.automatic.quantizationGain = 1;
+ 	state.automatic.digitalGain = 1;
+--- a/src/ipa/libipa/awb.cpp
++++ b/src/ipa/libipa/awb.cpp
+@@ -380,7 +380,9 @@ void AwbAlgorithmBase::process(awb::Acti
+ 	awbResult.gains = awbResult.gains.clamp(gainMin_, gainMax_);
+ 
+ 	/* Smooth color gains adjustments. */
+-	double speed = 0.2;
++	/* The first ones count in full: a photo is over before the rest. */
++	double speed = state.updates < 3 ? 1.0 : 0.2;
++	state.updates++;
+ 	double ct = awbResult.colourTemperature;
+ 	ct = ct * speed + state.automatic.colourTemperature * (1 - speed);
+ 
+--- a/src/ipa/libipa/awb.h
++++ b/src/ipa/libipa/awb.h
+@@ -33,6 +33,7 @@ struct ActiveState {
+ 	Context automatic;
+ 
+ 	bool autoEnabled;
++	unsigned int updates = 0;
+ };
+ 
+ struct FrameContext : public Context {
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -495,6 +495,27 @@ private:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ar0521", CameraSensorHelperAr0521)
+ 
++/*
++ * Lumia 950 XL: the driver takes the gain itself, in 1/256, and turns it into
++ * the code of the sensor.
++ */
++class CameraSensorHelperCityman : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperCityman()
++	{
++		/* 64 at 10 bits, measured in the dark */
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 256 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("cityman-front", CameraSensorHelperCityman)
++
++class CameraSensorHelperCitymanRear : public CameraSensorHelperCityman
++{
++};
++REGISTER_CAMERA_SENSOR_HELPER("cityman-rear", CameraSensorHelperCitymanRear)
++
+ class CameraSensorHelperGc05a2 : public CameraSensorHelper
+ {
+ public:
+--- /dev/null
++++ b/src/ipa/softisp/data/cityman-front.yaml
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Adjust:
++  - Agc:
++...
+--- /dev/null
++++ b/src/ipa/softisp/data/cityman-rear.yaml
+@@ -0,0 +1,10 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Adjust:
++  - Agc:
++...
+--- a/src/ipa/softisp/data/meson.build
++++ b/src/ipa/softisp/data/meson.build
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ conf_files = files([
++    'cityman-front.yaml',
++    'cityman-rear.yaml',
+     'uncalibrated.yaml',
+ ])
+ 
+--- a/src/libcamera/v4l2_videodevice.cpp
++++ b/src/libcamera/v4l2_videodevice.cpp
+@@ -1316,6 +1316,9 @@ int V4L2VideoDevice::requestBuffers(unsi
+ 	rb.count = count;
+ 	rb.type = bufferType_;
+ 	rb.memory = memoryType;
++	/* cached, if the driver can: the software ISP reads them with the CPU */
++	if (memoryType == V4L2_MEMORY_MMAP)
++		rb.flags = V4L2_MEMORY_FLAG_NON_COHERENT;
+ 
+ 	ret = ioctl(VIDIOC_REQBUFS, &rb);
+ 	if (ret < 0) {

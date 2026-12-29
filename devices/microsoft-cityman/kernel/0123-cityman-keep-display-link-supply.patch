@@ -1,0 +1,20 @@
+Lumia 950 XL: closing the camera must not stop the picture
+
+L2 (1.25 V) feeds the CSI receivers and the DSI link of the panel. Only the
+camera asked for it, so closing the camera switched it off: the panel, which
+has a memory of its own, stood still on its last picture.
+---
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon.dtsi
+@@ -616,8 +616,10 @@
+ 		vreg_l2a_1p25: l2 {
+ 			regulator-min-microvolt = <1250000>;
+ 			regulator-max-microvolt = <1250000>;
++			/* also feeds the DSI link: the panel stands still without it */
++			regulator-always-on;
+ 			regulator-allow-set-load;
+-			regulator-system-load = <4160>;
++			regulator-system-load = <40000>;
+ 		};
+ 
+ 		vreg_l3a_1p2: l3 {

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Lumia 950 XL: on some starts nothing loads the Wi-Fi driver although the chip is there
+[ -e /sys/class/net/wlan0 ] || modprobe ath10k_pci
+# The kernel starts with the PCIe link always awake (pcie_aspm.policy=performance).
+# Once Wi-Fi runs, let the link sleep between packets: about 0.1 W less.
+(
+	n=0
+	while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 60 ]; do sleep 1; n=$((n + 1)); done
+	sleep 5
+	[ -e /sys/class/net/wlan0 ] && echo powersave > /sys/module/pcie_aspm/parameters/policy
+	# The initramfs hands over to the system while udev may still be busy with wlan0.
+	# If that event is lost, NetworkManager leaves Wi-Fi alone until the next restart:
+	# announce the device again.
+	n=0
+	while [ $n -lt 6 ] && [ -e /sys/class/net/wlan0 ]; do
+		case "$(nmcli -g GENERAL.STATE device show wlan0 2>/dev/null)" in
+		"10 "*)
+			echo "cityman-wifi: wlan0 is unmanaged, announcing it again" > /dev/kmsg
+			udevadm trigger --action=add /sys/class/net/wlan0
+			[ $n -eq 3 ] && rc-service networkmanager restart ;;
+		"") ;;
+		*) break ;;
+		esac
+		sleep 5
+		n=$((n + 1))
+	done
+) >/dev/null 2>&1 &
+exit 0

@@ -1,0 +1,2719 @@
+Lumia 950 XL: microphones and earpiece
+
+A driver for the WCD9330 audio codec, written from the GPL-2.0 downstream
+driver by The Linux Foundation, in the shape of a driver for the WCD9306, and
+its place in the device tree.
+
+The four microphones are digital; which input takes its power from which bias
+comes from the calibration files of the phone's own Windows. Checked with
+tones: the microphone at the earpiece hears the earpiece best, the one at the
+back the loudspeaker. Headphones and the headset microphone are wired up the
+same way, nobody has tried them yet.
+---
+--- a/sound/soc/codecs/Kconfig
++++ b/sound/soc/codecs/Kconfig
+@@ -294,6 +294,7 @@
+ 	imply SND_SOC_UDA1334
+ 	imply SND_SOC_UDA1342
+ 	imply SND_SOC_UDA1380
++	imply SND_SOC_WCD9330
+ 	imply SND_SOC_WCD9335
+ 	imply SND_SOC_WCD934X
+ 	imply SND_SOC_WCD937X_SDW
+@@ -2227,6 +2228,15 @@
+ config SND_SOC_WCD_CLASSH
+ 	tristate
+ 
++config SND_SOC_WCD9330
++	tristate "WCD9330 Codec"
++	depends on SLIMBUS
++	select REGMAP_SLIMBUS
++	help
++	  The WCD9330 ("Tomtom") is the audio codec on SLIMbus of phones with
++	  the MSM8994, for example the Lumia 950 XL. This driver supports
++	  the microphones, the earpiece and the headphones.
++
+ config SND_SOC_WCD9335
+ 	tristate "WCD9335 Codec"
+ 	depends on SLIMBUS
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -339,6 +339,7 @@
+ snd-soc-uda1380-y := uda1380.o
+ snd-soc-wcd-classh-y := wcd-clsh-v2.o
+ snd-soc-wcd-mbhc-y := wcd-mbhc-v2.o
++snd-soc-wcd9330-y := wcd9330.o
+ snd-soc-wcd9335-y := wcd9335.o
+ snd-soc-wcd934x-y := wcd934x.o
+ snd-soc-wcd937x-y := wcd937x.o
+@@ -760,6 +761,7 @@
+ obj-$(CONFIG_SND_SOC_UDA1380)	+= snd-soc-uda1380.o
+ obj-$(CONFIG_SND_SOC_WCD_CLASSH)	+= snd-soc-wcd-classh.o
+ obj-$(CONFIG_SND_SOC_WCD_MBHC)	+= snd-soc-wcd-mbhc.o
++obj-$(CONFIG_SND_SOC_WCD9330)	+= snd-soc-wcd9330.o
+ obj-$(CONFIG_SND_SOC_WCD9335)	+= snd-soc-wcd9335.o
+ obj-$(CONFIG_SND_SOC_WCD934X)	+= snd-soc-wcd934x.o
+ obj-$(CONFIG_SND_SOC_WCD937X)	+= snd-soc-wcd937x.o
+--- a/sound/soc/codecs/wcd9330.c
++++ b/sound/soc/codecs/wcd9330.c
+@@ -0,0 +1,2246 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Qualcomm WCD9330 ("Tomtom") audio codec on SLIMbus.
++ *
++ * Written for the Lumia 950 XL (MSM8994) from the GPL-2.0 downstream driver
++ * by The Linux Foundation (sound/soc/codecs/wcd9330.c, wcd9xxx-resmgr.c,
++ * wcd9xxx-common.c and drivers/mfd/wcd9xxx-core.c in the msm-3.10 kernels)
++ * and shaped after a driver for the WCD9306, a smaller chip of the
++ * same family.
++ *
++ * Scope: power up, bandgap and MCLK, playback to headphones and earpiece,
++ * capture from the analog and digital microphone inputs through the first
++ * six decimators. No headset detection (MBHC), no ANC, no compander, no
++ * IIR filters, no line outs and no class D speaker drivers.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/device.h>
++#include <linux/gpio/consumer.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/slimbus.h>
++#include <sound/pcm.h>
++#include <sound/pcm_params.h>
++#include <sound/soc.h>
++#include <sound/soc-dapm.h>
++#include <sound/tlv.h>
++
++#include "wcd9330.h"
++
++#define WCD9330_MCLK_RATE		9600000
++
++#define WCD9330_RATES (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 | \
++		       SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000 | \
++		       SNDRV_PCM_RATE_96000 | SNDRV_PCM_RATE_192000)
++#define WCD9330_TX_RATES (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 | \
++			  SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000)
++
++/*
++ * The codec has 16 TX and 13 RX SLIMbus ports; RX ports start at 16. The
++ * driver uses RX1/RX2 (headphones, earpiece) and TX1..TX6 (microphones).
++ */
++#define WCD9330_RX_PORT_START		16
++#define WCD9330_RX_MAX			2
++#define WCD9330_TX_MAX			6
++
++/* 12 byte water mark and port enable, as the downstream slimslave code */
++#define WCD9330_SLIM_WATER_MARK_VAL	((2 << 1) | 1)
++
++/* Delays from the downstream driver */
++#define WCD9330_HPH_PA_SETTLE_US	13000
++#define WCD9330_BUCK_SETTLE_US		50
++#define WCD9330_NCP_SETTLE_US		50
++
++/* Buck reference levels for the class H states */
++#define WCD9330_BUCK_VREF_2V		0xff
++#define WCD9330_BUCK_VREF_0P494V	0x3f
++
++/* Mic bias filter (cfilt) values for LDO_H at 3.0 V: 1.8 V, 2.7 V, 1.8 V */
++#define WCD9330_LDOH_3P0_V		0x3
++#define WCD9330_CFILT_K_1800MV		24
++#define WCD9330_CFILT_K_2700MV		38
++
++/* Digital mic clock: MCLK / 4 = 2.4 MHz, 4.8 MHz is more than most take */
++#define WCD9330_DMIC_CLK_DIV_4		0x2
++
++enum {
++	AIF1_PB = 0,
++	AIF1_CAP,
++	NUM_CODEC_DAIS,
++};
++
++/* Class H state bits, same meaning as in the downstream state machine */
++#define CLSH_STATE_EAR			BIT(0)
++#define CLSH_STATE_HPHL			BIT(1)
++#define CLSH_STATE_HPHR			BIT(2)
++
++enum {
++	NCP_FCLK_LEVEL_8,
++	NCP_FCLK_LEVEL_5,
++	NCP_FCLK_LEVEL_MAX,
++};
++
++struct wcd9330_slim_ch {
++	u32 ch_num;
++	u16 port;
++	u16 shift;
++	struct list_head list;
++};
++
++struct wcd9330_dai_data {
++	struct list_head slim_ch_list;
++	struct slim_stream_config sconfig;
++	struct slim_stream_runtime *sruntime;
++	unsigned int chs[WCD9330_TX_MAX];
++	bool stream_on;
++};
++
++struct wcd9330_clsh {
++	u8 state;
++	int clsh_users;
++	int buck_users;
++	int cp_users;
++	int ncp_users[NCP_FCLK_LEVEL_MAX];
++	bool buck_is_1p8v;
++};
++
++static const char * const wcd9330_supplies[] = {
++	"vdd-buck", "vdd-h", "vdd-px", "vdd-cx",
++};
++
++struct wcd9330_codec {
++	struct device *dev;
++	struct slim_device *slim;
++	struct slim_device *slim_ifc_dev;
++	struct regmap *regmap;
++	struct regmap *if_regmap;
++	struct snd_soc_component *component;
++
++	struct clk *mclk;
++	struct gpio_desc *reset_gpio;
++	struct regulator_bulk_data supplies[ARRAY_SIZE(wcd9330_supplies)];
++
++	u8 version;
++	bool registered;
++
++	struct wcd9330_slim_ch rx_chs[WCD9330_RX_MAX];
++	struct wcd9330_slim_ch tx_chs[WCD9330_TX_MAX];
++	unsigned int rx_port_value[WCD9330_RX_MAX];
++	int tx_port_value[WCD9330_TX_MAX];
++	struct wcd9330_dai_data dai[NUM_CODEC_DAIS];
++
++	/* Bandgap and clock block, shared by every path */
++	struct mutex clk_lock;
++	int mclk_users;
++	int bg_users;
++
++	int rx_bias_users;
++	int ldo_h_users;
++	int adc_users;
++	int cfilt_users[3];
++	int micb_users[4];
++	u8 tx_hpf[6];		/* the chosen corner, while a mic starts */
++	/* input stages still in the fast mode, see wcd9330_txfe_work */
++	unsigned long txfe_fast;
++	struct delayed_work txfe_work;
++
++	struct wcd9330_clsh clsh;
++};
++
++/* ------------------------------------------------------------------ */
++/* Bandgap and MCLK (downstream wcd9xxx-resmgr.c, MCLK mode only)      */
++/* ------------------------------------------------------------------ */
++
++static void wcd9330_bandgap_get(struct wcd9330_codec *wcd)
++{
++	struct regmap *rm = wcd->regmap;
++
++	if (wcd->bg_users++)
++		return;
++	/* Start in slow mode with precharge, then drop the precharge */
++	regmap_update_bits(rm, WCD9330_A_BIAS_CENTRAL_BG_CTL, 0x80, 0x80);
++	regmap_update_bits(rm, WCD9330_A_BIAS_CENTRAL_BG_CTL, 0x04, 0x04);
++	regmap_update_bits(rm, WCD9330_A_BIAS_CENTRAL_BG_CTL, 0x01, 0x01);
++	usleep_range(1000, 1100);
++	regmap_update_bits(rm, WCD9330_A_BIAS_CENTRAL_BG_CTL, 0x80, 0x00);
++}
++
++static void wcd9330_bandgap_put(struct wcd9330_codec *wcd)
++{
++	if (WARN_ON(wcd->bg_users <= 0))
++		return;
++	if (--wcd->bg_users)
++		return;
++	regmap_update_bits(wcd->regmap, WCD9330_A_BIAS_CENTRAL_BG_CTL, 0x03, 0x00);
++	usleep_range(100, 150);
++}
++
++static void wcd9330_clock_block_enable(struct wcd9330_codec *wcd)
++{
++	struct regmap *rm = wcd->regmap;
++
++	/* Clock source: the external MCLK pin, not the RC oscillator */
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x08, 0x00);
++	/* The switch takes effect with a pulse on this bit */
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x40, 0x40);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x40, 0x00);
++
++	/* Clock buffer referenced to the bandgap */
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x0c, 0x04);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x01, 0x01);
++	/* The codec needs this long for the clock buffer to settle */
++	usleep_range(1000, 1200);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN2, 0x02, 0x00);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN2, 0x04, 0x04);
++	regmap_update_bits(rm, WCD9330_A_CDC_CLK_MCLK_CTL, 0x01, 0x01);
++	usleep_range(50, 100);
++}
++
++static void wcd9330_clock_block_disable(struct wcd9330_codec *wcd)
++{
++	struct regmap *rm = wcd->regmap;
++
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN2, 0x04, 0x00);
++	usleep_range(50, 100);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN2, 0x02, 0x02);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x40, 0x40);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x40, 0x00);
++	regmap_update_bits(rm, WCD9330_A_CLK_BUFF_EN1, 0x01, 0x00);
++	usleep_range(50, 100);
++}
++
++static int wcd9330_mclk_enable(struct wcd9330_codec *wcd, bool enable)
++{
++	int ret = 0;
++
++	mutex_lock(&wcd->clk_lock);
++	if (enable) {
++		if (wcd->mclk_users++ == 0) {
++			ret = clk_prepare_enable(wcd->mclk);
++			if (ret) {
++				dev_err(wcd->dev, "MCLK enable failed: %d\n", ret);
++				wcd->mclk_users--;
++				goto out;
++			}
++			wcd9330_bandgap_get(wcd);
++			wcd9330_clock_block_enable(wcd);
++		}
++	} else {
++		if (WARN_ON(wcd->mclk_users <= 0))
++			goto out;
++		if (--wcd->mclk_users == 0) {
++			wcd9330_clock_block_disable(wcd);
++			wcd9330_bandgap_put(wcd);
++			clk_disable_unprepare(wcd->mclk);
++		}
++	}
++out:
++	mutex_unlock(&wcd->clk_lock);
++	return ret;
++}
++
++static int wcd9330_codec_enable_mclk(struct snd_soc_dapm_widget *w,
++				     struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		return wcd9330_mclk_enable(wcd, true);
++	case SND_SOC_DAPM_POST_PMD:
++		return wcd9330_mclk_enable(wcd, false);
++	}
++	return 0;
++}
++
++/* ------------------------------------------------------------------ */
++/* Class H controller (downstream wcd9xxx-common.c)                    */
++/* ------------------------------------------------------------------ */
++
++struct wcd9330_reg_mask_val {
++	u16 reg;
++	u8 mask;
++	u8 val;
++};
++
++static void wcd9330_apply(struct snd_soc_component *comp,
++			  const struct wcd9330_reg_mask_val *r, int n)
++{
++	int i;
++
++	for (i = 0; i < n; i++)
++		snd_soc_component_update_bits(comp, r[i].reg, r[i].mask, r[i].val);
++}
++
++static const struct wcd9330_reg_mask_val clsh_common[] = {
++	{ WCD9330_A_CDC_CLSH_BUCK_NCP_VARS, 0x03, 0x00 },
++	{ WCD9330_A_CDC_CLSH_BUCK_NCP_VARS, 0x0c, 0x04 },
++	{ WCD9330_A_CDC_CLSH_BUCK_NCP_VARS, 0x10, 0x00 },
++	{ WCD9330_A_CDC_CLSH_B2_CTL, 0x03, 0x01 },
++	{ WCD9330_A_CDC_CLSH_B2_CTL, 0x0c, 0x04 },
++	{ WCD9330_A_CDC_CLSH_B2_CTL, 0xf0, 0x30 },
++	{ WCD9330_A_CDC_CLSH_B3_CTL, 0xf0, 0x30 },
++	{ WCD9330_A_CDC_CLSH_B3_CTL, 0x0f, 0x0b },
++	{ WCD9330_A_CDC_CLSH_B1_CTL, 0x20, 0x20 },
++	{ WCD9330_A_CDC_CLSH_B1_CTL, 0x02, 0x02 },
++};
++
++/* Earpiece load assumed 10.7 ohm, as downstream */
++static const struct wcd9330_reg_mask_val clsh_ear[] = {
++	{ WCD9330_A_CDC_CLSH_B1_CTL, 0x80, 0x00 },
++	{ WCD9330_A_CDC_CLSH_V_PA_HD_EAR, 0x3f, 0x0d },
++	{ WCD9330_A_CDC_CLSH_V_PA_MIN_EAR, 0x3f, 0x3a },
++	{ WCD9330_A_CDC_CLSH_IDLE_EAR_THSD, 0x3f, 0x26 },
++	{ WCD9330_A_CDC_CLSH_FCLKONLY_EAR_THSD, 0x3f, 0x2c },
++	{ WCD9330_A_CDC_CLSH_I_PA_FACT_EAR_L, 0xff, 0xa9 },
++	{ WCD9330_A_CDC_CLSH_I_PA_FACT_EAR_U, 0xff, 0x07 },
++	{ WCD9330_A_CDC_CLSH_K_ADDR, 0x80, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_ADDR, 0x0f, 0x08 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x1b },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x2d },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x36 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x37 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++};
++
++/* Headphone load assumed 16 ohm per channel, as downstream */
++static const struct wcd9330_reg_mask_val clsh_hph[] = {
++	{ WCD9330_A_CDC_CLSH_B1_CTL, 0x40, 0x00 },
++	{ WCD9330_A_CDC_CLSH_V_PA_HD_HPH, 0x3f, 0x0d },
++	{ WCD9330_A_CDC_CLSH_V_PA_MIN_HPH, 0x3f, 0x1d },
++	{ WCD9330_A_CDC_CLSH_IDLE_HPH_THSD, 0x3f, 0x13 },
++	{ WCD9330_A_CDC_CLSH_FCLKONLY_HPH_THSD, 0x1f, 0x19 },
++	{ WCD9330_A_CDC_CLSH_I_PA_FACT_HPH_L, 0xff, 0x97 },
++	{ WCD9330_A_CDC_CLSH_I_PA_FACT_HPH_U, 0xff, 0x05 },
++	{ WCD9330_A_CDC_CLSH_K_ADDR, 0x80, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_ADDR, 0x0f, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0xae },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x01 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x1c },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x24 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x25 },
++	{ WCD9330_A_CDC_CLSH_K_DATA, 0xff, 0x00 },
++};
++
++static void wcd9330_clsh_block(struct snd_soc_component *comp,
++			       struct wcd9330_clsh *c, bool on)
++{
++	if ((on && ++c->clsh_users == 1) || (!on && --c->clsh_users == 0))
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLSH_B1_CTL,
++					      0x01, on ? 0x01 : 0x00);
++}
++
++static void wcd9330_clsh_buck(struct snd_soc_component *comp,
++			      struct wcd9330_clsh *c, bool on)
++{
++	if ((on && ++c->buck_users == 1) || (!on && --c->buck_users == 0))
++		snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_1,
++					      0x80, on ? 0x80 : 0x00);
++}
++
++static void wcd9330_clsh_chargepump(struct snd_soc_component *comp,
++				    struct wcd9330_clsh *c, bool on)
++{
++	if ((on && ++c->cp_users == 1) || (!on && --c->cp_users == 0))
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_OTHR_CTL,
++					      0x01, on ? 0x01 : 0x00);
++}
++
++static void wcd9330_clsh_set_buck_mode(struct snd_soc_component *comp, u8 vref)
++{
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_5, 0x02, 0x02);
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_4, 0xff, vref);
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_1, 0x04, 0x04);
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_3, 0x04, 0x00);
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_3, 0x08, 0x00);
++	usleep_range(WCD9330_BUCK_SETTLE_US, WCD9330_BUCK_SETTLE_US + 10);
++}
++
++static void wcd9330_clsh_ncp_get(struct snd_soc_component *comp,
++				 struct wcd9330_clsh *c, int level)
++{
++	c->ncp_users[level]++;
++	snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x10, 0x00);
++	/* The 8 level fclk wins over the 5 level one */
++	if (c->ncp_users[NCP_FCLK_LEVEL_8] > 0)
++		snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x0f, 0x08);
++	else
++		snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x0f, 0x05);
++	snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x20, 0x20);
++	if (snd_soc_component_update_bits(comp, WCD9330_A_NCP_EN, 0x01, 0x01) > 0)
++		usleep_range(WCD9330_NCP_SETTLE_US, WCD9330_NCP_SETTLE_US + 10);
++}
++
++static void wcd9330_clsh_ncp_put(struct snd_soc_component *comp,
++				 struct wcd9330_clsh *c, int level)
++{
++	c->ncp_users[level]--;
++	if (!c->ncp_users[NCP_FCLK_LEVEL_8] && !c->ncp_users[NCP_FCLK_LEVEL_5])
++		snd_soc_component_update_bits(comp, WCD9330_A_NCP_EN, 0x01, 0x00);
++	else if (!c->ncp_users[NCP_FCLK_LEVEL_8])
++		snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x0f, 0x05);
++}
++
++/* Earpiece and headphones: buck plus charge pump on the class H block */
++static void wcd9330_clsh_pa_state(struct snd_soc_component *comp,
++				  struct wcd9330_clsh *c, u8 state, bool on)
++{
++	u8 compute_bit;
++	u8 vref;
++
++	switch (state) {
++	case CLSH_STATE_EAR:
++		compute_bit = 0x10;
++		vref = WCD9330_BUCK_VREF_2V;
++		break;
++	case CLSH_STATE_HPHL:
++		compute_bit = 0x08;
++		vref = WCD9330_BUCK_VREF_0P494V;
++		break;
++	default:
++		compute_bit = 0x04;
++		vref = WCD9330_BUCK_VREF_0P494V;
++		break;
++	}
++
++	if (on) {
++		wcd9330_apply(comp, clsh_common, ARRAY_SIZE(clsh_common));
++		if (state == CLSH_STATE_EAR)
++			wcd9330_apply(comp, clsh_ear, ARRAY_SIZE(clsh_ear));
++		else
++			wcd9330_apply(comp, clsh_hph, ARRAY_SIZE(clsh_hph));
++		wcd9330_clsh_block(comp, c, true);
++		wcd9330_clsh_chargepump(comp, c, true);
++		/* ANC delay on, as downstream does for every PA */
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLSH_B1_CTL,
++					      0x02, 0x02);
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLSH_B1_CTL,
++					      compute_bit, compute_bit);
++		wcd9330_clsh_set_buck_mode(comp, vref);
++		wcd9330_clsh_buck(comp, c, true);
++		wcd9330_clsh_ncp_get(comp, c, NCP_FCLK_LEVEL_8);
++	} else {
++		wcd9330_clsh_ncp_put(comp, c, NCP_FCLK_LEVEL_8);
++		wcd9330_clsh_buck(comp, c, false);
++		/*
++		 * Downstream leaves the earpiece compute bit set when the
++		 * earpiece goes off, so only the headphone bits are cleared
++		 */
++		if (state != CLSH_STATE_EAR)
++			snd_soc_component_update_bits(comp,
++						      WCD9330_A_CDC_CLSH_B1_CTL,
++						      compute_bit, 0x00);
++		wcd9330_clsh_chargepump(comp, c, false);
++		wcd9330_clsh_block(comp, c, false);
++	}
++}
++
++/* Before a DAC powers up: bring up the supply for this output */
++static void wcd9330_clsh_pre_dac(struct wcd9330_codec *wcd, u8 state)
++{
++	struct wcd9330_clsh *c = &wcd->clsh;
++
++	if (c->state & state)
++		return;
++	wcd9330_clsh_pa_state(wcd->component, c, state, true);
++	c->state |= state;
++}
++
++/* After a PA powered up: finish the buck setup */
++static void wcd9330_clsh_post_pa_on(struct wcd9330_codec *wcd)
++{
++	struct snd_soc_component *comp = wcd->component;
++
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_5, 0x02, 0x00);
++	snd_soc_component_update_bits(comp, WCD9330_A_NCP_STATIC, 0x20, 0x00);
++	snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_3, 0x04, 0x04);
++	/* A 1.8 V buck supply is switched dynamically by the PMIC */
++	if (!wcd->clsh.buck_is_1p8v)
++		snd_soc_component_update_bits(comp, WCD9330_A_BUCK_MODE_3,
++					      0x08, 0x08);
++}
++
++/* After a PA powered down: release the supply for this output */
++static void wcd9330_clsh_post_pa_off(struct wcd9330_codec *wcd, u8 state)
++{
++	struct wcd9330_clsh *c = &wcd->clsh;
++
++	if (!(c->state & state))
++		return;
++	wcd9330_clsh_pa_state(wcd->component, c, state, false);
++	c->state &= ~state;
++}
++
++/* ------------------------------------------------------------------ */
++/* SLIMbus port muxes                                                  */
++/* ------------------------------------------------------------------ */
++
++static const char * const slim_rx_mux_text[] = { "ZERO", "AIF1_PB" };
++
++static const struct soc_enum slim_rx_mux_enum =
++	SOC_ENUM_SINGLE_EXT(ARRAY_SIZE(slim_rx_mux_text), slim_rx_mux_text);
++
++static int slim_rx_mux_get(struct snd_kcontrol *kc,
++			   struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_dapm_widget *w = snd_soc_dapm_kcontrol_widget(kc);
++	struct wcd9330_codec *wcd = dev_get_drvdata(w->dapm->dev);
++
++	ucontrol->value.enumerated.item[0] = wcd->rx_port_value[w->shift];
++	return 0;
++}
++
++static int slim_rx_mux_put(struct snd_kcontrol *kc,
++			   struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_dapm_widget *w = snd_soc_dapm_kcontrol_widget(kc);
++	struct wcd9330_codec *wcd = dev_get_drvdata(w->dapm->dev);
++	struct soc_enum *e = (struct soc_enum *)kc->private_value;
++	unsigned int val = ucontrol->value.enumerated.item[0];
++	u32 port = w->shift;
++
++	if (val >= ARRAY_SIZE(slim_rx_mux_text))
++		return -EINVAL;
++	if (wcd->rx_port_value[port] == val)
++		return 0;
++
++	wcd->rx_port_value[port] = val;
++	/* Take the channel out of any AIF list before adding it to another */
++	list_del_init(&wcd->rx_chs[port].list);
++	if (val == 1)
++		list_add_tail(&wcd->rx_chs[port].list,
++			      &wcd->dai[AIF1_PB].slim_ch_list);
++
++	snd_soc_dapm_mux_update_power(w->dapm, kc, val, e, NULL);
++	return 1;
++}
++
++static const struct snd_kcontrol_new slim_rx_mux[WCD9330_RX_MAX] = {
++	SOC_DAPM_ENUM_EXT("SLIM RX1 Mux", slim_rx_mux_enum,
++			  slim_rx_mux_get, slim_rx_mux_put),
++	SOC_DAPM_ENUM_EXT("SLIM RX2 Mux", slim_rx_mux_enum,
++			  slim_rx_mux_get, slim_rx_mux_put),
++};
++
++static int slim_tx_mixer_get(struct snd_kcontrol *kc,
++			     struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_dapm_widget *w = snd_soc_dapm_kcontrol_widget(kc);
++	struct wcd9330_codec *wcd = dev_get_drvdata(w->dapm->dev);
++	struct soc_mixer_control *mc = (struct soc_mixer_control *)kc->private_value;
++
++	ucontrol->value.integer.value[0] = wcd->tx_port_value[mc->shift] == w->shift;
++	return 0;
++}
++
++static int slim_tx_mixer_put(struct snd_kcontrol *kc,
++			     struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_dapm_widget *w = snd_soc_dapm_kcontrol_widget(kc);
++	struct wcd9330_codec *wcd = dev_get_drvdata(w->dapm->dev);
++	struct soc_mixer_control *mc = (struct soc_mixer_control *)kc->private_value;
++	int enable = ucontrol->value.integer.value[0];
++	struct wcd9330_slim_ch *ch;
++	struct list_head *pos;
++	int port = mc->shift;
++
++	if (enable && wcd->tx_port_value[port] < 0) {
++		wcd->tx_port_value[port] = w->shift;
++		/* The channels go out in the order of the ports: keep it here */
++		pos = &wcd->dai[w->shift].slim_ch_list;
++		list_for_each_entry(ch, &wcd->dai[w->shift].slim_ch_list, list) {
++			if (ch->port > port) {
++				pos = &ch->list;
++				break;
++			}
++		}
++		list_add_tail(&wcd->tx_chs[port].list, pos);
++	} else if (!enable && wcd->tx_port_value[port] >= 0) {
++		wcd->tx_port_value[port] = -1;
++		list_del_init(&wcd->tx_chs[port].list);
++	} else {
++		return 0;
++	}
++
++	snd_soc_dapm_mixer_update_power(w->dapm, kc, enable, NULL);
++	return 1;
++}
++
++static const struct snd_kcontrol_new aif1_cap_mixer[] = {
++	SOC_SINGLE_EXT("SLIM TX1", SND_SOC_NOPM, 0, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX2", SND_SOC_NOPM, 1, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX3", SND_SOC_NOPM, 2, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX4", SND_SOC_NOPM, 3, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX5", SND_SOC_NOPM, 4, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX6", SND_SOC_NOPM, 5, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++};
++
++/* ------------------------------------------------------------------ */
++/* Codec internal muxes                                                */
++/* ------------------------------------------------------------------ */
++
++static const char * const rx_mix1_text[] = {
++	"ZERO", "SRC1", "SRC2", "IIR1", "IIR2", "RX1", "RX2", "RX3", "RX4",
++	"RX5", "RX6", "RX7",
++};
++
++static SOC_ENUM_SINGLE_DECL(rx1_mix1_inp1_enum, WCD9330_A_CDC_CONN_RX1_B1_CTL, 0, rx_mix1_text);
++static SOC_ENUM_SINGLE_DECL(rx1_mix1_inp2_enum, WCD9330_A_CDC_CONN_RX1_B1_CTL, 4, rx_mix1_text);
++static SOC_ENUM_SINGLE_DECL(rx2_mix1_inp1_enum, WCD9330_A_CDC_CONN_RX2_B1_CTL, 0, rx_mix1_text);
++static SOC_ENUM_SINGLE_DECL(rx2_mix1_inp2_enum, WCD9330_A_CDC_CONN_RX2_B1_CTL, 4, rx_mix1_text);
++
++static const struct snd_kcontrol_new rx1_mix1_inp1_mux = SOC_DAPM_ENUM("RX1 MIX1 INP1 Mux", rx1_mix1_inp1_enum);
++static const struct snd_kcontrol_new rx1_mix1_inp2_mux = SOC_DAPM_ENUM("RX1 MIX1 INP2 Mux", rx1_mix1_inp2_enum);
++static const struct snd_kcontrol_new rx2_mix1_inp1_mux = SOC_DAPM_ENUM("RX2 MIX1 INP1 Mux", rx2_mix1_inp1_enum);
++static const struct snd_kcontrol_new rx2_mix1_inp2_mux = SOC_DAPM_ENUM("RX2 MIX1 INP2 Mux", rx2_mix1_inp2_enum);
++
++static const char * const class_h_dsm_text[] = { "ZERO", "RX_HPHL", "RX_SPKR" };
++static SOC_ENUM_SINGLE_DECL(class_h_dsm_enum, WCD9330_A_CDC_CONN_CLSH_CTL, 4, class_h_dsm_text);
++static const struct snd_kcontrol_new class_h_dsm_mux = SOC_DAPM_ENUM("CLASS_H_DSM MUX Mux", class_h_dsm_enum);
++
++/* DEC1..DEC6 take one digital mic or one ADC each, and feed one TX port */
++static const char * const dec1_text[] = { "ZERO", "DMIC1", "ADC6" };
++static const char * const dec2_text[] = { "ZERO", "DMIC2", "ADC5" };
++static const char * const dec3_text[] = { "ZERO", "DMIC3", "ADC4" };
++static const char * const dec4_text[] = { "ZERO", "DMIC4", "ADC3" };
++static const char * const dec5_text[] = { "ZERO", "DMIC5", "ADC2" };
++static const char * const dec6_text[] = { "ZERO", "DMIC6", "ADC1" };
++
++static SOC_ENUM_SINGLE_DECL(dec1_enum, WCD9330_A_CDC_CONN_TX_B1_CTL, 0, dec1_text);
++static SOC_ENUM_SINGLE_DECL(dec2_enum, WCD9330_A_CDC_CONN_TX_B1_CTL, 2, dec2_text);
++static SOC_ENUM_SINGLE_DECL(dec3_enum, WCD9330_A_CDC_CONN_TX_B1_CTL, 4, dec3_text);
++static SOC_ENUM_SINGLE_DECL(dec4_enum, WCD9330_A_CDC_CONN_TX_B1_CTL, 6, dec4_text);
++static SOC_ENUM_SINGLE_DECL(dec5_enum, WCD9330_A_CDC_CONN_TX_B2_CTL, 0, dec5_text);
++static SOC_ENUM_SINGLE_DECL(dec6_enum, WCD9330_A_CDC_CONN_TX_B2_CTL, 2, dec6_text);
++
++/*
++ * Each decimator has a bit that tells it whether its input is an analog
++ * ADC or a digital mic; it has to follow the mux selection
++ */
++static int wcd9330_put_dec_enum(struct snd_kcontrol *kc,
++				struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_kcontrol_component(kc);
++	struct soc_enum *e = (struct soc_enum *)kc->private_value;
++	unsigned int val = ucontrol->value.enumerated.item[0];
++	unsigned int dec;
++
++	if (val >= e->items)
++		return -EINVAL;
++
++	dec = (e->reg - WCD9330_A_CDC_CONN_TX_B1_CTL) * 4 + e->shift_l / 2;
++	snd_soc_component_update_bits(comp, WCD9330_A_CDC_TX_MUX_CTL(dec), 0x01,
++				      val == 1 ? 0x01 : 0x00);
++
++	return snd_soc_dapm_put_enum_double(kc, ucontrol);
++}
++
++#define WCD9330_DEC_ENUM(xname, xenum) \
++	SOC_DAPM_ENUM_EXT(xname, xenum, snd_soc_dapm_get_enum_double, \
++			  wcd9330_put_dec_enum)
++
++static const struct snd_kcontrol_new dec1_mux = WCD9330_DEC_ENUM("DEC1 MUX Mux", dec1_enum);
++static const struct snd_kcontrol_new dec2_mux = WCD9330_DEC_ENUM("DEC2 MUX Mux", dec2_enum);
++static const struct snd_kcontrol_new dec3_mux = WCD9330_DEC_ENUM("DEC3 MUX Mux", dec3_enum);
++static const struct snd_kcontrol_new dec4_mux = WCD9330_DEC_ENUM("DEC4 MUX Mux", dec4_enum);
++static const struct snd_kcontrol_new dec5_mux = WCD9330_DEC_ENUM("DEC5 MUX Mux", dec5_enum);
++static const struct snd_kcontrol_new dec6_mux = WCD9330_DEC_ENUM("DEC6 MUX Mux", dec6_enum);
++
++static const char * const sb_tx1_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC1",
++};
++static const char * const sb_tx2_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC2",
++};
++static const char * const sb_tx3_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC3",
++};
++static const char * const sb_tx4_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC4",
++};
++static const char * const sb_tx5_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC5",
++};
++static const char * const sb_tx6_text[] = {
++	"ZERO", "RMIX1", "RMIX2", "RMIX3", "RMIX4", "RMIX5", "RMIX6", "RMIX7",
++	"DEC6",
++};
++
++static SOC_ENUM_SINGLE_DECL(sb_tx1_enum, WCD9330_A_CDC_CONN_TX_SB_B1_CTL, 0, sb_tx1_text);
++static SOC_ENUM_SINGLE_DECL(sb_tx2_enum, WCD9330_A_CDC_CONN_TX_SB_B2_CTL, 0, sb_tx2_text);
++static SOC_ENUM_SINGLE_DECL(sb_tx3_enum, WCD9330_A_CDC_CONN_TX_SB_B3_CTL, 0, sb_tx3_text);
++static SOC_ENUM_SINGLE_DECL(sb_tx4_enum, WCD9330_A_CDC_CONN_TX_SB_B4_CTL, 0, sb_tx4_text);
++static SOC_ENUM_SINGLE_DECL(sb_tx5_enum, WCD9330_A_CDC_CONN_TX_SB_B5_CTL, 0, sb_tx5_text);
++static SOC_ENUM_SINGLE_DECL(sb_tx6_enum, WCD9330_A_CDC_CONN_TX_SB_B6_CTL, 0, sb_tx6_text);
++
++static const struct snd_kcontrol_new sb_tx1_mux = SOC_DAPM_ENUM("SLIM TX1 MUX Mux", sb_tx1_enum);
++static const struct snd_kcontrol_new sb_tx2_mux = SOC_DAPM_ENUM("SLIM TX2 MUX Mux", sb_tx2_enum);
++static const struct snd_kcontrol_new sb_tx3_mux = SOC_DAPM_ENUM("SLIM TX3 MUX Mux", sb_tx3_enum);
++static const struct snd_kcontrol_new sb_tx4_mux = SOC_DAPM_ENUM("SLIM TX4 MUX Mux", sb_tx4_enum);
++static const struct snd_kcontrol_new sb_tx5_mux = SOC_DAPM_ENUM("SLIM TX5 MUX Mux", sb_tx5_enum);
++static const struct snd_kcontrol_new sb_tx6_mux = SOC_DAPM_ENUM("SLIM TX6 MUX Mux", sb_tx6_enum);
++
++static const struct snd_kcontrol_new dac1_switch[] = {
++	SOC_DAPM_SINGLE("Switch", WCD9330_A_RX_EAR_EN, 5, 1, 0),
++};
++static const struct snd_kcontrol_new hphl_switch[] = {
++	SOC_DAPM_SINGLE("Switch", WCD9330_A_RX_HPH_L_DAC_CTL, 6, 1, 0),
++};
++
++/* ------------------------------------------------------------------ */
++/* DAPM events                                                         */
++/* ------------------------------------------------------------------ */
++
++static int wcd9330_codec_enable_interpolator(struct snd_soc_dapm_widget *w,
++					     struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	unsigned int gain_reg = WCD9330_A_CDC_RX_VOL_CTL_B2_CTL(w->shift);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		/* Reset pulse so the interpolator starts from a clean state */
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_RX_RESET_CTL,
++					      BIT(w->shift), BIT(w->shift));
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_RX_RESET_CTL,
++					      BIT(w->shift), 0);
++		break;
++	case SND_SOC_DAPM_POST_PMU:
++		/* The digital gain only takes effect once the path runs */
++		snd_soc_component_write(comp, gain_reg,
++					snd_soc_component_read(comp, gain_reg));
++		break;
++	}
++	return 0;
++}
++
++static int wcd9330_codec_enable_rx_bias(struct snd_soc_dapm_widget *w,
++					struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		if (wcd->rx_bias_users++ == 0)
++			snd_soc_component_update_bits(comp, WCD9330_A_RX_COM_BIAS,
++						      0x80, 0x80);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		if (--wcd->rx_bias_users == 0)
++			snd_soc_component_update_bits(comp, WCD9330_A_RX_COM_BIAS,
++						      0x80, 0x00);
++		break;
++	}
++	return 0;
++}
++
++/* The zero order hold of the class H input follows the DSM source */
++static int wcd9330_codec_dsm_mux_event(struct snd_soc_dapm_widget *w,
++				       struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	unsigned int src;
++
++	switch (event) {
++	case SND_SOC_DAPM_POST_PMU:
++		src = snd_soc_component_read(comp, WCD9330_A_CDC_CONN_CLSH_CTL) & 0x30;
++		if (src == 0x10 || src == 0x20)
++			snd_soc_component_update_bits(comp, WCD9330_A_CDC_CONN_CLSH_CTL,
++						      0x0c, src >> 2);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CONN_CLSH_CTL,
++					      0x0c, 0x00);
++		break;
++	}
++	return 0;
++}
++
++/* w->shift: 0 for the left channel (RX1), 1 for the right one (RX2) */
++static int wcd9330_hph_dac_event(struct snd_soc_dapm_widget *w,
++				 struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++	bool right = w->reg == WCD9330_A_RX_HPH_R_DAC_CTL;
++	unsigned int b3 = right ? WCD9330_A_CDC_RX2_B3_CTL : WCD9330_A_CDC_RX1_B3_CTL;
++	unsigned int b4 = right ? WCD9330_A_CDC_RX2_B4_CTL : WCD9330_A_CDC_RX1_B4_CTL;
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		/* The left DAC has a mixer switch for this bit */
++		if (right)
++			snd_soc_component_update_bits(comp, w->reg, 0x40, 0x40);
++		wcd9330_clsh_pre_dac(wcd, right ? CLSH_STATE_HPHR : CLSH_STATE_HPHL);
++		break;
++	case SND_SOC_DAPM_POST_PMU:
++		snd_soc_component_update_bits(comp, b3, 0xbc, 0x94);
++		snd_soc_component_update_bits(comp, b4, 0x30, 0x10);
++		break;
++	case SND_SOC_DAPM_PRE_PMD:
++		snd_soc_component_update_bits(comp, b3, 0xbc, 0x00);
++		snd_soc_component_update_bits(comp, b4, 0x30, 0x00);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		if (right)
++			snd_soc_component_update_bits(comp, w->reg, 0x40, 0x00);
++		wcd9330_clsh_post_pa_off(wcd, right ? CLSH_STATE_HPHR : CLSH_STATE_HPHL);
++		break;
++	}
++	return 0;
++}
++
++static int wcd9330_hph_pa_event(struct snd_soc_dapm_widget *w,
++				struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	/* Time for the PA to settle (compander off) */
++	usleep_range(WCD9330_HPH_PA_SETTLE_US, WCD9330_HPH_PA_SETTLE_US + 1000);
++	if (event == SND_SOC_DAPM_POST_PMU)
++		wcd9330_clsh_post_pa_on(wcd);
++	return 0;
++}
++
++static int wcd9330_ear_dac_event(struct snd_soc_dapm_widget *w,
++				 struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		wcd9330_clsh_pre_dac(wcd, CLSH_STATE_EAR);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		wcd9330_clsh_post_pa_off(wcd, CLSH_STATE_EAR);
++		usleep_range(5000, 5100);
++		break;
++	}
++	return 0;
++}
++
++static int wcd9330_ear_pa_event(struct snd_soc_dapm_widget *w,
++				struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	wcd9330_clsh_post_pa_on(wcd);
++	usleep_range(5000, 5100);
++	return 0;
++}
++
++static int wcd9330_codec_enable_ldo_h(struct snd_soc_dapm_widget *w,
++				      struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		if (wcd->ldo_h_users++ == 0) {
++			snd_soc_component_update_bits(comp, WCD9330_A_LDO_H_MODE_1,
++						      0x80, 0x80);
++			/* The LDO needs 1 ms to settle */
++			usleep_range(1000, 1100);
++		}
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		if (--wcd->ldo_h_users == 0)
++			snd_soc_component_update_bits(comp, WCD9330_A_LDO_H_MODE_1,
++						      0x80, 0x00);
++		break;
++	}
++	return 0;
++}
++
++/*
++ * Mic bias supplies carry the bias number (1..4) in w->shift; the name
++ * tells whether the internal resistor or the external pin is used
++ */
++static int wcd9330_codec_enable_micbias(struct snd_soc_dapm_widget *w,
++					struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++	static const u16 ctl_reg[] = { WCD9330_A_MICB_1_CTL, WCD9330_A_MICB_2_CTL,
++				       WCD9330_A_MICB_3_CTL, WCD9330_A_MICB_4_CTL };
++	static const u16 int_reg[] = { WCD9330_A_MICB_1_INT_RBIAS,
++				       WCD9330_A_MICB_2_INT_RBIAS,
++				       WCD9330_A_MICB_3_INT_RBIAS,
++				       WCD9330_A_MICB_4_INT_RBIAS };
++	static const u16 cfilt_reg[] = { WCD9330_A_MICB_CFILT_1_CTL,
++					 WCD9330_A_MICB_CFILT_2_CTL,
++					 WCD9330_A_MICB_CFILT_3_CTL };
++	/* Mic biases 3 and 4 share the third filter */
++	int idx = w->shift - 1, filt = min(idx, 2);
++	bool internal = strstr(w->name, "Internal1");
++
++	if (idx < 0 || idx > 3)
++		return -EINVAL;
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		if (wcd->cfilt_users[filt]++ == 0)
++			snd_soc_component_update_bits(comp, cfilt_reg[filt], 0x80, 0x80);
++		if (internal)
++			snd_soc_component_update_bits(comp, int_reg[idx], 0xe0, 0xe0);
++		if (wcd->micb_users[idx]++ == 0)
++			snd_soc_component_update_bits(comp, ctl_reg[idx], 0x80, 0x80);
++		break;
++	case SND_SOC_DAPM_POST_PMU:
++		/* Bias ramp up time */
++		usleep_range(20000, 20100);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		if (--wcd->micb_users[idx] == 0)
++			snd_soc_component_update_bits(comp, ctl_reg[idx], 0x80, 0x00);
++		if (internal)
++			snd_soc_component_update_bits(comp, int_reg[idx], 0x80, 0x00);
++		if (--wcd->cfilt_users[filt] == 0)
++			snd_soc_component_update_bits(comp, cfilt_reg[filt], 0x80, 0x00);
++		break;
++	}
++	return 0;
++}
++
++/* The ADCs come in pairs that share two of their registers */
++static const u16 wcd9330_txfe_reg[] = {
++	WCD9330_A_TX_1_2_TXFE_CLKDIV, WCD9330_A_TX_3_4_TXFE_CKDIV,
++	WCD9330_A_TX_5_6_TXFE_CKDIV,
++};
++
++static const u16 wcd9330_adc_test_reg[] = {
++	WCD9330_A_TX_1_2_TEST_CTL, WCD9330_A_TX_3_4_TEST_CTL,
++	WCD9330_A_TX_5_6_TEST_CTL,
++};
++
++/*
++ * The input stage starts with its clock divider at 0, so that the DC of the
++ * microphone settles quickly. It hardly lets sound through like that: go
++ * back to the normal divider once it has settled.
++ */
++static void wcd9330_txfe_work(struct work_struct *work)
++{
++	struct wcd9330_codec *wcd = container_of(to_delayed_work(work),
++						 struct wcd9330_codec, txfe_work);
++	int adc;
++
++	for (adc = 0; adc < 6; adc++)
++		if (test_and_clear_bit(adc, &wcd->txfe_fast))
++			regmap_update_bits(wcd->regmap, wcd9330_txfe_reg[adc / 2],
++					   adc & 1 ? 0xf0 : 0x0f,
++					   adc & 1 ? 0x50 : 0x05);
++}
++
++/* ADC1..ADC6 have their gain registers at 0x153, 5, d, f, 0x167 and 9 */
++static int wcd9330_codec_enable_adc(struct snd_soc_dapm_widget *w,
++				    struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++	int pair = (w->reg - WCD9330_A_TX_1_GAIN) / 10;
++	int odd = (w->reg - WCD9330_A_TX_1_GAIN) % 10 ? 1 : 0;
++	int adc = pair * 2 + odd;
++	u8 init = odd ? BIT(6) : BIT(7);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		snd_soc_component_update_bits(comp, wcd9330_txfe_reg[pair],
++					      odd ? 0xf0 : 0x0f, 0x00);
++		set_bit(adc, &wcd->txfe_fast);
++		if (wcd->adc_users++ == 0)
++			snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_OTHR_CTL,
++						      0x02, 0x02);
++		/* The "init" bit is pulsed around the power up */
++		snd_soc_component_update_bits(comp, wcd9330_adc_test_reg[pair], init, init);
++		break;
++	case SND_SOC_DAPM_POST_PMU:
++		snd_soc_component_update_bits(comp, wcd9330_adc_test_reg[pair], init, 0x00);
++		mod_delayed_work(system_wq, &wcd->txfe_work, msecs_to_jiffies(300));
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		if (--wcd->adc_users == 0) {
++			/* the registers are out of reach without the clock */
++			flush_delayed_work(&wcd->txfe_work);
++			snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_OTHR_CTL,
++						      0x02, 0x00);
++		}
++		break;
++	}
++	return 0;
++}
++
++/*
++ * Two digital mics share one clock line, its number is in w->shift. A supply,
++ * so that the mics run before the decimators do.
++ */
++static int wcd9330_codec_enable_dmic(struct snd_soc_dapm_widget *w,
++				     struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	static const struct { u16 reg; u8 shift; } rate[] = {
++		{ WCD9330_A_DMIC_B1_CTL, 5 },
++		{ WCD9330_A_DMIC_B2_CTL, 1 },
++		{ WCD9330_A_DMIC_B2_CTL, 4 },
++	};
++	int pair = w->shift;
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		snd_soc_component_update_bits(comp, rate[pair].reg,
++					      0x07 << rate[pair].shift,
++					      WCD9330_DMIC_CLK_DIV_4 << rate[pair].shift);
++		snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
++					      BIT(pair), BIT(pair));
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		snd_soc_component_update_bits(comp, WCD9330_A_DMIC_B1_CTL,
++					      BIT(pair), 0);
++		break;
++	}
++	return 0;
++}
++
++static int wcd9330_codec_enable_dec(struct snd_soc_dapm_widget *w,
++				    struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(comp);
++	unsigned int dec = w->shift;
++	unsigned int vol_cfg = WCD9330_A_CDC_TX_VOL_CTL_CFG(dec);
++	unsigned int mux_ctl = WCD9330_A_CDC_TX_MUX_CTL(dec);
++	unsigned int gain = WCD9330_A_CDC_TX_VOL_CTL_GAIN(dec);
++
++	switch (event) {
++	case SND_SOC_DAPM_PRE_PMU:
++		/* Mute while the decimator comes out of reset */
++		snd_soc_component_update_bits(comp, vol_cfg, 0x01, 0x01);
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_TX_RESET_B1_CTL,
++					      BIT(dec), BIT(dec));
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CLK_TX_RESET_B1_CTL,
++					      BIT(dec), 0);
++		/*
++		 * High pass filter on, at first with its highest corner: the
++		 * lowest takes 300 ms to get rid of the DC, a loud thump
++		 */
++		wcd->tx_hpf[dec] = snd_soc_component_read(comp, mux_ctl) & 0x30;
++		snd_soc_component_update_bits(comp, mux_ctl, 0x38, 0x20);
++		break;
++	case SND_SOC_DAPM_POST_PMU:
++		/* the filter comes after the mute: open first, then let it settle */
++		snd_soc_component_update_bits(comp, vol_cfg, 0x01, 0x00);
++		msleep(40);
++		snd_soc_component_update_bits(comp, mux_ctl, 0x30, wcd->tx_hpf[dec]);
++		/* The digital gain only takes effect once the path runs */
++		snd_soc_component_write(comp, gain, snd_soc_component_read(comp, gain));
++		break;
++	case SND_SOC_DAPM_PRE_PMD:
++		snd_soc_component_update_bits(comp, vol_cfg, 0x01, 0x01);
++		break;
++	case SND_SOC_DAPM_POST_PMD:
++		snd_soc_component_update_bits(comp, mux_ctl, 0x08, 0x08);
++		break;
++	}
++	return 0;
++}
++
++/* ------------------------------------------------------------------ */
++/* Widgets and routes                                                  */
++/* ------------------------------------------------------------------ */
++
++static const struct snd_soc_dapm_widget wcd9330_dapm_widgets[] = {
++	SND_SOC_DAPM_SUPPLY("MCLK", SND_SOC_NOPM, 0, 0, wcd9330_codec_enable_mclk,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("CDC_CONN", WCD9330_A_CDC_CLK_OTHR_CTL, 2, 0, NULL, 0),
++	SND_SOC_DAPM_SUPPLY("RX_BIAS", SND_SOC_NOPM, 0, 0, wcd9330_codec_enable_rx_bias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("LDO_H", SND_SOC_NOPM, 0, 0, wcd9330_codec_enable_ldo_h,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++
++	/* Playback */
++	SND_SOC_DAPM_AIF_IN("AIF1 PB", "AIF1 Playback", 0, SND_SOC_NOPM, AIF1_PB, 0),
++
++	SND_SOC_DAPM_MUX("SLIM RX1 MUX", SND_SOC_NOPM, 0, 0, &slim_rx_mux[0]),
++	SND_SOC_DAPM_MUX("SLIM RX2 MUX", SND_SOC_NOPM, 1, 0, &slim_rx_mux[1]),
++	SND_SOC_DAPM_MIXER("SLIM RX1", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_MIXER("SLIM RX2", SND_SOC_NOPM, 0, 0, NULL, 0),
++
++	SND_SOC_DAPM_MUX("RX1 MIX1 INP1", SND_SOC_NOPM, 0, 0, &rx1_mix1_inp1_mux),
++	SND_SOC_DAPM_MUX("RX1 MIX1 INP2", SND_SOC_NOPM, 0, 0, &rx1_mix1_inp2_mux),
++	SND_SOC_DAPM_MUX("RX2 MIX1 INP1", SND_SOC_NOPM, 0, 0, &rx2_mix1_inp1_mux),
++	SND_SOC_DAPM_MUX("RX2 MIX1 INP2", SND_SOC_NOPM, 0, 0, &rx2_mix1_inp2_mux),
++	SND_SOC_DAPM_MIXER("RX1 MIX1", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_MIXER("RX2 MIX1", SND_SOC_NOPM, 0, 0, NULL, 0),
++
++	/* Interpolator clock bits in CLK_RX_B1_CTL, w->shift picks the RX */
++	SND_SOC_DAPM_MIXER_E("RX1 INTERP", WCD9330_A_CDC_CLK_RX_B1_CTL, 0, 0, NULL, 0,
++			     wcd9330_codec_enable_interpolator,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU),
++	SND_SOC_DAPM_MIXER_E("RX2 INTERP", WCD9330_A_CDC_CLK_RX_B1_CTL, 1, 0, NULL, 0,
++			     wcd9330_codec_enable_interpolator,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU),
++
++	SND_SOC_DAPM_MIXER("RX1 CHAIN", WCD9330_A_CDC_RX1_B6_CTL, 5, 0, NULL, 0),
++	SND_SOC_DAPM_MIXER("RX2 CHAIN", WCD9330_A_CDC_RX2_B6_CTL, 5, 0, NULL, 0),
++	SND_SOC_DAPM_MUX_E("CLASS_H_DSM MUX", SND_SOC_NOPM, 0, 0, &class_h_dsm_mux,
++			   wcd9330_codec_dsm_mux_event,
++			   SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),
++
++	/* Earpiece */
++	SND_SOC_DAPM_MIXER_E("DAC1", WCD9330_A_RX_EAR_EN, 6, 0, dac1_switch,
++			     ARRAY_SIZE(dac1_switch), wcd9330_ear_dac_event,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_PGA_E("EAR PA", WCD9330_A_RX_EAR_EN, 4, 0, NULL, 0,
++			   wcd9330_ear_pa_event, SND_SOC_DAPM_POST_PMU),
++
++	/* Headphones */
++	SND_SOC_DAPM_MIXER_E("HPHL DAC", WCD9330_A_RX_HPH_L_DAC_CTL, 7, 0,
++			     hphl_switch, ARRAY_SIZE(hphl_switch),
++			     wcd9330_hph_dac_event,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			     SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_DAC_E("HPHR DAC", NULL, WCD9330_A_RX_HPH_R_DAC_CTL, 7, 0,
++			   wcd9330_hph_dac_event,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_PGA_E("HPHL", WCD9330_A_RX_HPH_CNP_EN, 5, 0, NULL, 0,
++			   wcd9330_hph_pa_event,
++			   SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_PGA_E("HPHR", WCD9330_A_RX_HPH_CNP_EN, 4, 0, NULL, 0,
++			   wcd9330_hph_pa_event,
++			   SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),
++
++	SND_SOC_DAPM_OUTPUT("EAR"),
++	SND_SOC_DAPM_OUTPUT("HEADPHONE"),
++
++	/* Capture */
++	SND_SOC_DAPM_AIF_OUT("AIF1 CAP", "AIF1 Capture", 0, SND_SOC_NOPM, AIF1_CAP, 0),
++	SND_SOC_DAPM_MIXER("AIF1_CAP Mixer", SND_SOC_NOPM, AIF1_CAP, 0,
++			   aif1_cap_mixer, ARRAY_SIZE(aif1_cap_mixer)),
++
++	SND_SOC_DAPM_MUX("SLIM TX1 MUX", SND_SOC_NOPM, 0, 0, &sb_tx1_mux),
++	SND_SOC_DAPM_MUX("SLIM TX2 MUX", SND_SOC_NOPM, 0, 0, &sb_tx2_mux),
++	SND_SOC_DAPM_MUX("SLIM TX3 MUX", SND_SOC_NOPM, 0, 0, &sb_tx3_mux),
++	SND_SOC_DAPM_MUX("SLIM TX4 MUX", SND_SOC_NOPM, 0, 0, &sb_tx4_mux),
++	SND_SOC_DAPM_MUX("SLIM TX5 MUX", SND_SOC_NOPM, 0, 0, &sb_tx5_mux),
++	SND_SOC_DAPM_MUX("SLIM TX6 MUX", SND_SOC_NOPM, 0, 0, &sb_tx6_mux),
++
++	/* w->shift is the decimator index (0 based) and its clock bit */
++	SND_SOC_DAPM_MUX_E("DEC1 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 0, 0,
++			   &dec1_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MUX_E("DEC2 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 1, 0,
++			   &dec2_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MUX_E("DEC3 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 2, 0,
++			   &dec3_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MUX_E("DEC4 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 3, 0,
++			   &dec4_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MUX_E("DEC5 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 4, 0,
++			   &dec5_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MUX_E("DEC6 MUX", WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL, 5, 0,
++			   &dec6_mux, wcd9330_codec_enable_dec,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_PRE_PMD | SND_SOC_DAPM_POST_PMD),
++
++	SND_SOC_DAPM_INPUT("AMIC1"),
++	SND_SOC_DAPM_INPUT("AMIC2"),
++	SND_SOC_DAPM_INPUT("AMIC3"),
++	SND_SOC_DAPM_INPUT("AMIC4"),
++	SND_SOC_DAPM_INPUT("AMIC5"),
++	SND_SOC_DAPM_INPUT("AMIC6"),
++
++	SND_SOC_DAPM_ADC_E("ADC1", NULL, WCD9330_A_TX_1_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC_E("ADC2", NULL, WCD9330_A_TX_2_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC_E("ADC3", NULL, WCD9330_A_TX_3_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC_E("ADC4", NULL, WCD9330_A_TX_4_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC_E("ADC5", NULL, WCD9330_A_TX_5_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_ADC_E("ADC6", NULL, WCD9330_A_TX_6_GAIN, 7, 0,
++			   wcd9330_codec_enable_adc,
++			   SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			   SND_SOC_DAPM_POST_PMD),
++
++	/* without a pin in front they would never be switched on */
++	SND_SOC_DAPM_INPUT("DMIC1 Pin"),
++	SND_SOC_DAPM_INPUT("DMIC2 Pin"),
++	SND_SOC_DAPM_INPUT("DMIC3 Pin"),
++	SND_SOC_DAPM_INPUT("DMIC4 Pin"),
++	SND_SOC_DAPM_INPUT("DMIC5 Pin"),
++	SND_SOC_DAPM_INPUT("DMIC6 Pin"),
++	SND_SOC_DAPM_ADC("DMIC1", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC2", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC3", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC4", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC5", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_ADC("DMIC6", NULL, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK0", SND_SOC_NOPM, 0, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK1", SND_SOC_NOPM, 1, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("DMIC CLK2", SND_SOC_NOPM, 2, 0, wcd9330_codec_enable_dmic,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++
++	SND_SOC_DAPM_SUPPLY("MIC BIAS1 External", SND_SOC_NOPM, 1, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS1 Internal1", SND_SOC_NOPM, 1, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS2 External", SND_SOC_NOPM, 2, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS2 Internal1", SND_SOC_NOPM, 2, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS3 External", SND_SOC_NOPM, 3, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS3 Internal1", SND_SOC_NOPM, 3, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS4 External", SND_SOC_NOPM, 4, 0,
++			    wcd9330_codec_enable_micbias,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMU |
++			    SND_SOC_DAPM_POST_PMD),
++};
++
++static const struct snd_soc_dapm_route wcd9330_audio_map[] = {
++	/* Every path needs the clock; the analog ones also the RX bias */
++	{ "AIF1 PB", NULL, "MCLK" },
++	{ "AIF1 CAP", NULL, "MCLK" },
++	{ "RX_BIAS", NULL, "MCLK" },
++	{ "LDO_H", NULL, "MCLK" },
++
++	{ "SLIM RX1 MUX", "AIF1_PB", "AIF1 PB" },
++	{ "SLIM RX2 MUX", "AIF1_PB", "AIF1 PB" },
++	{ "SLIM RX1", NULL, "SLIM RX1 MUX" },
++	{ "SLIM RX2", NULL, "SLIM RX2 MUX" },
++
++	{ "RX1 MIX1 INP1", "RX1", "SLIM RX1" },
++	{ "RX1 MIX1 INP1", "RX2", "SLIM RX2" },
++	{ "RX1 MIX1 INP2", "RX1", "SLIM RX1" },
++	{ "RX1 MIX1 INP2", "RX2", "SLIM RX2" },
++	{ "RX2 MIX1 INP1", "RX1", "SLIM RX1" },
++	{ "RX2 MIX1 INP1", "RX2", "SLIM RX2" },
++	{ "RX2 MIX1 INP2", "RX1", "SLIM RX1" },
++	{ "RX2 MIX1 INP2", "RX2", "SLIM RX2" },
++	{ "RX1 MIX1", NULL, "RX1 MIX1 INP1" },
++	{ "RX1 MIX1", NULL, "RX1 MIX1 INP2" },
++	{ "RX2 MIX1", NULL, "RX2 MIX1 INP1" },
++	{ "RX2 MIX1", NULL, "RX2 MIX1 INP2" },
++	{ "RX1 INTERP", NULL, "RX1 MIX1" },
++	{ "RX2 INTERP", NULL, "RX2 MIX1" },
++	{ "RX1 CHAIN", NULL, "RX1 INTERP" },
++	{ "RX2 CHAIN", NULL, "RX2 INTERP" },
++
++	/* Headphones: left from RX1 through the class H DSM, right from RX2 */
++	{ "CLASS_H_DSM MUX", "RX_HPHL", "RX1 CHAIN" },
++	{ "HPHL DAC", "Switch", "CLASS_H_DSM MUX" },
++	{ "HPHR DAC", NULL, "RX2 CHAIN" },
++	{ "HPHL DAC", NULL, "RX_BIAS" },
++	{ "HPHR DAC", NULL, "RX_BIAS" },
++	{ "HPHL", NULL, "HPHL DAC" },
++	{ "HPHR", NULL, "HPHR DAC" },
++	{ "HEADPHONE", NULL, "HPHL" },
++	{ "HEADPHONE", NULL, "HPHR" },
++
++	/* Earpiece: same source as the left headphone */
++	{ "DAC1", "Switch", "CLASS_H_DSM MUX" },
++	{ "DAC1", NULL, "RX_BIAS" },
++	{ "EAR PA", NULL, "DAC1" },
++	{ "EAR", NULL, "EAR PA" },
++
++	/* Capture */
++	{ "AIF1 CAP", NULL, "AIF1_CAP Mixer" },
++	{ "AIF1_CAP Mixer", "SLIM TX1", "SLIM TX1 MUX" },
++	{ "AIF1_CAP Mixer", "SLIM TX2", "SLIM TX2 MUX" },
++	{ "AIF1_CAP Mixer", "SLIM TX3", "SLIM TX3 MUX" },
++	{ "AIF1_CAP Mixer", "SLIM TX4", "SLIM TX4 MUX" },
++	{ "AIF1_CAP Mixer", "SLIM TX5", "SLIM TX5 MUX" },
++	{ "AIF1_CAP Mixer", "SLIM TX6", "SLIM TX6 MUX" },
++	{ "SLIM TX1 MUX", "DEC1", "DEC1 MUX" },
++	{ "SLIM TX2 MUX", "DEC2", "DEC2 MUX" },
++	{ "SLIM TX3 MUX", "DEC3", "DEC3 MUX" },
++	{ "SLIM TX4 MUX", "DEC4", "DEC4 MUX" },
++	{ "SLIM TX5 MUX", "DEC5", "DEC5 MUX" },
++	{ "SLIM TX6 MUX", "DEC6", "DEC6 MUX" },
++	{ "DEC1 MUX", "DMIC1", "DMIC1" },
++	{ "DEC1 MUX", "ADC6", "ADC6" },
++	{ "DEC1 MUX", NULL, "CDC_CONN" },
++	{ "DEC2 MUX", "DMIC2", "DMIC2" },
++	{ "DEC2 MUX", "ADC5", "ADC5" },
++	{ "DEC2 MUX", NULL, "CDC_CONN" },
++	{ "DEC3 MUX", "DMIC3", "DMIC3" },
++	{ "DEC3 MUX", "ADC4", "ADC4" },
++	{ "DEC3 MUX", NULL, "CDC_CONN" },
++	{ "DEC4 MUX", "DMIC4", "DMIC4" },
++	{ "DEC4 MUX", "ADC3", "ADC3" },
++	{ "DEC4 MUX", NULL, "CDC_CONN" },
++	{ "DEC5 MUX", "DMIC5", "DMIC5" },
++	{ "DEC5 MUX", "ADC2", "ADC2" },
++	{ "DEC5 MUX", NULL, "CDC_CONN" },
++	{ "DEC6 MUX", "DMIC6", "DMIC6" },
++	{ "DEC6 MUX", "ADC1", "ADC1" },
++	{ "DEC6 MUX", NULL, "CDC_CONN" },
++	{ "DMIC1", NULL, "DMIC1 Pin" },
++	{ "DMIC1", NULL, "DMIC CLK0" },
++	{ "DMIC2", NULL, "DMIC2 Pin" },
++	{ "DMIC2", NULL, "DMIC CLK0" },
++	{ "DMIC3", NULL, "DMIC3 Pin" },
++	{ "DMIC3", NULL, "DMIC CLK1" },
++	{ "DMIC4", NULL, "DMIC4 Pin" },
++	{ "DMIC4", NULL, "DMIC CLK1" },
++	{ "DMIC5", NULL, "DMIC5 Pin" },
++	{ "DMIC5", NULL, "DMIC CLK2" },
++	{ "DMIC6", NULL, "DMIC6 Pin" },
++	{ "DMIC6", NULL, "DMIC CLK2" },
++	{ "ADC1", NULL, "AMIC1" },
++	{ "ADC2", NULL, "AMIC2" },
++	{ "ADC3", NULL, "AMIC3" },
++	{ "ADC4", NULL, "AMIC4" },
++	{ "ADC5", NULL, "AMIC5" },
++	{ "ADC6", NULL, "AMIC6" },
++	{ "MIC BIAS1 External", NULL, "LDO_H" },
++	{ "MIC BIAS1 Internal1", NULL, "LDO_H" },
++	{ "MIC BIAS2 External", NULL, "LDO_H" },
++	{ "MIC BIAS2 Internal1", NULL, "LDO_H" },
++	{ "MIC BIAS3 External", NULL, "LDO_H" },
++	{ "MIC BIAS3 Internal1", NULL, "LDO_H" },
++	{ "MIC BIAS4 External", NULL, "LDO_H" },
++};
++
++/* ------------------------------------------------------------------ */
++/* Mixer controls                                                      */
++/* ------------------------------------------------------------------ */
++
++static const DECLARE_TLV_DB_SCALE(digital_gain, -8400, 100, 0);
++/* Same scales as the downstream driver */
++static const DECLARE_TLV_DB_SCALE(line_gain, 0, 7, 1);
++static const DECLARE_TLV_DB_SCALE(analog_gain, 0, 25, 1);
++
++static const char * const ear_pa_gain_text[] = {
++	"POS_6_DB", "POS_4P5_DB", "POS_3_DB", "POS_1P5_DB", "POS_0_DB",
++	"NEG_2P5_DB", "NEG_12_DB",
++};
++static const unsigned int ear_pa_gain_values[] = { 0, 1, 2, 3, 4, 5, 7 };
++static SOC_VALUE_ENUM_SINGLE_DECL(ear_pa_gain_enum, WCD9330_A_RX_EAR_GAIN, 5, 0x7,
++				  ear_pa_gain_text, ear_pa_gain_values);
++
++static const char * const hpf_cutoff_text[] = {
++	"MIN_3DB_4Hz", "MIN_3DB_75Hz", "MIN_3DB_150Hz",
++};
++static SOC_ENUM_SINGLE_DECL(tx1_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(0), 4, hpf_cutoff_text);
++static SOC_ENUM_SINGLE_DECL(tx2_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(1), 4, hpf_cutoff_text);
++static SOC_ENUM_SINGLE_DECL(tx3_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(2), 4, hpf_cutoff_text);
++static SOC_ENUM_SINGLE_DECL(tx4_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(3), 4, hpf_cutoff_text);
++static SOC_ENUM_SINGLE_DECL(tx5_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(4), 4, hpf_cutoff_text);
++static SOC_ENUM_SINGLE_DECL(tx6_hpf_enum, WCD9330_A_CDC_TX_MUX_CTL(5), 4, hpf_cutoff_text);
++
++static const struct snd_kcontrol_new wcd9330_snd_controls[] = {
++	SOC_ENUM("EAR PA Gain", ear_pa_gain_enum),
++
++	/* Analog PA gains: 0 is the loudest step, as on the other WCD codecs */
++	SOC_SINGLE_TLV("HPHL Volume", WCD9330_A_RX_HPH_L_GAIN, 0, 20, 1, line_gain),
++	SOC_SINGLE_TLV("HPHR Volume", WCD9330_A_RX_HPH_R_GAIN, 0, 20, 1, line_gain),
++
++	/* Digital gains, signed 8 bit in 1 dB steps, 0 is unity */
++	SOC_SINGLE_S8_TLV("RX1 Digital Volume", WCD9330_A_CDC_RX_VOL_CTL_B2_CTL(0),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("RX2 Digital Volume", WCD9330_A_CDC_RX_VOL_CTL_B2_CTL(1),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_TLV("ADC1 Volume", WCD9330_A_TX_1_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_TLV("ADC2 Volume", WCD9330_A_TX_2_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_TLV("ADC3 Volume", WCD9330_A_TX_3_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_TLV("ADC4 Volume", WCD9330_A_TX_4_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_TLV("ADC5 Volume", WCD9330_A_TX_5_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_TLV("ADC6 Volume", WCD9330_A_TX_6_GAIN, 2, 19, 0, analog_gain),
++	SOC_SINGLE_S8_TLV("DEC1 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(0),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("DEC2 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(1),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("DEC3 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(2),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("DEC4 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(3),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("DEC5 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(4),
++			  -84, 40, digital_gain),
++	SOC_SINGLE_S8_TLV("DEC6 Volume", WCD9330_A_CDC_TX_VOL_CTL_GAIN(5),
++			  -84, 40, digital_gain),
++	SOC_ENUM("TX1 HPF cut off", tx1_hpf_enum),
++	SOC_ENUM("TX2 HPF cut off", tx2_hpf_enum),
++	SOC_ENUM("TX3 HPF cut off", tx3_hpf_enum),
++	SOC_ENUM("TX4 HPF cut off", tx4_hpf_enum),
++	SOC_ENUM("TX5 HPF cut off", tx5_hpf_enum),
++	SOC_ENUM("TX6 HPF cut off", tx6_hpf_enum),
++};
++
++/* ------------------------------------------------------------------ */
++/* DAI                                                                 */
++/* ------------------------------------------------------------------ */
++
++static int wcd9330_rate_index(unsigned int rate)
++{
++	switch (rate) {
++	case 8000:	return 0;
++	case 16000:	return 1;
++	case 32000:	return 2;
++	case 48000:	return 3;
++	case 96000:	return 4;
++	case 192000:	return 5;
++	default:	return -EINVAL;
++	}
++}
++
++static int wcd9330_slim_set_hw_params(struct wcd9330_codec *wcd,
++				      struct wcd9330_dai_data *dai_data,
++				      int direction)
++{
++	struct slim_stream_config *cfg = &dai_data->sconfig;
++	struct wcd9330_slim_ch *ch;
++	u16 payload = 0;
++	int ret, i = 0;
++
++	cfg->ch_count = 0;
++	cfg->port_mask = 0;
++	cfg->direction = direction;
++	cfg->chs = dai_data->chs;
++
++	list_for_each_entry(ch, &dai_data->slim_ch_list, list) {
++		payload |= BIT(ch->shift);
++		cfg->port_mask |= BIT(ch->port);
++		dai_data->chs[i++] = ch->ch_num;
++		cfg->ch_count++;
++	}
++
++	if (!cfg->ch_count) {
++		dev_err(wcd->dev,
++			"no SLIMbus port routed to this DAI: set the \"SLIM RXn Mux\" or \"AIF1_CAP Mixer SLIM TXn\" controls\n");
++		return -EINVAL;
++	}
++
++	/* Tell the interface device which channels each port carries */
++	list_for_each_entry(ch, &dai_data->slim_ch_list, list) {
++		if (direction == SNDRV_PCM_STREAM_PLAYBACK) {
++			ret = regmap_write(wcd->if_regmap,
++					   WCD9330_SLIM_PGD_RX_PORT_MULTI_CHNL_0(ch->port),
++					   payload);
++			if (ret)
++				goto err;
++			ret = regmap_write(wcd->if_regmap,
++					   WCD9330_SLIM_PGD_RX_PORT_CFG(ch->port),
++					   WCD9330_SLIM_WATER_MARK_VAL);
++		} else {
++			ret = regmap_write(wcd->if_regmap,
++					   WCD9330_SLIM_PGD_TX_PORT_MULTI_CHNL_0(ch->port),
++					   payload & 0xff);
++			if (ret)
++				goto err;
++			ret = regmap_write(wcd->if_regmap,
++					   WCD9330_SLIM_PGD_TX_PORT_MULTI_CHNL_1(ch->port),
++					   (payload & 0xff00) >> 8);
++			if (ret)
++				goto err;
++			ret = regmap_write(wcd->if_regmap,
++					   WCD9330_SLIM_PGD_TX_PORT_CFG(ch->port),
++					   WCD9330_SLIM_WATER_MARK_VAL);
++		}
++		if (ret)
++			goto err;
++	}
++
++	if (!dai_data->sruntime) {
++		dai_data->sruntime = slim_stream_allocate(wcd->slim, "WCD9330-SLIM");
++		if (IS_ERR(dai_data->sruntime)) {
++			ret = PTR_ERR(dai_data->sruntime);
++			dai_data->sruntime = NULL;
++			return ret;
++		}
++	}
++	return 0;
++
++err:
++	dev_err(wcd->dev, "SLIMbus interface device write failed: %d\n", ret);
++	return ret;
++}
++
++/* Playback: sample rate of the interpolators and bit width of the ports */
++static void wcd9330_set_rx_rate(struct wcd9330_codec *wcd,
++				struct wcd9330_dai_data *dai_data,
++				int rate_idx, int width)
++{
++	struct snd_soc_component *comp = wcd->component;
++	struct wcd9330_slim_ch *ch;
++	u8 bit_sel = width == 24 ? 0x0 : 0x2;
++	int i;
++
++	for (i = 0; i < WCD9330_RX_MAX; i++)
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_RX_B5_CTL(i),
++					      0xe0, rate_idx << 5);
++
++	list_for_each_entry(ch, &dai_data->slim_ch_list, list)
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_CONN_RX_SB_B1_CTL,
++					      0x3 << (ch->shift * 2),
++					      bit_sel << (ch->shift * 2));
++}
++
++/* Capture: sample rate of the decimators that feed the active TX ports */
++static void wcd9330_set_tx_rate(struct wcd9330_codec *wcd,
++				struct wcd9330_dai_data *dai_data, int rate_idx)
++{
++	struct snd_soc_component *comp = wcd->component;
++	struct wcd9330_slim_ch *ch;
++
++	/* TX port n is fed by decimator n */
++	list_for_each_entry(ch, &dai_data->slim_ch_list, list)
++		snd_soc_component_update_bits(comp, WCD9330_A_CDC_TX_CLK_FS_CTL(ch->port),
++					      0x07, rate_idx);
++}
++
++static int wcd9330_hw_params(struct snd_pcm_substream *substream,
++			     struct snd_pcm_hw_params *params,
++			     struct snd_soc_dai *dai)
++{
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(dai->component);
++	struct wcd9330_dai_data *dai_data = &wcd->dai[dai->id];
++	int rate_idx = wcd9330_rate_index(params_rate(params));
++	int width = params_width(params);
++
++	if (rate_idx < 0) {
++		dev_err(wcd->dev, "unsupported rate %u\n", params_rate(params));
++		return -EINVAL;
++	}
++	if (width != 16 && width != 24) {
++		dev_err(wcd->dev, "unsupported sample width %d\n", width);
++		return -EINVAL;
++	}
++
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++		wcd9330_set_rx_rate(wcd, dai_data, rate_idx, width);
++	} else {
++		/* The TX ports were set to 16 bit at init */
++		width = 16;
++		wcd9330_set_tx_rate(wcd, dai_data, rate_idx);
++	}
++
++	dai_data->sconfig.rate = params_rate(params);
++	dai_data->sconfig.bps = width;
++
++	return wcd9330_slim_set_hw_params(wcd, dai_data, substream->stream);
++}
++
++static int wcd9330_trigger(struct snd_pcm_substream *substream, int cmd,
++			   struct snd_soc_dai *dai)
++{
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(dai->component);
++	struct wcd9330_dai_data *dai_data = &wcd->dai[dai->id];
++	int ret;
++
++	if (!dai_data->sruntime)
++		return -EINVAL;
++
++	switch (cmd) {
++	case SNDRV_PCM_TRIGGER_START:
++	case SNDRV_PCM_TRIGGER_RESUME:
++	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
++		if (dai_data->stream_on)
++			break;
++		ret = slim_stream_prepare(dai_data->sruntime, &dai_data->sconfig);
++		if (ret) {
++			dev_err(wcd->dev, "SLIMbus stream prepare failed: %d\n", ret);
++			return ret;
++		}
++		ret = slim_stream_enable(dai_data->sruntime);
++		if (ret) {
++			dev_err(wcd->dev, "SLIMbus stream enable failed: %d\n", ret);
++			slim_stream_unprepare(dai_data->sruntime);
++			return ret;
++		}
++		dai_data->stream_on = true;
++		break;
++	case SNDRV_PCM_TRIGGER_STOP:
++	case SNDRV_PCM_TRIGGER_SUSPEND:
++	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
++		if (!dai_data->stream_on)
++			break;
++		slim_stream_disable(dai_data->sruntime);
++		slim_stream_unprepare(dai_data->sruntime);
++		dai_data->stream_on = false;
++		break;
++	}
++	return 0;
++}
++
++static int wcd9330_set_channel_map(struct snd_soc_dai *dai,
++				   unsigned int tx_num, const unsigned int *tx_slot,
++				   unsigned int rx_num, const unsigned int *rx_slot)
++{
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(dai->component);
++	int i;
++
++	if (!tx_slot || !rx_slot)
++		return -EINVAL;
++
++	/*
++	 * The machine driver passes the channel numbers for every port the
++	 * SoC side knows (13 RX, 16 TX); this driver
++	 * uses the first few
++	 */
++	for (i = 0; i < min_t(unsigned int, rx_num, WCD9330_RX_MAX); i++)
++		wcd->rx_chs[i].ch_num = rx_slot[i];
++	for (i = 0; i < min_t(unsigned int, tx_num, WCD9330_TX_MAX); i++)
++		wcd->tx_chs[i].ch_num = tx_slot[i];
++
++	return 0;
++}
++
++static int wcd9330_get_channel_map(const struct snd_soc_dai *dai,
++				   unsigned int *tx_num, unsigned int *tx_slot,
++				   unsigned int *rx_num, unsigned int *rx_slot)
++{
++	struct wcd9330_codec *wcd = snd_soc_component_get_drvdata(dai->component);
++	struct wcd9330_slim_ch *ch;
++	int i = 0;
++
++	switch (dai->id) {
++	case AIF1_PB:
++		if (!rx_slot || !rx_num)
++			return -EINVAL;
++		list_for_each_entry(ch, &wcd->dai[dai->id].slim_ch_list, list)
++			rx_slot[i++] = ch->ch_num;
++		*rx_num = i;
++		break;
++	case AIF1_CAP:
++		if (!tx_slot || !tx_num)
++			return -EINVAL;
++		list_for_each_entry(ch, &wcd->dai[dai->id].slim_ch_list, list)
++			tx_slot[i++] = ch->ch_num;
++		*tx_num = i;
++		break;
++	default:
++		return -EINVAL;
++	}
++	return 0;
++}
++
++static const struct snd_soc_dai_ops wcd9330_dai_ops = {
++	.hw_params = wcd9330_hw_params,
++	.trigger = wcd9330_trigger,
++	.set_channel_map = wcd9330_set_channel_map,
++	.get_channel_map = wcd9330_get_channel_map,
++};
++
++static struct snd_soc_dai_driver wcd9330_slim_dais[] = {
++	[AIF1_PB] = {
++		.name = "wcd9330_rx1",
++		.id = AIF1_PB,
++		.playback = {
++			.stream_name = "AIF1 Playback",
++			.rates = WCD9330_RATES,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE,
++			.rate_min = 8000,
++			.rate_max = 192000,
++			.channels_min = 1,
++			.channels_max = 2,
++		},
++		.ops = &wcd9330_dai_ops,
++	},
++	[AIF1_CAP] = {
++		.name = "wcd9330_tx1",
++		.id = AIF1_CAP,
++		.capture = {
++			.stream_name = "AIF1 Capture",
++			.rates = WCD9330_TX_RATES,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.rate_min = 8000,
++			.rate_max = 48000,
++			.channels_min = 1,
++			.channels_max = 4,
++		},
++		.ops = &wcd9330_dai_ops,
++	},
++};
++
++/* ------------------------------------------------------------------ */
++/* Component                                                           */
++/* ------------------------------------------------------------------ */
++
++/* Downstream tomtom_reg_defaults and tomtom_1_0_reg_defaults */
++static const struct wcd9330_reg_mask_val wcd9330_reg_defaults[] = {
++	{ WCD9330_A_CHIP_CTL, 0xff, 0x02 },
++	{ WCD9330_A_RX_EAR_CMBUFF, 0xff, 0x05 },
++	{ WCD9330_A_CDC_RX1_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX2_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX3_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX4_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX5_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX6_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX7_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX8_B5_CTL, 0xff, 0x79 },
++	{ WCD9330_A_CDC_RX1_B6_CTL, 0xff, 0xa0 },
++	{ WCD9330_A_CDC_RX2_B6_CTL, 0xff, 0xa0 },
++	{ WCD9330_A_CDC_RX3_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_RX4_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_RX5_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_RX6_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_RX7_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_RX8_B6_CTL, 0xff, 0x80 },
++	{ WCD9330_A_CDC_CLK_OTHR_RESET_B1_CTL, 0xff, 0x00 },
++	{ WCD9330_A_CDC_CLK_OTHR_CTL, 0xff, 0x00 },
++	{ WCD9330_A_RX_HPH_BIAS_PA, 0xff, 0x57 },
++	{ WCD9330_A_BUCK_CTRL_CCL_4, 0xff, 0x51 },
++	{ WCD9330_A_BUCK_CTRL_CCL_1, 0xff, 0x5b },
++	{ WCD9330_A_TX_1_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_2_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_1_2_ADC_IB, 0xff, 0x44 },
++	{ WCD9330_A_TX_3_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_4_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_3_4_ADC_IB, 0xff, 0x44 },
++	{ WCD9330_A_TX_5_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_6_GAIN, 0xff, 0x02 },
++	{ WCD9330_A_TX_5_6_ADC_IB, 0xff, 0x44 },
++	{ WCD9330_A_BUCK_MODE_3, 0xff, 0xce },
++	{ WCD9330_A_BUCK_CTRL_VCL_1, 0xff, 0x08 },
++	{ WCD9330_A_BUCK_CTRL_CCL_4, 0xff, 0x51 },
++	{ WCD9330_A_NCP_DTEST, 0xff, 0x10 },
++	{ WCD9330_A_RX_HPH_CHOP_CTL, 0xff, 0xa4 },
++	{ WCD9330_A_RX_HPH_OCP_CTL, 0xff, 0x69 },
++	{ WCD9330_A_RX_HPH_CNP_WG_CTL, 0xff, 0xda },
++	{ WCD9330_A_RX_HPH_CNP_WG_TIME, 0xff, 0x15 },
++	{ WCD9330_A_RX_EAR_BIAS_PA, 0xff, 0x76 },
++	{ WCD9330_A_RX_EAR_CNP, 0xff, 0xc0 },
++	{ WCD9330_A_CDC_TX1_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX2_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX3_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX4_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX5_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX6_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX7_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX8_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX9_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_TX10_MUX_CTL, 0xff, 0x4a },
++	{ WCD9330_A_CDC_RX1_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX2_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX3_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX4_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX5_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX6_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX7_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_RX8_B4_CTL, 0xff, 0x0b },
++	{ WCD9330_A_CDC_COMP0_B4_CTL, 0xff, 0x37 },
++	{ WCD9330_A_CDC_COMP0_B5_CTL, 0xff, 0x7f },
++	{ WCD9330_A_CDC_COMP0_B5_CTL, 0xff, 0x7f },
++};
++
++/* Downstream tomtom_2_0_reg_defaults: every chip after v1.0 */
++static const struct wcd9330_reg_mask_val wcd9330_2_0_reg_defaults[] = {
++	{ WCD9330_A_RCO_CTRL, 0xff, 0x10 },
++	{ WCD9330_A_RX_HPH_L_TEST, 0xff, 0x0a },
++	{ WCD9330_A_RX_HPH_R_TEST, 0xff, 0x0a },
++	{ WCD9330_A_PIN_CTL_OE0, 0xff, 0xc3 },
++	{ WCD9330_A_PIN_CTL_DATA0, 0xff, 0x00 },
++	{ WCD9330_A_CDC_TX_I2S_SCK_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_TX_I2S_WS_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_RX_I2S_SCK_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_RX_I2S_WS_MODE, 0xff, 0x04 },
++	{ WCD9330_A_PIN_CTL_OE1, 0xff, 0xe0 },
++	{ WCD9330_A_PIN_CTL_OE2, 0xff, 0x03 },
++	{ WCD9330_A_CDC_JTCK_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_JTDI_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_JTMS_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_JTDO_MODE, 0xff, 0x04 },
++	{ WCD9330_A_CDC_JTRST_MODE, 0xff, 0x04 },
++};
++
++/* Downstream tomtom_codec_reg_init_val */
++static const struct wcd9330_reg_mask_val wcd9330_codec_reg_init[] = {
++	{ WCD9330_A_RX_HPH_OCP_CTL, 0xe1, 0x61 },
++	{ WCD9330_A_RX_COM_OCP_COUNT, 0xff, 0xff },
++	{ WCD9330_A_RX_HPH_L_TEST, 0x01, 0x01 },
++	{ WCD9330_A_RX_HPH_R_TEST, 0x01, 0x01 },
++	{ WCD9330_A_RX_HPH_L_GAIN, 0x20, 0x20 },
++	{ WCD9330_A_RX_HPH_R_GAIN, 0x20, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B1_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B2_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B3_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B4_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B5_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B6_CTL, 0x30, 0x20 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B7_CTL, 0x60, 0x40 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B8_CTL, 0x60, 0x40 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B9_CTL, 0x60, 0x40 },
++	{ WCD9330_A_CDC_CONN_TX_SB_B10_CTL, 0x60, 0x40 },
++	{ WCD9330_A_CDC_TX1_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX2_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX3_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX4_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX5_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX6_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX7_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX8_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX9_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_TX10_MUX_CTL, 0x08, 0x00 },
++	{ WCD9330_A_CDC_COMP0_B4_CTL, 0x3f, 0x37 },
++	{ WCD9330_A_CDC_COMP1_B4_CTL, 0x3f, 0x37 },
++	{ WCD9330_A_CDC_COMP2_B4_CTL, 0x3f, 0x37 },
++	{ WCD9330_A_CDC_COMP0_B5_CTL, 0x7f, 0x7f },
++	{ WCD9330_A_CDC_COMP1_B5_CTL, 0x7f, 0x7f },
++	{ WCD9330_A_CDC_COMP2_B5_CTL, 0x7f, 0x7f },
++	{ WCD9330_A_RX_HPH_CNP_WG_CTL, 0xff, 0xdb },
++	{ WCD9330_A_RX_HPH_CNP_WG_TIME, 0xff, 0x58 },
++	{ WCD9330_A_RX_HPH_BIAS_WG_OCP, 0xff, 0x1a },
++	{ WCD9330_A_RX_HPH_CHOP_CTL, 0xff, 0x24 },
++	{ WCD9330_A_NCP_CLK, 0xff, 0xfc },
++	{ WCD9330_A_BIAS_CURR_CTL_2, 0xff, 0x04 },
++	{ WCD9330_A_INTR_MODE, 0x04, 0x04 },
++};
++
++/* Downstream tomtom_codec_2_0_reg_init_val */
++static const struct wcd9330_reg_mask_val wcd9330_2_0_reg_init[] = {
++	{ WCD9330_A_RX_HPH_L_TEST, 0x08, 0x00 },
++	{ WCD9330_A_RX_HPH_R_TEST, 0x08, 0x00 },
++};
++
++/*
++ * Board settings that downstream took from the device tree (qcom,cdc-*):
++ * LDO_H at 3.0 V, filters at 1.8 / 2.7 / 1.8 V, mic biases with an
++ * external bypass capacitor (they oscillate at a few kHz in the capless
++ * mode of the reset values), digital mics at MCLK / 2
++ */
++static const struct wcd9330_reg_mask_val wcd9330_board_init[] = {
++	{ WCD9330_A_LDO_H_MODE_1, 0x0c, WCD9330_LDOH_3P0_V << 2 },
++	{ WCD9330_A_MICB_CFILT_1_VAL, 0xfc, WCD9330_CFILT_K_1800MV << 2 },
++	{ WCD9330_A_MICB_CFILT_2_VAL, 0xfc, WCD9330_CFILT_K_2700MV << 2 },
++	{ WCD9330_A_MICB_CFILT_3_VAL, 0xfc, WCD9330_CFILT_K_1800MV << 2 },
++	/* filter 1, 2, 3, 3 for mic bias 1, 2, 3, 4 */
++	{ WCD9330_A_MICB_1_CTL, 0x7e, 0x00 },
++	{ WCD9330_A_MICB_2_CTL, 0x7e, 0x20 },
++	{ WCD9330_A_MICB_3_CTL, 0x7e, 0x40 },
++	{ WCD9330_A_MICB_4_CTL, 0x7e, 0x40 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL + 8, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL + 16, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL + 24, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL + 32, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++	{ WCD9330_A_CDC_TX1_DMIC_CTL + 40, 0x07, WCD9330_DMIC_CLK_DIV_4 },
++};
++
++/* The chip trims itself from its fuses, which takes the master clock */
++static void wcd9330_sense_fuses(struct wcd9330_codec *wcd)
++{
++	unsigned int status = 0;
++	int i;
++
++	if (wcd9330_mclk_enable(wcd, true))
++		return;
++
++	regmap_write(wcd->regmap, WCD9330_A_QFUSE_CTL, 0x03);
++	for (i = 0; i < 20 && !status; i++) {
++		usleep_range(1000, 1100);
++		regmap_read(wcd->regmap, WCD9330_A_QFUSE_STATUS, &status);
++	}
++	if (!status)
++		dev_warn(wcd->dev, "fuse sensing timed out\n");
++
++	wcd9330_mclk_enable(wcd, false);
++}
++
++static int wcd9330_codec_probe(struct snd_soc_component *component)
++{
++	struct wcd9330_codec *wcd = dev_get_drvdata(component->dev);
++	int i, uv;
++
++	snd_soc_component_init_regmap(component, wcd->regmap);
++	wcd->component = component;
++
++	for (i = 0; i < NUM_CODEC_DAIS; i++)
++		INIT_LIST_HEAD(&wcd->dai[i].slim_ch_list);
++	for (i = 0; i < WCD9330_RX_MAX; i++) {
++		INIT_LIST_HEAD(&wcd->rx_chs[i].list);
++		wcd->rx_port_value[i] = 0;
++	}
++	for (i = 0; i < WCD9330_TX_MAX; i++) {
++		INIT_LIST_HEAD(&wcd->tx_chs[i].list);
++		wcd->tx_port_value[i] = -1;
++	}
++
++	/* A 1.8 V buck rail is switched by the PMIC: class H adapts to it */
++	uv = regulator_get_voltage(wcd->supplies[0].consumer);
++	wcd->clsh.buck_is_1p8v = uv <= 1800000;
++
++	wcd9330_apply(component, wcd9330_reg_defaults,
++		      ARRAY_SIZE(wcd9330_reg_defaults));
++	if (wcd->version)
++		wcd9330_apply(component, wcd9330_2_0_reg_defaults,
++			      ARRAY_SIZE(wcd9330_2_0_reg_defaults));
++	wcd9330_apply(component, wcd9330_codec_reg_init,
++		      ARRAY_SIZE(wcd9330_codec_reg_init));
++	if (wcd->version)
++		wcd9330_apply(component, wcd9330_2_0_reg_init,
++			      ARRAY_SIZE(wcd9330_2_0_reg_init));
++	wcd9330_apply(component, wcd9330_board_init, ARRAY_SIZE(wcd9330_board_init));
++
++	wcd9330_sense_fuses(wcd);
++	return 0;
++}
++
++static void wcd9330_codec_remove(struct snd_soc_component *component)
++{
++	struct wcd9330_codec *wcd = dev_get_drvdata(component->dev);
++	int i;
++
++	cancel_delayed_work_sync(&wcd->txfe_work);
++	for (i = 0; i < NUM_CODEC_DAIS; i++) {
++		if (wcd->dai[i].sruntime) {
++			slim_stream_free(wcd->dai[i].sruntime);
++			wcd->dai[i].sruntime = NULL;
++		}
++	}
++}
++
++static int wcd9330_codec_set_sysclk(struct snd_soc_component *comp,
++				    int clk_id, int source,
++				    unsigned int freq, int dir)
++{
++	/* 9.6 MHz is what the registers are set up for */
++	return freq == WCD9330_MCLK_RATE ? 0 : -EINVAL;
++}
++
++static const struct snd_soc_component_driver wcd9330_component_drv = {
++	.name = "wcd9330",
++	.probe = wcd9330_codec_probe,
++	.remove = wcd9330_codec_remove,
++	.set_sysclk = wcd9330_codec_set_sysclk,
++	.controls = wcd9330_snd_controls,
++	.num_controls = ARRAY_SIZE(wcd9330_snd_controls),
++	.dapm_widgets = wcd9330_dapm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(wcd9330_dapm_widgets),
++	.dapm_routes = wcd9330_audio_map,
++	.num_dapm_routes = ARRAY_SIZE(wcd9330_audio_map),
++	.endianness = 1,
++};
++
++/* ------------------------------------------------------------------ */
++/* SLIMbus device                                                      */
++/* ------------------------------------------------------------------ */
++
++static bool wcd9330_is_volatile_register(struct device *dev, unsigned int reg)
++{
++	/* Chip id, fuses, interrupt status and other live status registers */
++	if (reg < 0x100)
++		return true;
++
++	switch (reg) {
++	case WCD9330_A_RX_HPH_CNP_EN:
++	case WCD9330_A_RX_HPH_L_STATUS:
++	case WCD9330_A_RX_HPH_R_STATUS:
++	/* written through one address each, the same value has to go out */
++	case WCD9330_A_CDC_CLSH_K_ADDR:
++	case WCD9330_A_CDC_CLSH_K_DATA:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static const struct regmap_config wcd9330_regmap_config = {
++	.reg_bits = 16,
++	.val_bits = 8,
++	/* Codec registers sit at SLIMbus value element 0x800 and up */
++	.reg_base = WCD9330_SLIM_REG_BASE,
++	.max_register = WCD9330_MAX_REGISTER,
++	.cache_type = REGCACHE_MAPLE,
++	.volatile_reg = wcd9330_is_volatile_register,
++};
++
++static const struct regmap_config wcd9330_ifc_regmap_config = {
++	.reg_bits = 16,
++	.val_bits = 8,
++	.reg_base = WCD9330_SLIM_REG_BASE,
++	.max_register = WCD9330_MAX_REGISTER,
++	.cache_type = REGCACHE_NONE,
++};
++
++static void wcd9330_power_off(void *data)
++{
++	struct wcd9330_codec *wcd = data;
++
++	gpiod_set_value_cansleep(wcd->reset_gpio, 1);
++	regulator_bulk_disable(ARRAY_SIZE(wcd->supplies), wcd->supplies);
++}
++
++static int wcd9330_power_on(struct wcd9330_codec *wcd)
++{
++	int ret;
++
++	ret = regulator_bulk_enable(ARRAY_SIZE(wcd->supplies), wcd->supplies);
++	if (ret)
++		return dev_err_probe(wcd->dev, ret, "failed to enable supplies\n");
++	ret = devm_add_action_or_reset(wcd->dev, wcd9330_power_off, wcd);
++	if (ret)
++		return ret;
++
++	/* Downstream: 20 ms in reset, 20 ms after release before any access */
++	msleep(20);
++	gpiod_set_value_cansleep(wcd->reset_gpio, 0);
++	msleep(20);
++	return 0;
++}
++
++/*
++ * A codec that does not answer still takes its place in the sound card: the
++ * loudspeaker on the same card has its own amplifier and must keep working
++ */
++static const struct snd_soc_dapm_widget wcd9330_absent_widgets[] = {
++	/* the names a board may use in its audio-routing */
++	SND_SOC_DAPM_INPUT("AMIC1"),
++	SND_SOC_DAPM_INPUT("AMIC2"),
++	SND_SOC_DAPM_INPUT("AMIC3"),
++	SND_SOC_DAPM_INPUT("AMIC4"),
++	SND_SOC_DAPM_INPUT("AMIC5"),
++	SND_SOC_DAPM_INPUT("AMIC6"),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS1 External", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS2 External", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS3 External", SND_SOC_NOPM, 0, 0, NULL, 0),
++	SND_SOC_DAPM_SUPPLY("MIC BIAS4 External", SND_SOC_NOPM, 0, 0, NULL, 0),
++};
++
++static const struct snd_soc_component_driver wcd9330_absent_drv = {
++	.name = "wcd9330-absent",
++	.dapm_widgets = wcd9330_absent_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(wcd9330_absent_widgets),
++};
++
++static struct snd_soc_dai_driver wcd9330_absent_dais[] = {
++	{
++		.name = "wcd9330_rx1",
++		.id = AIF1_PB,
++		.playback = {
++			.stream_name = "AIF1 Playback",
++			.rates = WCD9330_RATES,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.channels_min = 1,
++			.channels_max = 2,
++		},
++	},
++	{
++		.name = "wcd9330_tx1",
++		.id = AIF1_CAP,
++		.capture = {
++			.stream_name = "AIF1 Capture",
++			.rates = WCD9330_TX_RATES,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.channels_min = 1,
++			.channels_max = 4,
++		},
++	},
++};
++
++static int wcd9330_bring_up(struct wcd9330_codec *wcd)
++{
++	struct regmap *rm = wcd->regmap;
++	unsigned int id2 = 0, id3 = 0, ver = 0;
++	int ret;
++
++	/* Downstream wcd9xxx_bring_up: leave leakage mode, enable the core */
++	ret = regmap_write(rm, WCD9330_A_LEAKAGE_CTL, 0x04);
++	ret = ret ?: regmap_write(rm, WCD9330_A_CDC_CTL, 0x00);
++	usleep_range(5000, 5100);
++	ret = ret ?: regmap_write(rm, WCD9330_A_CDC_CTL, 0x01);
++	ret = ret ?: regmap_write(rm, WCD9330_A_LEAKAGE_CTL, 0x03);
++	ret = ret ?: regmap_write(rm, WCD9330_A_CDC_CTL, 0x03);
++
++	ret = ret ?: regmap_read(rm, WCD9330_A_CHIP_ID_BYTE_2, &id2);
++	ret = ret ?: regmap_read(rm, WCD9330_A_CHIP_ID_BYTE_3, &id3);
++	ret = ret ?: regmap_read(rm, WCD9330_A_CHIP_VERSION, &ver);
++	if (ret)
++		return ret;
++
++	/* Downstream TOMTOM_MAJOR is 0x0105 */
++	if (id2 != 0x05 || id3 != 0x01) {
++		dev_err(wcd->dev, "not a WCD9330: id %02x%02x\n", id3, id2);
++		return -ENODEV;
++	}
++	wcd->version = ver & 0x1f;
++	dev_info(wcd->dev, "WCD9330, version %u\n", wcd->version);
++	return 0;
++}
++
++static int wcd9330_slim_probe(struct slim_device *slim)
++{
++	struct device *dev = &slim->dev;
++	struct wcd9330_codec *wcd;
++	int i, ret;
++
++	/* The interface device has the same id, but nothing to set up */
++	if (slim->e_addr.dev_index != 1)
++		return 0;
++
++	wcd = devm_kzalloc(dev, sizeof(*wcd), GFP_KERNEL);
++	if (!wcd)
++		return -ENOMEM;
++
++	wcd->dev = dev;
++	wcd->slim = slim;
++	mutex_init(&wcd->clk_lock);
++	INIT_DELAYED_WORK(&wcd->txfe_work, wcd9330_txfe_work);
++	for (i = 0; i < WCD9330_RX_MAX; i++) {
++		wcd->rx_chs[i].port = WCD9330_RX_PORT_START + i;
++		wcd->rx_chs[i].shift = i;
++	}
++	for (i = 0; i < WCD9330_TX_MAX; i++) {
++		wcd->tx_chs[i].port = i;
++		wcd->tx_chs[i].shift = i;
++	}
++
++	/* Assert reset (active low line) until the supplies are up */
++	wcd->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(wcd->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(wcd->reset_gpio), "no reset GPIO\n");
++
++	wcd->mclk = devm_clk_get(dev, "mclk");
++	if (IS_ERR(wcd->mclk))
++		return dev_err_probe(dev, PTR_ERR(wcd->mclk), "no mclk\n");
++
++	for (i = 0; i < ARRAY_SIZE(wcd9330_supplies); i++)
++		wcd->supplies[i].supply = wcd9330_supplies[i];
++	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(wcd->supplies), wcd->supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get supplies\n");
++
++	ret = wcd9330_power_on(wcd);
++	if (ret)
++		return ret;
++
++	dev_set_drvdata(dev, wcd);
++	/* The rest happens once the codec reports present on the bus */
++	return 0;
++}
++
++static int wcd9330_slim_status(struct slim_device *sdev,
++			       enum slim_device_status status)
++{
++	struct device *dev = &sdev->dev;
++	struct wcd9330_codec *wcd = dev_get_drvdata(dev);
++	struct device_node *np;
++	int ret, i;
++
++	if (!wcd || status != SLIM_DEVICE_STATUS_UP || wcd->registered)
++		return 0;
++
++	np = of_parse_phandle(dev->of_node, "slim-ifc-dev", 0);
++	if (!np)
++		return dev_err_probe(dev, -EINVAL, "no slim-ifc-dev\n");
++	wcd->slim_ifc_dev = of_slim_get_device(sdev->ctrl, np);
++	of_node_put(np);
++	if (!wcd->slim_ifc_dev)
++		return dev_err_probe(dev, -EINVAL, "interface device not found\n");
++
++	ret = slim_get_logical_addr(wcd->slim_ifc_dev);
++	if (ret)
++		return dev_err_probe(dev, ret, "interface device has no address\n");
++
++	wcd->regmap = devm_regmap_init_slimbus(sdev, &wcd9330_regmap_config);
++	if (IS_ERR(wcd->regmap))
++		return PTR_ERR(wcd->regmap);
++	wcd->if_regmap = devm_regmap_init_slimbus(wcd->slim_ifc_dev,
++						  &wcd9330_ifc_regmap_config);
++	if (IS_ERR(wcd->if_regmap))
++		return PTR_ERR(wcd->if_regmap);
++
++	/* The first access can time out while the ADSP is still busy */
++	for (i = 0; i < 5; i++) {
++		ret = wcd9330_bring_up(wcd);
++		if (!ret || ret == -ENODEV)
++			break;
++		msleep(50);
++	}
++	if (ret) {
++		dev_err(dev, "the codec does not answer: %d\n", ret);
++		ret = devm_snd_soc_register_component(dev, &wcd9330_absent_drv,
++						      wcd9330_absent_dais,
++						      ARRAY_SIZE(wcd9330_absent_dais));
++	} else {
++		ret = devm_snd_soc_register_component(dev, &wcd9330_component_drv,
++						      wcd9330_slim_dais,
++						      ARRAY_SIZE(wcd9330_slim_dais));
++	}
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register\n");
++	wcd->registered = true;
++	return 0;
++}
++
++static const struct slim_device_id wcd9330_slim_id[] = {
++	{ SLIM_MANF_ID_QCOM, SLIM_PROD_CODE_WCD9330, 0x1, 0x0 },
++	{}
++};
++MODULE_DEVICE_TABLE(slim, wcd9330_slim_id);
++
++static struct slim_driver wcd9330_slim_driver = {
++	.driver = {
++		.name = "wcd9330-slim",
++	},
++	.probe = wcd9330_slim_probe,
++	.device_status = wcd9330_slim_status,
++	.id_table = wcd9330_slim_id,
++};
++module_slim_driver(wcd9330_slim_driver);
++
++MODULE_DESCRIPTION("Qualcomm WCD9330 (Tomtom) SLIMbus codec driver");
++MODULE_LICENSE("GPL");
+--- a/sound/soc/codecs/wcd9330.h
++++ b/sound/soc/codecs/wcd9330.h
+@@ -0,0 +1,216 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Qualcomm WCD9330 ("Tomtom") audio codec, register map.
++ *
++ * Only the registers the driver touches are listed. Addresses are the
++ * codec register numbers; the SLIMbus value element address is 0x800
++ * higher, which the regmap adds through reg_base.
++ */
++#ifndef __WCD9330_H__
++#define __WCD9330_H__
++
++#ifndef SLIM_MANF_ID_QCOM
++#define SLIM_MANF_ID_QCOM		0x217
++#endif
++#define SLIM_PROD_CODE_WCD9330		0x130
++
++#define WCD9330_SLIM_REG_BASE		0x800
++#define WCD9330_MAX_REGISTER		0x3ff
++
++#define WCD9330_A_CHIP_CTL		0x000
++#define WCD9330_A_CHIP_ID_BYTE_2	0x006
++#define WCD9330_A_CHIP_ID_BYTE_3	0x007
++#define WCD9330_A_CHIP_VERSION		0x008
++#define WCD9330_A_PIN_CTL_OE0		0x010
++#define WCD9330_A_PIN_CTL_OE1		0x011
++#define WCD9330_A_PIN_CTL_OE2		0x012
++#define WCD9330_A_PIN_CTL_DATA0		0x013
++#define WCD9330_A_QFUSE_CTL		0x028
++#define WCD9330_A_QFUSE_STATUS		0x029
++#define WCD9330_A_CDC_CTL		0x034
++#define WCD9330_A_LEAKAGE_CTL		0x03c
++#define WCD9330_A_DMIC_B1_CTL		0x04a
++#define WCD9330_A_DMIC_B2_CTL		0x04b
++#define WCD9330_A_INTR_MODE		0x090
++#define WCD9330_A_CDC_TX_I2S_SCK_MODE	0x0c0
++#define WCD9330_A_CDC_TX_I2S_WS_MODE	0x0c1
++#define WCD9330_A_CDC_RX_I2S_SCK_MODE	0x0c8
++#define WCD9330_A_CDC_RX_I2S_WS_MODE	0x0c9
++#define WCD9330_A_CDC_JTCK_MODE		0x0d1
++#define WCD9330_A_CDC_JTDI_MODE		0x0d2
++#define WCD9330_A_CDC_JTMS_MODE		0x0d3
++#define WCD9330_A_CDC_JTDO_MODE		0x0d4
++#define WCD9330_A_CDC_JTRST_MODE	0x0d5
++#define WCD9330_A_BIAS_CENTRAL_BG_CTL	0x101
++#define WCD9330_A_BIAS_CURR_CTL_2	0x104
++#define WCD9330_A_CLK_BUFF_EN1		0x108
++#define WCD9330_A_CLK_BUFF_EN2		0x109
++#define WCD9330_A_LDO_H_MODE_1		0x110
++#define WCD9330_A_MICB_CFILT_1_CTL	0x128
++#define WCD9330_A_MICB_CFILT_1_VAL	0x129
++#define WCD9330_A_MICB_1_CTL		0x12b
++#define WCD9330_A_MICB_1_INT_RBIAS	0x12c
++#define WCD9330_A_MICB_CFILT_2_CTL	0x12e
++#define WCD9330_A_MICB_CFILT_2_VAL	0x12f
++#define WCD9330_A_MICB_2_CTL		0x131
++#define WCD9330_A_MICB_2_INT_RBIAS	0x132
++#define WCD9330_A_MICB_CFILT_3_CTL	0x134
++#define WCD9330_A_MICB_CFILT_3_VAL	0x135
++#define WCD9330_A_MICB_3_CTL		0x137
++#define WCD9330_A_MICB_3_INT_RBIAS	0x138
++#define WCD9330_A_MICB_4_CTL		0x13a
++#define WCD9330_A_MICB_4_INT_RBIAS	0x13b
++#define WCD9330_A_TX_1_GAIN		0x153
++#define WCD9330_A_TX_2_GAIN		0x155
++#define WCD9330_A_TX_1_2_ADC_IB		0x156
++#define WCD9330_A_TX_1_2_TEST_CTL	0x158
++#define WCD9330_A_TX_1_2_TXFE_CLKDIV	0x15a
++#define WCD9330_A_TX_3_GAIN		0x15d
++#define WCD9330_A_TX_4_GAIN		0x15f
++#define WCD9330_A_TX_3_4_ADC_IB		0x160
++#define WCD9330_A_TX_3_4_TEST_CTL	0x162
++#define WCD9330_A_TX_3_4_TXFE_CKDIV	0x164
++#define WCD9330_A_TX_5_GAIN		0x167
++#define WCD9330_A_TX_6_GAIN		0x169
++#define WCD9330_A_TX_5_6_ADC_IB		0x16a
++#define WCD9330_A_TX_5_6_TEST_CTL	0x16c
++#define WCD9330_A_TX_5_6_TXFE_CKDIV	0x16e
++#define WCD9330_A_RCO_CTRL		0x177
++#define WCD9330_A_BUCK_MODE_1		0x181
++#define WCD9330_A_BUCK_MODE_3		0x183
++#define WCD9330_A_BUCK_MODE_4		0x184
++#define WCD9330_A_BUCK_MODE_5		0x185
++#define WCD9330_A_BUCK_CTRL_VCL_1	0x186
++#define WCD9330_A_BUCK_CTRL_CCL_1	0x189
++#define WCD9330_A_BUCK_CTRL_CCL_4	0x18c
++#define WCD9330_A_NCP_EN		0x192
++#define WCD9330_A_NCP_CLK		0x193
++#define WCD9330_A_NCP_STATIC		0x194
++#define WCD9330_A_NCP_DTEST		0x198
++#define WCD9330_A_RX_COM_OCP_COUNT	0x1a0
++#define WCD9330_A_RX_COM_BIAS		0x1a2
++#define WCD9330_A_RX_HPH_CHOP_CTL	0x1a5
++#define WCD9330_A_RX_HPH_BIAS_PA	0x1a6
++#define WCD9330_A_RX_HPH_BIAS_WG_OCP	0x1a9
++#define WCD9330_A_RX_HPH_OCP_CTL	0x1aa
++#define WCD9330_A_RX_HPH_CNP_EN		0x1ab
++#define WCD9330_A_RX_HPH_CNP_WG_CTL	0x1ac
++#define WCD9330_A_RX_HPH_CNP_WG_TIME	0x1ad
++#define WCD9330_A_RX_HPH_L_GAIN		0x1ae
++#define WCD9330_A_RX_HPH_L_TEST		0x1af
++#define WCD9330_A_RX_HPH_L_DAC_CTL	0x1b1
++#define WCD9330_A_RX_HPH_L_STATUS	0x1b3
++#define WCD9330_A_RX_HPH_R_GAIN		0x1b4
++#define WCD9330_A_RX_HPH_R_TEST		0x1b5
++#define WCD9330_A_RX_HPH_R_DAC_CTL	0x1b7
++#define WCD9330_A_RX_HPH_R_STATUS	0x1b9
++#define WCD9330_A_RX_EAR_BIAS_PA	0x1ba
++#define WCD9330_A_RX_EAR_EN		0x1bc
++#define WCD9330_A_RX_EAR_GAIN		0x1bd
++#define WCD9330_A_RX_EAR_CMBUFF		0x1be
++#define WCD9330_A_RX_EAR_CNP		0x1c2
++#define WCD9330_A_CDC_TX1_VOL_CTL_GAIN	0x221
++#define WCD9330_A_CDC_TX1_VOL_CTL_CFG	0x222
++#define WCD9330_A_CDC_TX1_MUX_CTL	0x223
++#define WCD9330_A_CDC_TX1_CLK_FS_CTL	0x224
++#define WCD9330_A_CDC_TX1_DMIC_CTL	0x225
++#define WCD9330_A_CDC_TX2_MUX_CTL	0x22b
++#define WCD9330_A_CDC_TX3_MUX_CTL	0x233
++#define WCD9330_A_CDC_TX4_MUX_CTL	0x23b
++#define WCD9330_A_CDC_TX5_MUX_CTL	0x243
++#define WCD9330_A_CDC_TX6_MUX_CTL	0x24b
++#define WCD9330_A_CDC_TX7_MUX_CTL	0x253
++#define WCD9330_A_CDC_TX8_MUX_CTL	0x25b
++#define WCD9330_A_CDC_TX9_MUX_CTL	0x263
++#define WCD9330_A_CDC_TX10_MUX_CTL	0x26b
++#define WCD9330_A_CDC_RX1_B3_CTL	0x2b2
++#define WCD9330_A_CDC_RX1_B4_CTL	0x2b3
++#define WCD9330_A_CDC_RX1_B5_CTL	0x2b4
++#define WCD9330_A_CDC_RX1_B6_CTL	0x2b5
++#define WCD9330_A_CDC_RX1_VOL_CTL_B2_CTL	0x2b7
++#define WCD9330_A_CDC_RX2_B3_CTL	0x2ba
++#define WCD9330_A_CDC_RX2_B4_CTL	0x2bb
++#define WCD9330_A_CDC_RX2_B5_CTL	0x2bc
++#define WCD9330_A_CDC_RX2_B6_CTL	0x2bd
++#define WCD9330_A_CDC_RX3_B4_CTL	0x2c3
++#define WCD9330_A_CDC_RX3_B5_CTL	0x2c4
++#define WCD9330_A_CDC_RX3_B6_CTL	0x2c5
++#define WCD9330_A_CDC_RX4_B4_CTL	0x2cb
++#define WCD9330_A_CDC_RX4_B5_CTL	0x2cc
++#define WCD9330_A_CDC_RX4_B6_CTL	0x2cd
++#define WCD9330_A_CDC_RX5_B4_CTL	0x2d3
++#define WCD9330_A_CDC_RX5_B5_CTL	0x2d4
++#define WCD9330_A_CDC_RX5_B6_CTL	0x2d5
++#define WCD9330_A_CDC_RX6_B4_CTL	0x2db
++#define WCD9330_A_CDC_RX6_B5_CTL	0x2dc
++#define WCD9330_A_CDC_RX6_B6_CTL	0x2dd
++#define WCD9330_A_CDC_RX7_B4_CTL	0x2e3
++#define WCD9330_A_CDC_RX7_B5_CTL	0x2e4
++#define WCD9330_A_CDC_RX7_B6_CTL	0x2e5
++#define WCD9330_A_CDC_CLK_RX_RESET_CTL	0x301
++#define WCD9330_A_CDC_CLK_TX_RESET_B1_CTL	0x302
++#define WCD9330_A_CDC_CLK_OTHR_RESET_B1_CTL	0x308
++#define WCD9330_A_CDC_CLK_TX_CLK_EN_B1_CTL	0x30a
++#define WCD9330_A_CDC_CLK_OTHR_CTL	0x30c
++#define WCD9330_A_CDC_CLK_RX_B1_CTL	0x30f
++#define WCD9330_A_CDC_CLK_MCLK_CTL	0x311
++#define WCD9330_A_CDC_CLSH_B1_CTL	0x320
++#define WCD9330_A_CDC_CLSH_B2_CTL	0x321
++#define WCD9330_A_CDC_CLSH_B3_CTL	0x322
++#define WCD9330_A_CDC_CLSH_BUCK_NCP_VARS	0x323
++#define WCD9330_A_CDC_CLSH_IDLE_HPH_THSD	0x324
++#define WCD9330_A_CDC_CLSH_IDLE_EAR_THSD	0x325
++#define WCD9330_A_CDC_CLSH_FCLKONLY_HPH_THSD	0x326
++#define WCD9330_A_CDC_CLSH_FCLKONLY_EAR_THSD	0x327
++#define WCD9330_A_CDC_CLSH_K_ADDR	0x328
++#define WCD9330_A_CDC_CLSH_K_DATA	0x329
++#define WCD9330_A_CDC_CLSH_I_PA_FACT_HPH_L	0x32a
++#define WCD9330_A_CDC_CLSH_I_PA_FACT_HPH_U	0x32b
++#define WCD9330_A_CDC_CLSH_I_PA_FACT_EAR_L	0x32c
++#define WCD9330_A_CDC_CLSH_I_PA_FACT_EAR_U	0x32d
++#define WCD9330_A_CDC_CLSH_V_PA_HD_EAR	0x32e
++#define WCD9330_A_CDC_CLSH_V_PA_HD_HPH	0x32f
++#define WCD9330_A_CDC_CLSH_V_PA_MIN_EAR	0x330
++#define WCD9330_A_CDC_CLSH_V_PA_MIN_HPH	0x331
++#define WCD9330_A_CDC_COMP0_B4_CTL	0x36b
++#define WCD9330_A_CDC_COMP0_B5_CTL	0x36c
++#define WCD9330_A_CDC_COMP1_B4_CTL	0x373
++#define WCD9330_A_CDC_COMP1_B5_CTL	0x374
++#define WCD9330_A_CDC_COMP2_B4_CTL	0x37b
++#define WCD9330_A_CDC_COMP2_B5_CTL	0x37c
++#define WCD9330_A_CDC_CONN_RX1_B1_CTL	0x380
++#define WCD9330_A_CDC_CONN_RX2_B1_CTL	0x383
++#define WCD9330_A_CDC_CONN_TX_B1_CTL	0x393
++#define WCD9330_A_CDC_CONN_TX_B2_CTL	0x394
++#define WCD9330_A_CDC_CONN_TX_SB_B1_CTL	0x3a3
++#define WCD9330_A_CDC_CONN_TX_SB_B2_CTL	0x3a4
++#define WCD9330_A_CDC_CONN_TX_SB_B3_CTL	0x3a5
++#define WCD9330_A_CDC_CONN_TX_SB_B4_CTL	0x3a6
++#define WCD9330_A_CDC_CONN_TX_SB_B5_CTL	0x3a7
++#define WCD9330_A_CDC_CONN_TX_SB_B6_CTL	0x3a8
++#define WCD9330_A_CDC_CONN_TX_SB_B7_CTL	0x3a9
++#define WCD9330_A_CDC_CONN_TX_SB_B8_CTL	0x3aa
++#define WCD9330_A_CDC_CONN_TX_SB_B9_CTL	0x3ab
++#define WCD9330_A_CDC_CONN_TX_SB_B10_CTL	0x3ac
++#define WCD9330_A_CDC_CONN_RX_SB_B1_CTL	0x3ae
++#define WCD9330_A_CDC_CONN_CLSH_CTL	0x3b0
++#define WCD9330_A_CDC_RX8_B4_CTL	0x3e3
++#define WCD9330_A_CDC_RX8_B5_CTL	0x3e4
++#define WCD9330_A_CDC_RX8_B6_CTL	0x3e5
++
++/* The transmit and receive channels repeat every 8 registers */
++#define WCD9330_A_CDC_TX_VOL_CTL_GAIN(n)	(WCD9330_A_CDC_TX1_VOL_CTL_GAIN + 8 * (n))
++#define WCD9330_A_CDC_TX_VOL_CTL_CFG(n)		(WCD9330_A_CDC_TX1_VOL_CTL_CFG + 8 * (n))
++#define WCD9330_A_CDC_TX_MUX_CTL(n)		(WCD9330_A_CDC_TX1_MUX_CTL + 8 * (n))
++#define WCD9330_A_CDC_TX_CLK_FS_CTL(n)		(WCD9330_A_CDC_TX1_CLK_FS_CTL + 8 * (n))
++#define WCD9330_A_CDC_RX_B5_CTL(n)		(WCD9330_A_CDC_RX1_B5_CTL + 8 * (n))
++#define WCD9330_A_CDC_RX_VOL_CTL_B2_CTL(n)	(WCD9330_A_CDC_RX1_VOL_CTL_B2_CTL + 8 * (n))
++
++/* SLIMbus interface device registers (downstream wcd9xxx-slimslave.c) */
++#define WCD9330_SLIM_PGD_RX_PORT_CFG(p)		(0x30 + (p))
++#define WCD9330_SLIM_PGD_TX_PORT_CFG(p)		(0x50 + (p))
++#define WCD9330_SLIM_PGD_TX_PORT_MULTI_CHNL_0(p) (0x100 + 4 * (p))
++#define WCD9330_SLIM_PGD_TX_PORT_MULTI_CHNL_1(p) (0x101 + 4 * (p))
++#define WCD9330_SLIM_PGD_RX_PORT_MULTI_CHNL_0(p) (0x140 + 4 * (p))
++
++#endif /* __WCD9330_H__ */
+--- a/sound/soc/qcom/apq8096.c
++++ b/sound/soc/qcom/apq8096.c
+@@ -54,7 +54,9 @@
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	rate->min = rate->max = 48000;
+-	channels->min = channels->max = 2;
++	/* Capture over SLIMbus takes as many microphones as the stream asks for */
++	if (cpu_dai->id != SLIMBUS_0_TX)
++		channels->min = channels->max = 2;
+ 	if (apq8096_is_mi2s(cpu_dai->id)) {
+ 		snd_mask_none(fmt);
+ 		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
+--- a/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
++++ b/arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+@@ -71,7 +71,15 @@
+ 		pinctrl-1 = <&quat_mi2s_sleep>;
+ 
+ 		widgets = "Speaker", "Speaker";
+-		audio-routing = "Speaker", "OUT";
++		audio-routing = "Speaker", "OUT",
++				/* as the phone's own Windows has it */
++				"DMIC1", "MIC BIAS1 External",	/* handset */
++				"DMIC2", "MIC BIAS1 External",
++				"DMIC3", "MIC BIAS3 External",	/* back */
++				"DMIC4", "MIC BIAS3 External",	/* earpiece */
++				"DMIC5", "MIC BIAS4 External",
++				"DMIC6", "MIC BIAS4 External",
++				"AMIC2", "MIC BIAS2 External";	/* headset */
+ 
+ 		status = "okay";
+ 
+@@ -82,6 +90,13 @@
+ 			};
+ 		};
+ 
++		mm2-dai-link {
++			link-name = "MultiMedia2";
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
++			};
++		};
++
+ 		quat-mi2s-rx-dai-link {
+ 			link-name = "Quaternary MI2S Playback";
+ 			cpu {
+@@ -96,6 +111,46 @@
+ 				sound-dai = <&tas2553>;
+ 			};
+ 		};
++
++		slimbus-0-rx-dai-link {
++			link-name = "SLIMbus Playback";
++			cpu {
++				sound-dai = <&q6afedai SLIMBUS_0_RX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&wcd9330 0>;
++			};
++		};
++
++		slimbus-0-tx-dai-link {
++			link-name = "SLIMbus Capture";
++			cpu {
++				sound-dai = <&q6afedai SLIMBUS_0_TX>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&wcd9330 1>;
++			};
++		};
++	};
++};
++
++/* the master clock of the WCD9330: XO / 2 on pin 15 of the PM8994 */
++/ {
++	div1_mclk: div1-mclk {
++		compatible = "gpio-gate-clock";
++		clocks = <&rpmcc RPM_SMD_DIV_CLK1>;
++		#clock-cells = <0>;
++		enable-gpios = <&pm8994_gpios 15 GPIO_ACTIVE_HIGH>;
+ 	};
+ };
+ 
+@@ -177,9 +232,33 @@
+ 		drive-strength = <2>;
+ 		bias-pull-down;
+ 	};
++
++	wcd9330_pins: wcd9330-state {
++		reset-pins {
++			pins = "gpio68";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		int-pins {
++			pins = "gpio72";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-pull-down;
++		};
++	};
+ };
+ 
+ &pm8994_gpios {
++	wcd9330_mclk: wcd9330-mclk-state {
++		pins = "gpio15";
++		function = PMIC_GPIO_FUNC_FUNC1;
++		bias-disable;
++		power-source = <PM8994_GPIO_S4>;
++		qcom,drive-strength = <PMIC_GPIO_STRENGTH_LOW>;
++	};
++
+ 	/* the firmware leaves this one pulled down */
+ 	camfocus_default: camfocus-default-state {
+ 		pins = "gpio5";
+@@ -193,7 +272,7 @@
+ &soc {
+ 	/*
+ 	 * SLIMbus BAM (BAM v1.4.0, EE 1 per qckmbam8994.sys) and NGD controller
+-	 * for WCD9330 (EA 00 01 30 01 17 02). Not tried yet.
++	 * for WCD9330 (EA 00 01 30 01 17 02).
+ 	 */
+ 	slimbam: dma-controller@fe104000 {
+ 		compatible = "qcom,bam-v1.4.0";
+@@ -204,7 +283,6 @@
+ 		qcom,ee = <1>;
+ 		qcom,num-ees = <2>;
+ 		qcom,controlled-remotely;
+-		status = "disabled";
+ 	};
+ 
+ 	slim_msm: slim-ngd@fe12f000 {
+@@ -215,7 +293,36 @@
+ 		dma-names = "rx", "tx";
+ 		#address-cells = <1>;
+ 		#size-cells = <0>;
+-		status = "disabled";
++
++		slim@1 {
++			reg = <1>;
++			#address-cells = <2>;
++			#size-cells = <0>;
++
++			wcd9330_ifd: ifd@0,0 {
++				compatible = "slim217,130";
++				reg = <0 0>;
++			};
++
++			wcd9330: codec@1,0 {
++				compatible = "slim217,130";
++				reg = <1 0>;
++
++				pinctrl-0 = <&wcd9330_pins &wcd9330_mclk>;
++				pinctrl-names = "default";
++				interrupts-extended = <&tlmm 72 IRQ_TYPE_LEVEL_HIGH>;
++				reset-gpios = <&tlmm 68 GPIO_ACTIVE_LOW>;
++				slim-ifc-dev = <&wcd9330_ifd>;
++				clocks = <&div1_mclk>;
++				clock-names = "mclk";
++				#sound-dai-cells = <1>;
++
++				vdd-buck-supply = <&vreg_s5a_2p15>;
++				vdd-h-supply = <&vreg_s4a_1p8>;
++				vdd-px-supply = <&vreg_s4a_1p8>;
++				vdd-cx-supply = <&vreg_l11a_1p2>;
++			};
++		};
+ 	};
+ 
+ 	/*
+@@ -301,6 +408,12 @@
+ 							reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+ 							direction = <Q6ASM_DAI_RX>;
+ 						};
++
++						/* a stream has one route: the microphones need their own */
++						dai@1 {
++							reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
++							direction = <Q6ASM_DAI_TX>;
++						};
+ 					};
+ 				};
+ 

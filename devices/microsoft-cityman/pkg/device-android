@@ -1,0 +1,120 @@
+#!/bin/sh
+# Lumia 950 XL: what Android apps (Waydroid) need on this phone. The helper
+# runs it before every start of Android (start), and when Android goes to
+# sleep, wakes up or stops (freeze, unfreeze, stop).
+#
+# Cameras and sound for Android apps, both off with these files:
+#   /var/lib/cheip/no-android-camera   /var/lib/cheip/no-android-sound
+PULSE=/run/user/10000/android/pulse/native
+O=/var/lib/waydroid/overlay/vendor
+LIB=lib/camera.device@3.4-external-impl.so
+
+# a sleeping Android can't let go of the microphone, the loudspeaker or the
+# camera: that would keep the whole phone awake
+rest() {
+	[ ! -S $PULSE ] || for k in sink source; do
+		n=phone; [ $k = sink ] || n=mic
+		timeout 3 pactl -s unix:$PULSE suspend-$k $n "$1" >/dev/null 2>&1
+	done
+	[ -z "${2:-}" ] || pkill "$2" -f '^/usr/bin/python3 -I /usr/libexec/cheip/cityman-android-camera ' 2>/dev/null
+}
+
+# Waydroid's camera service with the changes of cityman-android-camera-patch,
+# made here from the image on the phone. Another image: made anew, or none
+camera_files() {
+	I=/var/lib/waydroid/images/vendor.img
+	[ -f $I ] || I=/etc/waydroid-extra/images/vendor.img
+	[ -f $I ] || return 1
+	id=$(stat -c '%s %Y' $I; sha256sum < /usr/libexec/cheip/cityman-android-camera-patch)
+	mkdir -p $O/lib $O/etc
+	if [ ! -s "$O/$LIB" ] || [ "$(cat /var/lib/cheip/android-camera-for 2>/dev/null)" != "$id" ]; then
+		T=$(mktemp -d /var/lib/cheip/cam.XXXXXX) || return 1
+		rm -f "$O/$LIB" /var/lib/cheip/android-camera-for
+		debugfs -R "dump /$LIB $T/in" $I >/dev/null 2>&1
+		if /usr/libexec/cheip/cityman-android-camera-patch $T/in $T/out; then
+			chmod 644 $T/out; mv $T/out "$O/$LIB"
+			echo "$id" > /var/lib/cheip/android-camera-for
+		fi
+		rm -rf "$T"
+	fi
+	[ -s "$O/$LIB" ] || return 1
+	# old camera programs only take picture sizes the video encoder can record:
+	# 720 lines by the image's list, the camera gives 960
+	P=etc/media_profiles_V1_0.xml
+	# Android skips this file where it is, told by name it reads it: then one
+	# entry spelt "720p " stops the camera service
+	if [ ! -s $O/$P ] || [ $I -nt $O/$P ]; then
+		debugfs -R "dump /$P $O/$P.new" $I >/dev/null 2>&1
+		if grep -q 'maxFrameHeight="720"' $O/$P.new; then
+			sed 's/maxFrameHeight="720"/maxFrameHeight="960"/; s/quality="720p "/quality="720p"/' $O/$P.new > $O/$P
+			chmod 644 $O/$P
+		fi
+		rm -f $O/$P.new
+	fi
+	cmp -s /usr/share/cheip/cityman-android-cameras.xml $O/etc/external_camera_config.xml ||
+		cp /usr/share/cheip/cityman-android-cameras.xml $O/etc/external_camera_config.xml
+}
+
+cameras() {
+	[ ! -e /var/lib/cheip/no-android-camera ] && camera_files || return 1
+	[ -e /sys/module/v4l2loopback ] ||
+		modprobe v4l2loopback video_nr=40,41 card_label=Rear,Front exclusive_caps=1,1 max_buffers=4 || return 1
+	udevadm settle --timeout=3
+	chgrp video /dev/video40 /dev/video41 && chmod 666 /dev/video40 /dev/video41 || return 1
+	rc-service -q cityman-android-camera start
+}
+
+case "${1:-start}" in
+freeze) rest 1 -USR1; exit 0 ;;
+unfreeze) rest 0 -USR2; exit 0 ;;
+stop)
+	rc-service -q cityman-android-camera stop
+	rc-service -q cityman-android-sound stop
+	exit 0 ;;
+esac
+
+# Android starts on UTC: its apps showed every time hours off. It gets the
+# phone's time zone once it is up, waited for in the background
+tz=$(readlink /etc/localtime | sed -n 's,.*/zoneinfo/\([A-Za-z0-9_+/-]*\)$,\1,p')
+[ -z "$tz" ] || setsid sh -c '
+a() { timeout -s KILL 10 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/sh -c "$1" 2>/dev/null; }
+for i in $(seq 96); do
+	sleep 5
+	[ "$(a "getprop sys.boot_completed")" = 1 ] || continue
+	a "cmd alarm set-timezone $0"
+	break
+done' "$tz" </dev/null >/dev/null 2>&1 &
+
+[ -e /var/lib/cheip/no-android-sound ] || rc-service -q cityman-android-sound start
+if ! cameras; then
+	rc-service -q cityman-android-camera stop
+	rm -f "$O/$LIB" $O/etc/external_camera_config.xml $O/etc/media_profiles_V1_0.xml /var/lib/cheip/android-camera-for
+fi
+# (no signal: the camera program has just started and would die of it)
+rest 0
+
+# The GPU shares the RAM. Without this file the shell takes the Lumia 735's
+# 64 MB for the graphics memory and shuts Android down when that seems full.
+awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo > /run/cheip-vram
+# Memory of its own for tiles (OCMEM) the GPU has only with Linux 7.3. Without
+# it Android's Mesa counts tiles for ever and Android never starts: told to draw
+# straight to memory. With it tiles are much faster.
+C=/var/lib/waydroid/waydroid.cfg
+[ -f $C ] || exit 0
+M=
+[ ! -s $O/etc/media_profiles_V1_0.xml ] || M=/vendor/etc/media_profiles_V1_0.xml
+if [ "$(sed -n 's/^media.settings.xml = //p' $C)" != "$M" ]; then
+	grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
+	sed -i '/^media.settings.xml/d' $C
+	[ -z "$M" ] || sed -i "/^\[properties\]/a media.settings.xml = $M" $C
+	waydroid upgrade --offline >/dev/null 2>&1
+fi
+want=
+[ -e /proc/device-tree/soc@0/gpu@fdb00000/sram ] || want=sysmem
+have=$(sed -n 's/^mesa.fd.mesa.debug = //p' $C)
+[ "$have" = "$want" ] && exit 0
+grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
+sed -i '/^\(debug\.\|vendor\.\)\?mesa.fd.mesa.debug/d' $C
+[ -z "$want" ] || sed -i "/^\[properties\]/a mesa.fd.mesa.debug = $want\ndebug.mesa.fd.mesa.debug = $want\nvendor.mesa.fd.mesa.debug = $want" $C
+waydroid upgrade --offline >/dev/null 2>&1
+exit 0

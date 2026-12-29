@@ -1,0 +1,102 @@
+
+/*
+ * Cheip OS: started by the UEFI of the WOA-Project and not by lk2nd. What the firmware goes on using
+ * has to stay out of reach, among it the code the cores start with (from the same file in mainline).
+ */
+/ {
+	reserved-memory {
+		uefi@200000 {
+			reg = <0 0x00200000 0 0x200000>;
+			no-map;
+		};
+
+		display@400000 {
+			reg = <0 0x00400000 0 0x800000>;
+			no-map;
+		};
+
+		uefi-stack@c00000 {
+			reg = <0 0x00c00000 0 0x100000>;
+			no-map;
+		};
+	};
+};
+
+/* the name the sound settings of Cheip OS know the card by */
+/ {
+	sound {
+		model = "Lumia950XL";
+	};
+};
+
+/* the files cityman-firmware.start copies from the Windows partition */
+&adsp_pil {
+	firmware-name = "qcom/msm8994/cityman/qcadsp8994.mbn";
+};
+
+&mss_pil {
+	/* and the clock of the IPA, which Windows holds at 75 MHz while the modem starts */
+	clocks = <&gcc GCC_MSS_Q6_BIMC_AXI_CLK>,
+		 <&gcc GCC_MSS_CFG_AHB_CLK>,
+		 <&gcc GCC_BOOT_ROM_AHB_CLK>,
+		 <&rpmcc RPM_SMD_XO_CLK_SRC>,
+		 <&gcc GPLL0_OUT_MSSCC>,
+		 <&rpmcc RPM_SMD_MSS_CFG_AHB_CLK>,
+		 <&rpmcc RPM_SMD_IPA_CLK>;
+	clock-names = "iface", "bus", "mem", "xo", "gpll0_mss",
+		      "cfg_ahb", "ipa";
+	firmware-name = "qcom/msm8994/cityman/qcdsp1v28994.mbn", "qcom/msm8994/cityman/qcdsp28994.mbn";
+
+	/* calls and text messages wake the phone */
+	smd-edge {
+		wakeup-source;
+	};
+};
+
+&venus {
+	firmware-name = "qcom/msm8994/cityman/qcvss8994.mbn";
+};
+
+/*
+ * Not an MPU6500: the identity is 0xAB and the registers are those of the
+ * ICM-20648.
+ */
+&mpu6050 {
+	status = "okay";
+	compatible = "microsoft,cityman-imu";
+	mount-matrix = "1", "0", "0",
+		       "0", "1", "0",
+		       "0", "0", "1";
+};
+
+/* the PC (SSH, files): the chip that tells host from device is not used yet */
+&usb3_dwc3 {
+	dr_mode = "peripheral";
+	/delete-property/ usb-role-switch;
+};
+
+/* off in the LineageOS tree, where Android reads them over i2c-dev by itself */
+&ak09912 {
+	status = "okay";
+};
+
+&zpa2326 {
+	status = "okay";
+};
+
+&qpdst900 {
+	status = "okay";
+};
+
+/* both cameras sit half a turn from where the LineageOS tree has them, seen by the owner of the phone */
+&cci_i2c0 {
+	camera@10 {
+		rotation = <90>;
+	};
+};
+
+&cci_i2c1 {
+	camera@10 {
+		rotation = <270>;
+	};
+};
