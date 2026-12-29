@@ -1426,7 +1426,14 @@ impl State {
                 return f.over;
             }
         }
-        if app_id.starts_with("waydroid") || group <= 0 {
+        // An Android app opening its window anew while the old one is still
+        // there (a sign-in, a link from outside: Aurora): the new one goes
+        // over the old. As an app of its own it was never shown, and the old
+        // one closing sent the user home
+        if is_android(app_id) {
+            return self.wins.iter().find(|w| w.app_id == app_id).map(|w| w.id);
+        }
+        if group <= 0 {
             return None;
         }
         self.wins.iter().find(|w| w.group == group).map(|w| w.id)
