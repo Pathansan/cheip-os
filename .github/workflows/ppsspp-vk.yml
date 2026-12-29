@@ -1,0 +1,44 @@
+# PPSSPP with Vulkan for trying the Adreno 4xx driver on the Lumia 950 XL.
+name: PPSSPP with Vulkan (trial)
+
+on:
+  push:
+    branches: ["gpu/adreno4xx-mesa"]
+    paths: ["devices/microsoft-cityman/ppsspp/**", ".github/workflows/ppsspp-vk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ppsspp-vk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: ccache
+          key: ppsspp-vk-${{ github.run_id }}
+          restore-keys: ppsspp-vk-
+      - name: Build
+        run: |
+          mkdir -p out ccache
+          docker run --rm -v "$PWD/out:/out" -v "$PWD/ccache:/ccache" -v "$PWD/devices/microsoft-cityman/ppsspp:/k:ro" docker.io/library/alpine:edge sh /k/build.sh
+      - name: Owner of the files
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" ccache out
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ccache
+          key: ppsspp-vk-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ppsspp-vk
+          path: out/
+          retention-days: 30
