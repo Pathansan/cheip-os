@@ -153,7 +153,13 @@ jobs:
           ls "$APORTS/device/testing" | grep -E "$PMDEV|sm8150|sdm660|sdm845" || true
           pmbootstrap config device "$PMDEV" || { tail -n 40 "$WORK/log.txt"; exit 1; }
           pmbootstrap config ui cheip
-          for pk in cheip-shell postmarketos-ui-cheip $EXTRA; do
+          # the Lumia's device package needs more packages of its own: their
+          # checksums too, before anything builds them
+          MORE=""
+          for d in "$APORTS"/cheip/cheip-gst-v4l2-* "$APORTS"/cheip/cheip-modemmanager-*; do
+            [ -d "$d" ] && MORE="$MORE ${d##*/}"
+          done
+          for pk in cheip-shell postmarketos-ui-cheip $MORE $EXTRA; do
             pmbootstrap checksum "$pk" || { echo "::error::checksum $pk"; tail -n 60 "$WORK/log.txt"; exit 1; }
           done
           # a mirror that fails once is tried again
