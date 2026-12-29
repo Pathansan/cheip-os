@@ -189,9 +189,24 @@ fn android_pulse() -> Option<std::path::PathBuf> {
     std::fs::metadata(dir.join("native")).ok().filter(|m| m.file_type().is_socket()).map(|_| dir)
 }
 
+/// A session left by a shell that is gone (a restart, a crash) draws into a
+/// screen that no longer exists: its apps showed the loading picture for
+/// ever. Stopped once, before this shell starts anything of Android
+fn drop_old_session() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        if android_session() {
+            eprintln!("android: a session from before the shell started, stopped");
+            crate::system::helper(&["android", "stop"]);
+            let _ = std::process::Command::new("timeout").args(["30", "waydroid", "session", "stop"]).status();
+        }
+    });
+}
+
 /// Android up (container + session in our compositor), from any thread;
 /// waits a little for a fresh start
 pub fn ensure_android() {
+    drop_old_session();
     // Android sleeps (container frozen) after a while with no apps: wake it
     // first, or an install waits forever on a frozen container
     android_freeze(false);
@@ -241,6 +256,7 @@ fn prewarm_android() {
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(120));
         let apps = crate::system::helper_out(&["android", "pkgs"]).map(|o| o.lines().any(|l| l.starts_with("package:"))).unwrap_or(false);
+        drop_old_session();
         if !apps || android_session() {
             return;
         }
