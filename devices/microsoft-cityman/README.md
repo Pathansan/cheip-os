@@ -168,8 +168,10 @@ The card has a FAT partition that a PC can open. The kernel options are the
 - keep `sysctl.kernel.firmware_config.ignore_sysfs_fallback=1`: without it
   the Wi-Fi driver waits a minute for each calibration file this phone does
   not have;
-- keep `clk_ignore_unused pd_ignore_unused`: without them the screen and the
-  Wi-Fi port lose their clocks, and the first Wi-Fi access hangs the phone.
+- Linux 7.3 runs without `clk_ignore_unused pd_ignore_unused`. With them every
+  clock request of the start stays in force during sleep, which costs about
+  25 mA (60 instead of 35 mA). Only the old 6.16 kernel needs them: there the
+  first Wi-Fi access hangs the phone without them.
 
 - waits two minutes now and then: `udevadm settle` in the initramfs misses an
   answer. In `/usr/share/initramfs/init_functions_2nd.sh` give it
