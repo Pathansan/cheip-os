@@ -23,6 +23,7 @@ makedepends="
 	gnutls-dev
 	libevent-dev
 	libunwind-dev
+	libyuv
 	libyuv-dev
 	linux-headers
 	meson
