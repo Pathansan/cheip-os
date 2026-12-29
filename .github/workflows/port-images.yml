@@ -117,6 +117,26 @@ jobs:
           pmbootstrap config hostname cheip-os
           echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
           echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      # GitHub refuses the archive of the Lumia's kernel source when asked for
+      # it often (429): fetched with git, once, and kept (as package-cityman-73)
+      - uses: actions/cache@v4
+        if: matrix.device == 'microsoft-cityman'
+        with:
+          path: source
+          key: cityman-73-source-fcbd371df84f19fdab079fb8018e060cfa7c0de4
+      - name: Linux source
+        if: matrix.device == 'microsoft-cityman'
+        shell: bash
+        run: |
+          set -eo pipefail
+          COMMIT=$(sed -n 's/^_commit="\(.*\)"/\1/p' devices/microsoft-cityman/linux-microsoft-cityman/APKBUILD)
+          T="source/linux-$COMMIT.tar.gz"
+          if [ ! -s "$T" ]; then
+            mkdir -p source && git init -q /tmp/src
+            git -C /tmp/src fetch -q --depth 1 https://github.com/giannoccarol/linux "$COMMIT"
+            git -C /tmp/src archive --format=tar --prefix="linux-$COMMIT/" "$COMMIT" | gzip -1 > "$T.new" && gzip -t "$T.new" && mv "$T.new" "$T"
+          fi
+          sudo mkdir -p "$WORK/cache_distfiles" && sudo cp "$T" "$WORK/cache_distfiles/" && sudo chmod 644 "$WORK/cache_distfiles/linux-$COMMIT.tar.gz"
       - name: Signing key
         run: |
           mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
