@@ -1099,30 +1099,38 @@ PY
 			fi
 			echo $t
 		}
-		pol_share() { # highest listed step at or below a share (percent) of the normal top
+		pol_share() { # highest listed step at or below a share (a / b) of the normal top
 			fr=$(tr ' ' '\n' < "$1/scaling_available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n)
 			[ -n "$fr" ] || { echo 0; return; }
-			mx=$(echo "$fr" | tail -n 1); lim=$((mx * $2 / 100)); best=$(echo "$fr" | head -n 1)
+			mx=$(echo "$fr" | tail -n 1); lim=$((mx * $2 / ${3:-100})); best=$(echo "$fr" | head -n 1)
 			for f in $fr; do [ "$f" -le $lim ] && best=$f; done
 			echo $best
 		}
 		pols=$(ls -d $C/cpufreq/policy* 2>/dev/null)
 		[ -n "$pols" ] || pols=$C/cpu0/cpufreq
-		top=$(pol_top $C/cpu0/cpufreq)
-		share=
+		# the slider has the steps of the fastest cluster (cpu0 is a slow one
+		# on big.LITTLE)
+		top=$(pol_top $C/cpu0/cpufreq); top0=$top; fast=$C/cpu0/cpufreq
+		for P in $pols; do
+			t=$(pol_top "$P"); [ "$t" -gt "$top" ] && { top=$t; fast=$P; }
+		done
+		share=; of=100
 		case "$p" in
 			low) share=67 ;;
 			medium) share=92 ;;
 			''|*[!0-9]*) share= ;;
-			*) [ "$top" -gt 0 ] && share=$((p * 100 / top)) ;;
+			# the top of the slow cores, saved when the slider only knew
+			# those: full speed
+			"$top0") tr ' ' '\n' < "$fast/scaling_available_frequencies" 2>/dev/null | grep -qx "$p" && { share=$p; of=$top; } ;;
+			*) [ "$top" -gt 0 ] && { share=$p; of=$top; } ;;
 		esac
 		cores=on
-		[ -e /var/lib/cheip/saver ] && { cores=off; share=67; }
+		[ -e /var/lib/cheip/saver ] && { cores=off; share=67; of=100; }
 		# screen off: half the cores are enough for calls, messages and
 		# alarms, at about half speed (measured on the 735 (05/12): with no
 		# deep idle the cores sat between 1.0 and 1.4 GHz, idle)
 		if [ -e /run/cheip-screen-off ]; then
-			cores=off; share=51
+			cores=off; share=51; of=100
 			# whole clusters rest there only while every core is plugged in
 			[ ! -d /sys/module/cpuidle_msm8994 ] || [ -e /var/lib/cheip/saver ] || cores=on
 		fi
@@ -1162,7 +1170,7 @@ PY
 		max=0
 		for P in $pols; do
 			ptop=$(pol_top "$P")
-			if [ -n "$share" ]; then m=$(pol_share "$P" $share); [ "$m" -gt 0 ] || m=$ptop; else m=$ptop; fi
+			if [ -n "$share" ]; then m=$(pol_share "$P" $share $of); [ "$m" -gt 0 ] || m=$ptop; else m=$ptop; fi
 			[ "$ptop" -gt 0 ] && [ "$m" -gt "$ptop" ] && m=$ptop
 			[ "$m" -gt 0 ] || continue
 			[ "$P" = "$slow" ] && max=$m

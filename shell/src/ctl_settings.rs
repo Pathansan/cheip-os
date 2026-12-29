@@ -161,8 +161,35 @@ fn sw(k: &str, t: &str, sub: &str, on: bool) -> SRow {
 /// CPU top speeds (kHz, label) for the Settings slider; read at boot from /var/lib/cheip/perf
 const CPU_STEPS: [(u32, &str); 4] = [(787200, "787 MHz"), (998400, "998 MHz"), (1094400, "1.09 GHz"), (1190400, "1.19 GHz")];
 
+/// The cores with the highest top speed: on big.LITTLE cpu0 is a slow one
+/// (its list ended at 1.56 GHz on a phone that does 1.96)
+fn fast_policy(base: &std::path::Path) -> std::path::PathBuf {
+    let top = |p: &std::path::PathBuf| std::fs::read_to_string(p.join("cpuinfo_max_freq")).ok().and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0);
+    let cpu0 = base.join("cpu0/cpufreq");
+    std::fs::read_dir(base.join("cpufreq"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("policy"))
+        .map(|e| e.path())
+        .max_by_key(top)
+        .filter(|p| top(p) > top(&cpu0))
+        .unwrap_or(cpu0)
+}
+
+fn khz_in(dir: &std::path::Path, f: &str) -> Vec<u32> {
+    std::fs::read_to_string(dir.join(f)).unwrap_or_default().split_whitespace().filter_map(|v| v.parse().ok()).collect()
+}
+
 fn khz_list(f: &str) -> Vec<u32> {
-    std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu0/cpufreq/{f}")).unwrap_or_default().split_whitespace().filter_map(|v| v.parse().ok()).collect()
+    khz_in(&fast_policy(std::path::Path::new("/sys/devices/system/cpu")), f)
+}
+
+/// The saved top speed on this phone's list. A top of the slow cores (saved
+/// when the slider only knew those) meant full speed, and still does
+fn saved_khz(saved: Option<u32>, steps: &[u32], slow_top: Option<u32>, normal_top: u32) -> u32 {
+    let want = saved.filter(|k| steps.contains(k) || Some(*k) != slow_top).unwrap_or(normal_top);
+    *steps.iter().min_by_key(|k| (**k as i64 - want as i64).abs()).unwrap_or(&want)
 }
 
 /// Overclock offered: the device tree has turbo steps and boost can be set
@@ -290,8 +317,8 @@ fn cpu_khz(st: &State, steps: &[u32]) -> u32 {
     let saved = st.store.data.prefs.get("cpu_khz").and_then(|v| v.parse::<u32>().ok())
         .or_else(|| st.store.data.prefs.get("cpu").and_then(|v| v.parse::<usize>().ok()).map(|i| CPU_STEPS[i.min(3)].0));
     let normal_top = khz_list("scaling_available_frequencies").into_iter().max().unwrap_or(1190400);
-    let want = saved.unwrap_or(normal_top);
-    *steps.iter().min_by_key(|k| (**k as i64 - want as i64).abs()).unwrap_or(&want)
+    let slow_top = khz_in(std::path::Path::new("/sys/devices/system/cpu/cpu0/cpufreq"), "scaling_available_frequencies").into_iter().max();
+    saved_khz(saved, steps, slow_top, normal_top)
 }
 
 fn val(k: &str, t: &str, sub: &str) -> SRow {
@@ -2014,4 +2041,33 @@ pub fn busy_while(key: &str, work: impl FnOnce() + Send + 'static) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slider_reads_the_fast_cores() {
+        let d = std::env::temp_dir().join(format!("cheip-cpus-{}", std::process::id()));
+        for (p, top, list) in [("cpufreq/policy0", "1555200", "384000 1555200"), ("cpufreq/policy4", "1958400", "384000 1536000 1958400"), ("cpu0/cpufreq", "1555200", "384000 1555200")] {
+            std::fs::create_dir_all(d.join(p)).unwrap();
+            std::fs::write(d.join(p).join("cpuinfo_max_freq"), top).unwrap();
+            std::fs::write(d.join(p).join("scaling_available_frequencies"), list).unwrap();
+        }
+        assert_eq!(khz_in(&fast_policy(&d), "scaling_available_frequencies"), [384000, 1536000, 1958400]);
+        std::fs::remove_dir_all(d.join("cpufreq")).unwrap();
+        assert_eq!(khz_in(&fast_policy(&d), "scaling_available_frequencies"), [384000, 1555200]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_saved_slow_top_is_full_speed() {
+        let steps = [1536000, 1824000, 1958400];
+        assert_eq!(saved_khz(Some(1555200), &steps, Some(1555200), 1958400), 1958400);
+        assert_eq!(saved_khz(Some(1536000), &steps, Some(1555200), 1958400), 1536000);
+        assert_eq!(saved_khz(None, &steps, Some(1555200), 1958400), 1958400);
+        // one kind of core: its own top is in the list
+        assert_eq!(saved_khz(Some(1190400), &[787200, 1190400], Some(1190400), 1190400), 1190400);
+    }
 }
