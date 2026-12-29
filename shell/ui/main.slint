@@ -179,7 +179,7 @@ export component AppWindow inherits Window {
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
     property <bool> dragging: Shell.close-drag > 0px;
     // On-screen keyboard: open while a text field has focus, apps shrink above it
-    property <bool> kb-open: TextInputInterface.text-input-focused || (Shell.wl-app && Shell.wl-kb && Shell.app-open) || (Shell.app-open && Shell.app-id == "code" && CodeG.typing);
+    property <bool> kb-open: TextInputInterface.text-input-focused || (Shell.wl-app && Shell.wl-kb && Shell.app-open) || (Shell.app-open && Shell.app-id == "code" && CodeG.typing) || (Kbd.demo && Shell.app-open && Shell.app-id == "settings" && !Shell.screen-off);
     property <length> kb-h: root.kb-open ? kb.height : 0px;
     // Landscape on a phone: the three buttons move to a rail on the right
     // (as Android does), the apps get the width minus the rail. A tablet on
@@ -472,7 +472,7 @@ export component AppWindow inherits Window {
     // Back: one step back inside the app first (a page, a folder, a viewer,
     // the previous web page); the app closes only from its first screen
     public function go-back() {
-        if (root.kb-open) { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; return; }
+        if (root.kb-open) { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; Kbd.demo = false; return; }
         if (Shell.folder-open && !Shell.app-open) { Shell.folder-open = false; return; }
         if (Shell.controls-open) { Shell.controls-open = false; return; }
         if (AppOpts.open) { AppOpts.open = false; return; }
@@ -966,7 +966,7 @@ export component AppWindow inherits Window {
     kb := Keyboard {
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
-        done => { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; }
+        done => { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; Kbd.demo = false; }
         compact: root.width > root.height && root.height < 500px;
         width: root.width;
         y: root.kb-open ? root.height - self.height - (root.unlocked ? root.nav-h : 0px) : root.height;

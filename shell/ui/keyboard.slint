@@ -5,6 +5,8 @@ import { Theme } from "theme.slint";
 import { Icon, Icons } from "components.slint";
 
 export global Kbd {
+    // open without a field: shown while its height is being set
+    in-out property <bool> demo: false;
     callback key(string);
     // Edit actions on the focused field: "a" select all, "x" cut, "c" copy, "v" paste
     callback edit(string);

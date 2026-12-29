@@ -260,6 +260,8 @@ export component SettingsApp inherits Rectangle {
     // landscape and tablets: the list stays on the left, pages open beside it
     property <bool> wide: root.width >= 540px && root.width > root.height * 1.05;
     property <length> lw: min(400px, root.width * 0.46);
+    // the finger is on the keyboard height slider
+    property <bool> kbd-sizing: false;
     property <length> pane-x: root.wide ? root.lw : 0px;
     property <length> pane-w: root.wide ? root.width - root.lw : root.width;
 
@@ -530,13 +532,14 @@ export component SettingsApp inherits Rectangle {
         visible: self.x < root.width;
         animate x { duration: Theme.spatial; easing: Theme.ease; }
         title: @tr("Keyboard");
-        Header { text: @tr("   Height"); }
         GroupItem {
             first: true; height: 112px;
             Text { x: 20px; y: 14px; width: parent.width - 150px; overflow: elide; text: @tr("Keyboard height"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
             Text { x: parent.width - 100px; y: 14px; width: 80px; horizontal-alignment: right; text: Kbd.size + "%"; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
-            // 80 to 140 percent in steps of 5; an open keyboard follows the finger
-            Slider { x: 16px; y: 44px; width: parent.width - 32px; track: 48px; icon: Icons.keyboard; value: (Kbd.size - 80) / 60; changed(v) => { Kbd.size = 80 + round(v * 12) * 5; } released(v) => { Kbd.size = 80 + round(v * 12) * 5; Sys.pref("kbd_size", Kbd.size); } }
+            // 80 to 140 percent in steps of 5. The keyboard shows itself meanwhile and
+            // for a moment after
+            Slider { x: 16px; y: 44px; width: parent.width - 32px; track: 48px; icon: Icons.keyboard; value: (Kbd.size - 80) / 60; changed(v) => { root.kbd-sizing = true; Kbd.demo = true; Kbd.size = 80 + round(v * 12) * 5; } released(v) => { root.kbd-sizing = false; Kbd.size = 80 + round(v * 12) * 5; Sys.pref("kbd_size", Kbd.size); } }
+            Timer { interval: 1600ms; running: Kbd.demo && !root.kbd-sizing; triggered => { Kbd.demo = false; } }
         }
         GroupItem {
             last: true; height: 76px;
