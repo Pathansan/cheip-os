@@ -407,6 +407,7 @@ mod real {
     use gstreamer_app as gst_app;
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     fn make(name: &str) -> Result<gst::Element, String> {
@@ -492,6 +493,9 @@ mod real {
             .max_buffers(1)
             .drop(true)
             .sync(false)
+            // one thread brings both sizes: a sink that waits for the start of
+            // the other one stops it, and neither ever gets a picture
+            .async_(false)
             .build();
         let bin = gst::Bin::new();
         bin.add_many([&src, &conv, sink.upcast_ref()]).map_err(|e| e.to_string())?;
@@ -585,6 +589,8 @@ mod real {
         started: Instant,
         /// The full-size pictures that come beside the preview
         still: Option<gst_app::AppSink>,
+        /// A picture came
+        seen: Arc<AtomicBool>,
     }
 
     /// The camera would not give two sizes at once: the preview alone from then on
@@ -612,7 +618,10 @@ mod real {
             let (src, still) = if both { with_still(cam)? } else { (source(cam)?, None) };
             let caps = make("capsfilter")?;
             caps.set_property("caps", rgba_caps(1280, 960));
+            let seen = Arc::new(AtomicBool::new(false));
+            let seen2 = seen.clone();
             let sink = appsink(move |w, h, data| {
+                seen2.store(true, Ordering::Relaxed);
                 let (w, h, data) = turn(w, h, data, rot, mirror);
                 on_frame(w, h, data)
             });
@@ -678,7 +687,7 @@ mod real {
                 let _ = pipe.set_state(gst::State::Null);
                 return Err(format!("camera did not start: {e} {}", why.unwrap_or_default()));
             }
-            Ok(Preview { pipe, recording, started: Instant::now(), still })
+            Ok(Preview { pipe, recording, started: Instant::now(), still, seen })
         }
 
         pub fn elapsed(&self) -> Duration {
@@ -696,6 +705,10 @@ mod real {
                     }
                     return Some(format!("{} ({})", e.error(), e.debug().map(|d| d.to_string()).unwrap_or_default()));
                 }
+            }
+            if self.still.is_some() && !self.seen.load(Ordering::Relaxed) && self.elapsed() > Duration::from_secs(5) {
+                ONE_SIZE.store(true, Ordering::Relaxed);
+                return Some("no picture with two sizes at once".into());
             }
             None
         }
