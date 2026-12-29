@@ -9,7 +9,10 @@ export CCACHE_DIR=/ccache CCACHE_MAXSIZE=1G CC="ccache gcc" CXX="ccache g++"
 PATH=$PATH:/usr/lib/ninja-build/bin
 P=/opt/mesa-a4xx
 # their Vulkan driver uses typeof, which Android builds have as an extension
-meson setup /b /src -Dc_args=-Dtypeof=__typeof__ --prefix=$P --libdir=lib -Dbuildtype=release -Db_ndebug=true -Dgallium-drivers=freedreno,zink \
+# their meson.build does not define the window systems either: without these the
+# driver builds, but cannot draw to a window
+WSI="-DVK_USE_PLATFORM_WAYLAND_KHR -DVK_USE_PLATFORM_XCB_KHR -DVK_USE_PLATFORM_XLIB_KHR"
+meson setup /b /src -Dc_args="-Dtypeof=__typeof__ $WSI" -Dcpp_args="$WSI" --prefix=$P --libdir=lib -Dbuildtype=release -Db_ndebug=true -Dgallium-drivers=freedreno,zink \
 	-Dvulkan-drivers=freedreno -Dfreedreno-vk-a4xx=true -Dfreedreno-kmds=msm -Dplatforms=wayland,x11 -Dllvm=disabled \
 	-Dglx=dri -Dgbm=enabled -Degl=enabled -Dgles1=enabled -Dgles2=enabled -Dglvnd=disabled \
 	-Dgallium-va=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dbuild-tests=false
