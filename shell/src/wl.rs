@@ -305,6 +305,16 @@ struct Win {
 /// The app_id of the window Waydroid puts Android's keyboard in
 const ANDROID_IME: &str = "waydroid.InputMethod";
 
+/// Android's windows that belong over the app on screen: its keyboard, and
+/// the questions of the system ("install this app?", a permission). Waydroid
+/// gives each a window of its own; never shown, so nothing could be answered
+const ANDROID_OVER: [&str; 4] = [
+    ANDROID_IME,
+    "waydroid.com.android.packageinstaller",
+    "waydroid.com.google.android.packageinstaller",
+    "waydroid.com.android.permissioncontroller",
+];
+
 fn is_android(app_id: &str) -> bool {
     app_id.starts_with("waydroid")
 }
@@ -428,9 +438,9 @@ struct State {
     fresh: Vec<Fresh>,
     gone: Vec<Gone>,
     popups: Vec<(PopupSurface, u32)>,
-    /// Android's keyboard: Waydroid gives it a window of its own, drawn over
-    /// the Android app on screen and never an app of the shell
-    ime: Option<ToplevelSurface>,
+    /// the windows of `ANDROID_OVER`, bottom first (the keyboard on top):
+    /// drawn over the Android app on screen, never apps of the shell
+    over: Vec<(ToplevelSurface, bool)>,
     next_id: u32,
     shown: Option<u32>,
     /// the room for a window now, and without the keyboard
@@ -629,9 +639,9 @@ impl CompositorHandler for State {
             self.window_commit(surface);
         }
         let popup_parent = self.popups.iter().find(|(p, _)| p.wl_surface() == &root).map(|(_, id)| *id);
-        let keyboard = self.ime.as_ref().is_some_and(|k| k.wl_surface() == &root);
+        let lies_over = self.over.iter().any(|(t, _)| t.wl_surface() == &root);
         for w in self.wins.iter_mut() {
-            if w.top.wl_surface() == &root || popup_parent == Some(w.id) || (keyboard && is_android(&w.app_id)) {
+            if w.top.wl_surface() == &root || popup_parent == Some(w.id) || (lies_over && is_android(&w.app_id)) {
                 w.dirty = true;
                 self.output.enter(&root);
             }
@@ -698,8 +708,8 @@ impl XdgShellHandler for State {
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.fresh.retain(|f| f.top != surface);
-        if self.ime.as_ref() == Some(&surface) {
-            self.ime = None;
+        if let Some(i) = self.over.iter().position(|(t, _)| t == &surface) {
+            self.over.remove(i);
             for w in self.wins.iter_mut() {
                 w.dirty = true;
             }
@@ -1444,8 +1454,10 @@ impl State {
                 return;
             }
             self.fresh.remove(i);
-            if app_id == ANDROID_IME {
-                self.ime = Some(top);
+            if ANDROID_OVER.contains(&app_id.as_str()) {
+                let keyboard = app_id == ANDROID_IME;
+                let at = if keyboard { self.over.len() } else { self.over.iter().position(|(_, k)| *k).unwrap_or(self.over.len()) };
+                self.over.insert(at, (top, keyboard));
                 return;
             }
             // the app closed its window a moment ago: this one takes its place
@@ -1552,8 +1564,8 @@ impl State {
         let own = |s: &WlSurface, at: Point<i32, Logical>| (s.clone(), at - geometry_offset(s));
         let mut out = vec![own(w.top.wl_surface(), (0, 0).into())];
         out.extend(self.popups.iter().filter(|(_, id)| *id == w.id).map(|(p, _)| own(p.wl_surface(), self.popup_place(p))));
-        if let Some(k) = self.ime.as_ref().filter(|_| is_android(&w.app_id)) {
-            out.push(own(k.wl_surface(), (0, 0).into()));
+        if is_android(&w.app_id) {
+            out.extend(self.over.iter().map(|(t, _)| own(t.wl_surface(), (0, 0).into())));
         }
         out
     }
@@ -1594,7 +1606,9 @@ impl State {
         self.awaiting = None;
         let t = self.start.elapsed().as_millis() as u32;
         send_frames(w_surface(&self.wins, id).as_ref(), t);
-        send_frames(self.ime.as_ref().map(|k| k.wl_surface()), t);
+        for (top, _) in &self.over {
+            send_frames(Some(top.wl_surface()), t);
+        }
         for (p, pid) in &self.popups {
             if *pid == id {
                 send_frames(Some(p.wl_surface()), t);
@@ -1784,8 +1798,8 @@ impl State {
                 return Some((surface, corner.to_f64(), view));
             }
         }
-        // Android's keyboard lies over its app
-        if let Some(k) = self.ime.as_ref().filter(|_| is_android(&w.app_id)) {
+        // Android's keyboard and questions lie over its app
+        for (k, _) in self.over.iter().rev().filter(|_| is_android(&w.app_id)) {
             let corner = Point::from((0, 0)) - geometry_offset(k.wl_surface());
             let (surface, corner) = touched(k.wl_surface(), corner, at);
             if &surface != k.wl_surface() {
@@ -1811,8 +1825,8 @@ impl State {
                         // a finger keeps the view it went down with
                         self.touch_focus.insert(slot, (surface.clone(), corner, view));
                         let root = root_of(&surface);
-                        let on_keyboard = self.ime.as_ref().is_some_and(|k| k.wl_surface() == &root);
-                        if !on_keyboard && self.seat.get_keyboard().map(|k| k.current_focus().as_ref() != Some(&root)).unwrap_or(false) {
+                        let on_over = self.over.iter().any(|(t, _)| t.wl_surface() == &root);
+                        if !on_over && self.seat.get_keyboard().map(|k| k.current_focus().as_ref() != Some(&root)).unwrap_or(false) {
                             self.focus(root);
                         }
                         touch.down(self, Some((surface, corner)), &DownEvent { slot: Some(slot as u32).into(), location: loc, serial: SERIAL_COUNTER.next_serial(), time: t });
@@ -2344,7 +2358,7 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
                 fresh: Vec::new(),
                 gone: Vec::new(),
                 popups: Vec::new(),
-                ime: None,
+                over: Vec::new(),
                 next_id: 0,
                 shown: None,
                 size: (360, 612),
