@@ -132,6 +132,13 @@ pub fn android_session() -> bool {
         .unwrap_or(false)
 }
 
+/// The directory of Android's own sound server, when one is up
+fn android_pulse() -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::FileTypeExt;
+    let dir = std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?).join("android/pulse");
+    std::fs::metadata(dir.join("native")).ok().filter(|m| m.file_type().is_socket()).map(|_| dir)
+}
+
 /// Android up (container + session in our compositor), from any thread;
 /// waits a little for a fresh start
 pub fn ensure_android() {
@@ -148,7 +155,13 @@ pub fn ensure_android() {
     let log = std::env::var("XDG_RUNTIME_DIR").map(|d| format!("{d}/cheip-waydroid-session.log")).unwrap_or_else(|_| "/tmp/cheip-waydroid-session.log".into());
     let out = std::fs::File::create(&log).ok();
     let err = out.as_ref().and_then(|f| f.try_clone().ok());
-    let _ = std::process::Command::new("waydroid")
+    let mut session = std::process::Command::new("waydroid");
+    // a sound server of its own for Android, where the phone has one
+    // (Waydroid hands this directory's socket to Android)
+    if let Some(dir) = android_pulse() {
+        session.env("PULSE_RUNTIME_PATH", dir);
+    }
+    let _ = session
         .args(["session", "start"])
         .env("WAYLAND_DISPLAY", &socket)
         .stdin(std::process::Stdio::null())

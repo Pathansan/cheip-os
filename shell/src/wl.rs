@@ -516,11 +516,15 @@ impl CompositorHandler for State {
             // taken away stayed on the screen (Android's permission question
             // looked dead: answered and gone, still shown)
             let assigned = attrs.buffer.take();
+            let turn = attrs.buffer_transform;
             if let Some(BufferAssignment::NewBuffer(buf)) = assigned {
                 let px = states.data_map.get_or_insert_threadsafe(|| Mutex::new(SurfacePixels::default()));
                 let mut px = px.lock().unwrap();
                 if let Ok(dma) = get_dmabuf(&buf) {
-                    if GPU.load(Ordering::Relaxed) {
+                    if is_yuv(dma) {
+                        let crop = states.cached_state.get::<ViewportCachedState>().current().src;
+                        copy_yuv(dma, &mut px, scale, turn, crop);
+                    } else if GPU.load(Ordering::Relaxed) {
                         // zero copy: the shell samples the buffer itself
                         let slot = states.data_map.get_or_insert_threadsafe(|| Mutex::new(None::<SurfaceDma>));
                         let mut slot = slot.lock().unwrap();
@@ -532,8 +536,9 @@ impl CompositorHandler for State {
                         *slot = Some(SurfaceDma { buf: buf.clone(), dma: dma.clone(), fresh: true, scale });
                         px.w = 0;
                         return;
+                    } else {
+                        copy_dmabuf(dma, &mut px, scale);
                     }
-                    copy_dmabuf(dma, &mut px, scale);
                 }
                 if let Some(slot) = states.data_map.get::<Mutex<Option<SurfaceDma>>>() {
                     if let Some(old) = slot.lock().unwrap().take() {
@@ -834,13 +839,136 @@ impl DmabufHandler for State {
         &mut self.dmabuf
     }
     fn dmabuf_imported(&mut self, _: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
-        // only single plane linear buffers: those the CPU can read
-        if dmabuf.num_planes() == 1 && (dmabuf.format().modifier == Modifier::Linear || GPU.load(Ordering::Relaxed)) {
+        // only linear buffers: those the CPU can read. In one plane, video in
+        // one (Android) or several
+        if is_yuv(&dmabuf) {
+            let most = if dmabuf.format().code == Fourcc::Nv12 { 2 } else { 3 };
+            if dmabuf.num_planes() <= most {
+                let _ = notifier.successful::<State>();
+            } else {
+                notifier.failed();
+            }
+        } else if dmabuf.num_planes() == 1 && (dmabuf.format().modifier == Modifier::Linear || GPU.load(Ordering::Relaxed)) {
             let _ = notifier.successful::<State>();
         } else {
             notifier.failed();
         }
     }
+}
+
+/// Video as the decoder or the camera makes it: read by the CPU
+fn is_yuv(d: &Dmabuf) -> bool {
+    matches!(d.format().code, Fourcc::Nv12 | Fourcc::Yvu420)
+}
+
+/// A dmabuf mapped for reading, while the CPU reads it
+struct Mapped {
+    fd: OwnedFd,
+    ptr: *mut libc::c_void,
+    len: usize,
+}
+
+/// DMA_BUF_IOCTL_SYNC: start/end of a CPU access
+fn dma_sync(fd: &OwnedFd, flags: u64) {
+    use std::os::fd::AsRawFd;
+    #[repr(C)]
+    struct Sync {
+        flags: u64,
+    }
+    const SYNC: u64 = 0x40086200; // _IOW('b', 0, u64)
+    let s = Sync { flags };
+    unsafe { libc::ioctl(fd.as_raw_fd(), SYNC as _, &s) };
+}
+
+impl Mapped {
+    fn new(fd: std::os::fd::BorrowedFd<'_>) -> Option<Mapped> {
+        use std::os::fd::AsRawFd;
+        let fd = fd.try_clone_to_owned().ok()?;
+        unsafe {
+            // its real size: reading past the end would kill the shell
+            let len = libc::lseek(fd.as_raw_fd(), 0, libc::SEEK_END);
+            libc::lseek(fd.as_raw_fd(), 0, libc::SEEK_SET);
+            let len = usize::try_from(len).ok().filter(|l| *l > 0)?;
+            let ptr = libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_SHARED, fd.as_raw_fd(), 0);
+            if ptr == libc::MAP_FAILED {
+                return None;
+            }
+            dma_sync(&fd, 1); // READ | START
+            Some(Mapped { fd, ptr, len })
+        }
+    }
+    fn bytes(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.ptr as *const u8, self.len) }
+    }
+}
+
+impl Drop for Mapped {
+    fn drop(&mut self) {
+        dma_sync(&self.fd, 1 | 4); // READ | END
+        unsafe { libc::munmap(self.ptr, self.len) };
+    }
+}
+
+/// NV12 and YV12 buffers: made RGBA, turned and cut here, so the layer is an
+/// ordinary picture for the rest of the shell. What can't be read leaves the
+/// last picture
+fn copy_yuv(d: &Dmabuf, px: &mut SurfacePixels, scale: i32, turn: wl_output::Transform, crop: Option<Rectangle<f64, Logical>>) {
+    use crate::yuvcpu::{convert, Colors, Part, Planes, Turn};
+    let size = d.size();
+    if size.w <= 0 || size.h <= 0 {
+        return;
+    }
+    let (w, h) = (size.w as usize, size.h as usize);
+    let maps: Vec<Mapped> = d.handles().filter_map(Mapped::new).collect();
+    let mut at: Vec<(usize, usize, usize)> = d.offsets().zip(d.strides()).enumerate().map(|(i, (o, s))| (i, o as usize, s as usize)).collect();
+    if maps.len() != at.len() || at.is_empty() {
+        return;
+    }
+    // Android names the first plane only: the others follow it, as its
+    // allocator (minigbm) lays them out
+    let alone = at.len() == 1;
+    let (_, off, stride) = at[0];
+    let nv12 = d.format().code == Fourcc::Nv12;
+    if alone && nv12 {
+        at.push((0, off + stride * h, stride));
+    } else if alone {
+        let c = (stride / 2).next_multiple_of(16);
+        at.push((0, off + stride * h, c));
+        at.push((0, off + stride * h + c * h.div_ceil(2), c));
+    }
+    let plane = |i: usize, skip: usize| -> Option<&[u8]> { maps[at.get(i)?.0].bytes().get(at[i].1 + skip..) };
+    let (u, v) = if nv12 { (plane(1, 0), plane(1, 1)) } else { (plane(2, 0), plane(1, 0)) };
+    let (Some(y), Some(u), Some(v)) = (plane(0, 0), u, v) else { return };
+    let planes = Planes { y, y_stride: stride, u, v, c_stride: at[1].2, c_step: if nv12 { 2 } else { 1 }, w, h };
+    // no word of the colours comes with a buffer. Android's camera pictures are
+    // the NV12 ones, full range; its video decoders give YV12
+    let colors = if nv12 && alone {
+        Colors::Full601
+    } else if h >= 720 {
+        Colors::Video709
+    } else {
+        Colors::Video601
+    };
+    let k = scale as f64;
+    let crop = crop.map(|c| Part {
+        x: (c.loc.x * k).round().max(0.0) as usize,
+        y: (c.loc.y * k).round().max(0.0) as usize,
+        w: (c.size.w * k).round().max(1.0) as usize,
+        h: (c.size.h * k).round().max(1.0) as usize,
+    });
+    // the UI may still upload the last picture (it holds its own Arc): never
+    // written under it
+    if Arc::strong_count(&px.pixels) > 1 {
+        px.pixels = Arc::new(Mutex::new(Vec::new()));
+    }
+    let done = convert(&planes, colors, Turn::from_wl(turn as u32), crop, &mut px.pixels.lock().unwrap());
+    let Some((w, h)) = done else { return };
+    px.w = w as i32;
+    px.h = h as i32;
+    px.scale = scale;
+    px.bgra = false;
+    px.damage = vec![(0, px.h)];
+    px.version += 1;
 }
 
 /// GPU buffers in linear layout (the only ones offered): map and copy
@@ -2151,7 +2279,7 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
             output.set_preferred(mode);
             let _ = output.create_global::<State>(&dh);
             let mut dmabuf = DmabufState::new();
-            let formats: Vec<Format> = [Fourcc::Argb8888, Fourcc::Xrgb8888, Fourcc::Abgr8888, Fourcc::Xbgr8888]
+            let formats: Vec<Format> = [Fourcc::Argb8888, Fourcc::Xrgb8888, Fourcc::Abgr8888, Fourcc::Xbgr8888, Fourcc::Nv12, Fourcc::Yvu420]
                 .into_iter()
                 .map(|code| Format { code, modifier: Modifier::Linear })
                 .collect();

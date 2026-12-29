@@ -69,6 +69,8 @@ pub mod voice;
 pub mod player;
 #[cfg(feature = "native")]
 pub mod yuvgl;
+#[cfg(feature = "native")]
+pub mod yuvcpu;
 pub mod i18n;
 pub mod perms;
 pub mod store;
