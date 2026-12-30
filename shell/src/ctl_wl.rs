@@ -1436,8 +1436,31 @@ mod sandbox_tests {
     }
 }
 
+/// Developer options > Administrator access in terminals. bubblewrap sets "no
+/// new privileges" for good, so sudo and doas never work inside it: with this
+/// on the terminals start without it. Read at every start of an app; when it
+/// can't be read the answer is no
+fn admin_terminal(app: &str) -> bool {
+    crate::linux_apps::command_line(app)
+        && crate::controller::shared().is_some_and(|st| st.try_borrow().is_ok_and(|s| s.store.data.prefs.get("term_admin").is_some_and(|v| v == "1")))
+}
+
+/// The switch changed: a terminal keeps the rights it started with, so the
+/// open ones close
+pub fn close_terminals() {
+    let mut open: Vec<String> = app_pids().into_iter().map(|(a, _)| a).filter(|a| crate::linux_apps::command_line(a)).collect();
+    open.sort();
+    open.dedup();
+    for a in open {
+        kill_app(&a);
+    }
+}
+
 fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
-    let boxed = if app.starts_with("linux.") {
+    let boxed = if admin_terminal(app) {
+        eprintln!("wayland: {app} starts outside the sandbox (administrator access in terminals)");
+        None
+    } else if app.starts_with("linux.") {
         // camera and microphone only for the apps allowed in their Store page
         sandbox_args("").map(|mut a| {
             a.extend(own_home(app));

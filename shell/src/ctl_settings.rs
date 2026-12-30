@@ -949,6 +949,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Performance overlay", "FPS, frame time, processor, graphics and battery, on top of every app", pb(st, "fps", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
+            sw("p:term_admin", "Administrator access in terminals", "sudo works in terminal apps, with your password. They run outside the app sandbox and can also read your mail and messages", pb(st, "term_admin", false)),
             sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),
         "about" => {
@@ -1716,6 +1717,10 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 .iter()
                 .filter_map(|k| s.store.data.prefs.get(*k).map(|v| (k.to_string(), v.clone())))
                 .collect();
+            #[cfg(feature = "native")]
+            if pb(&s, "term_admin", false) {
+                crate::ctl_wl::close_terminals();
+            }
             s.store.data.prefs.clear();
             s.store.data.prefs.extend(keep);
             s.store.save();
@@ -1894,6 +1899,10 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 }
                 if k == "noanim" {
                     crate::controller::set_lite_pref(&ui, on);
+                }
+                #[cfg(feature = "native")]
+                if k == "term_admin" {
+                    crate::ctl_wl::close_terminals();
                 }
                 if k == "labels" {
                     ui.global::<Style>().set_labels(on);

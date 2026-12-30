@@ -1762,7 +1762,7 @@ msgstr "Felfüggesztve"
 msgid "Not set up"
 msgstr "Nincs beállítva"
 
-#: shell/ui/settings.slint:375 shell/src/calendar.rs shell/src/ctl_settings.rs:971
+#: shell/ui/settings.slint:375 shell/src/calendar.rs shell/src/ctl_settings.rs:972
 msgid "System"
 msgstr "Rendszer"
 
@@ -1782,7 +1782,7 @@ msgstr "Frissítés érhető el: "
 msgid "About tablet"
 msgstr ""
 
-#: shell/ui/settings.slint:377 shell/src/ctl_settings.rs:961 shell/src/system.rs:1751
+#: shell/ui/settings.slint:377 shell/src/ctl_settings.rs:962 shell/src/system.rs:1751
 msgid "About phone"
 msgstr "A telefonról"
 
@@ -3594,7 +3594,7 @@ msgstr ""
 msgid "Setting up Android…"
 msgstr ""
 
-#: shell/src/calendar.rs shell/src/ctl_settings.rs:965
+#: shell/src/calendar.rs shell/src/ctl_settings.rs:966
 msgid "Not reported"
 msgstr "Nincs adat"
 
@@ -4802,7 +4802,7 @@ msgstr ""
 msgid "Wi-Fi hotspot"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:686 shell/src/ctl_settings.rs:1604
+#: shell/src/ctl_settings.rs:686 shell/src/ctl_settings.rs:1605
 msgid "Network name"
 msgstr ""
 
@@ -5070,7 +5070,7 @@ msgstr " (RAM-ban tömörítve)"
 msgid "Not running: move the slider to start it"
 msgstr "Nem aktív. Az indításhoz mozdítsd el a csúszkát."
 
-#: shell/src/ctl_settings.rs:858 shell/src/ctl_settings.rs:2124 shell/src/ctl_settings.rs:2125
+#: shell/src/ctl_settings.rs:858 shell/src/ctl_settings.rs:2133 shell/src/ctl_settings.rs:2134
 msgid "Performance"
 msgstr "Teljesítmény"
 
@@ -5102,7 +5102,7 @@ msgstr "Nagyobb processzorsebesség. Több hő és fogyasztás; összeomlás ut�
 msgid "Not available on this processor"
 msgstr "Ezen a processzoron nem érhető el"
 
-#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:965
+#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:966
 msgid "Processor"
 msgstr "Processzor"
 
@@ -5227,134 +5227,142 @@ msgid "New builds first, may have bugs"
 msgstr "Új verziók korai elérése, hibák előfordulhatnak"
 
 #: shell/src/ctl_settings.rs:952
+msgid "Administrator access in terminals"
+msgstr "Rendszergazdai hozzáférés a terminálokban"
+
+#: shell/src/ctl_settings.rs:952
+msgid "sudo works in terminal apps, with your password. They run outside the app sandbox and can also read your mail and messages"
+msgstr "A sudo működik a terminálalkalmazásokban, a jelszavaddal. Az alkalmazások védett környezetén kívül futnak, és a leveleidet és üzeneteidet is olvashatják"
+
+#: shell/src/ctl_settings.rs:953
 msgid "USB repair access"
 msgstr "USB-hozzáférés javításhoz"
 
-#: shell/src/ctl_settings.rs:952
+#: shell/src/ctl_settings.rs:953
 msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
 msgstr "Lehetővé teszi, hogy a Cheip OS fejlesztője saját kulcsával, USB-kábelen keresztül csatlakozzon a telefonhoz a javítás érdekében. A következő indítástól"
 
-#: shell/src/ctl_settings.rs:962
+#: shell/src/ctl_settings.rs:963
 msgid "This device"
 msgstr "Ez az eszköz"
 
-#: shell/src/ctl_settings.rs:963 shell/src/ctl_settings.rs:1610
+#: shell/src/ctl_settings.rs:964 shell/src/ctl_settings.rs:1611
 msgid "Device name"
 msgstr "Eszköznév"
 
-#: shell/src/ctl_settings.rs:964
+#: shell/src/ctl_settings.rs:965
 msgid "Model"
 msgstr "Modell"
 
-#: shell/src/ctl_settings.rs:965 shell/src/ctl_settings.rs:965
+#: shell/src/ctl_settings.rs:966 shell/src/ctl_settings.rs:966
 msgid "%1 cores, up to %2"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:965 shell/src/ctl_settings.rs:965
+#: shell/src/ctl_settings.rs:966 shell/src/ctl_settings.rs:966
 msgid "%1 cores"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:968
+#: shell/src/ctl_settings.rs:969
 msgid "Screen"
 msgstr "Kijelző"
 
-#: shell/src/ctl_settings.rs:969
+#: shell/src/ctl_settings.rs:970
 msgid "Software"
 msgstr "Szoftver"
 
-#: shell/src/ctl_settings.rs:970
+#: shell/src/ctl_settings.rs:971
 msgid "Cheip OS version"
 msgstr "Cheip OS verziója"
 
-#: shell/src/ctl_settings.rs:972
+#: shell/src/ctl_settings.rs:973
 msgid "Kernel"
 msgstr "Kernel"
 
-#: shell/src/ctl_settings.rs:973
+#: shell/src/ctl_settings.rs:974
 msgid "Build number"
 msgstr "Buildszám"
 
-#: shell/src/ctl_settings.rs:993
+#: shell/src/ctl_settings.rs:994
 msgid "1 app"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:993
+#: shell/src/ctl_settings.rs:994
 msgid "%1 apps"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1013
+#: shell/src/ctl_settings.rs:1014
 msgid "%1, the largest is %2 (%3)"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1034 shell/src/ctl_settings.rs:1052
+#: shell/src/ctl_settings.rs:1035 shell/src/ctl_settings.rs:1053
 msgid "Pictures, camera and videos"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1035 shell/src/ctl_settings.rs:1053
+#: shell/src/ctl_settings.rs:1036 shell/src/ctl_settings.rs:1054
 msgid "Songs and recordings"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1036 shell/src/ctl_settings.rs:1054
+#: shell/src/ctl_settings.rs:1037 shell/src/ctl_settings.rs:1055
 msgid "Documents and other files"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1037 shell/src/ctl_settings.rs:1055
+#: shell/src/ctl_settings.rs:1038 shell/src/ctl_settings.rs:1056
 msgid "The Downloads folder"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1039 shell/src/ctl_settings.rs:1056
+#: shell/src/ctl_settings.rs:1040 shell/src/ctl_settings.rs:1057
 msgid "The Android system images"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1043 shell/src/ctl_settings.rs:1057
+#: shell/src/ctl_settings.rs:1044 shell/src/ctl_settings.rs:1058
 msgid "Cheip OS, caches and app settings"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1050
+#: shell/src/ctl_settings.rs:1051
 msgid "6 apps, the largest is WhatsApp (412.0 MB)"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1051
+#: shell/src/ctl_settings.rs:1052
 msgid "Foot, Mousepad"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1096
+#: shell/src/ctl_settings.rs:1097
 msgid "%1 free"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1288
+#: shell/src/ctl_settings.rs:1289
 msgid "Start Android (open any Android app) to see and change what this app may use"
 msgstr "Indítsd el az Androidot egy Android-alkalmazás megnyitásával az engedélyek megtekintéséhez és módosításához"
 
-#: shell/src/ctl_settings.rs:1291
+#: shell/src/ctl_settings.rs:1292
 msgid "Reading from Android…"
 msgstr "Adatok beolvasása az Androidból…"
 
-#: shell/src/ctl_settings.rs:1304
+#: shell/src/ctl_settings.rs:1305
 msgid "Android did not answer. Open the app once and come back"
 msgstr "Az Android nem válaszolt. Nyisd meg az alkalmazást, majd térj vissza."
 
-#: shell/src/ctl_settings.rs:1392
+#: shell/src/ctl_settings.rs:1393
 msgid "Up to 32 letters"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1392
+#: shell/src/ctl_settings.rs:1393
 msgid "8 to 63 plain letters, numbers and signs"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1630
+#: shell/src/ctl_settings.rs:1631
 msgid "Wi-Fi did not come back: restart the phone"
 msgstr "A Wi-Fi nem állt helyre. Indítsd újra a telefont."
 
-#: shell/src/ctl_settings.rs:2124
+#: shell/src/ctl_settings.rs:2133
 msgid "CPU top speed: 1.96 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2125
+#: shell/src/ctl_settings.rs:2134
 msgid "CPU top speed: 1.82 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2127
+#: shell/src/ctl_settings.rs:2136
 msgid "RAM swap: 3 GB"
 msgstr ""
 
@@ -5362,35 +5370,35 @@ msgstr ""
 msgid "Screen lock: swipe"
 msgstr "Képernyőzár: csúsztatás"
 
-#: shell/src/ctl_settings.rs:1374
+#: shell/src/ctl_settings.rs:1375
 msgid "Android did not change it"
 msgstr "Az Android nem módosította a beállítást"
 
-#: shell/src/ctl_settings.rs:1411
+#: shell/src/ctl_settings.rs:1412
 msgid "Letters and numbers only"
 msgstr "Csak betűk és számok"
 
-#: shell/src/ctl_settings.rs:1619
+#: shell/src/ctl_settings.rs:1620
 msgid "Developer options are already on"
 msgstr "A fejlesztői beállítások már be vannak kapcsolva"
 
-#: shell/src/ctl_settings.rs:1623
+#: shell/src/ctl_settings.rs:1624
 msgid "Developer options are on, in Settings > System"
 msgstr "A fejlesztői beállítások bekapcsolva (Beállítások > Rendszer)"
 
-#: shell/src/ctl_settings.rs:1710
+#: shell/src/ctl_settings.rs:1711
 msgid "Saved Wi-Fi networks and paired devices forgotten"
 msgstr "Mentett Wi-Fi-hálózatok és párosított eszközök elfelejtve"
 
-#: shell/src/ctl_settings.rs:1724
+#: shell/src/ctl_settings.rs:1729
 msgid "App preferences reset, some apply after a restart"
 msgstr "Alkalmazásbeállítások visszaállítva. Egyesek újraindítás után lépnek életbe."
 
-#: shell/src/ctl_settings.rs:1738
+#: shell/src/ctl_settings.rs:1743
 msgid "All data erased"
 msgstr "Minden adat törölve"
 
-#: shell/src/ctl_settings.rs:1320
+#: shell/src/ctl_settings.rs:1321
 msgid "Cheip phone"
 msgstr "Cheip telefon"
 
