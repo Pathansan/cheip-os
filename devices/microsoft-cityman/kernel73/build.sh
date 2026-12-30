@@ -32,6 +32,15 @@ while read -r c; do
 done < /tmp/c | sort -u || true
 [ $bad = 0 ] || exit 1
 m vmlinuz.efi modules
+# A second device tree for trying USB host: the same, without the lines that
+# hold the port as a device (cheip.dtsi). The first one stays as it was
+S=arch/arm64/boot/dts/qcom/msm8994-msft-lumia-octagon-cityman.dts
+cp "$S" /tmp/cityman.dts
+sed -i -e '/^\tdr_mode = "peripheral";$/d' -e '/^\t\/delete-property\/ usb-role-switch;$/d' "$S"
+[ "$(wc -l < "$S")" = "$(($(wc -l < /tmp/cityman.dts) - 2))" ]
+rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.dtb
+cp "$DTB" /out/msm8994-msft-lumia-octagon-cityman-usbhost.dtb
+cp /tmp/cityman.dts "$S"; rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.dtb
 rm -rf /tmp/mod; m INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 modules_install >/dev/null
 cp -r /k/v4l2loopback /tmp/v4l2loopback; m M=/tmp/v4l2loopback modules
 m M=/tmp/v4l2loopback INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra modules_install >/dev/null
