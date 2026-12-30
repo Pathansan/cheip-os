@@ -778,6 +778,13 @@ case "${1:-}" in
 		[ -n "$X" ] || { echo "not a Store app: ${3:-}" >&2; exit 2; }
 		X=${X#+}
 		P=/run/cheip-linux-$3
+		# Cheip OS's own packages: from a repository of their own, tagged, so
+		# it can give these and nothing of the system's (column "repo")
+		PKG=${3:-}
+		OWN=$(awk -F '\t' -v pkg="$PKG" '
+			NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+			("repo" in col) && $col["package"] == pkg { print $col["repo"]; exit }
+		' /usr/share/cheip/linux-apps.tsv 2>/dev/null) || true
 		# progress for the shell; another install may be running: its turn comes
 		get() {
 			nice -n 10 apk --wait 600 add --progress-fd 3 "$@" 3>"$P.progress" >> "$P.log" 2>&1
@@ -785,9 +792,16 @@ case "${1:-}" in
 		case "${2:-}" in
 			add)
 				: > "$P.log"
+				if [ "$OWN" = cheip ]; then
+					cp /usr/share/cheip/cheip-apps.rsa.pub /etc/apk/keys/
+					grep -q '^@cheip ' /etc/apk/repositories ||
+						echo '@cheip https://github.com/Pathansan/cheip-os/releases/download/apps' >> /etc/apk/repositories
+					apk --wait 600 update >> "$P.log" 2>&1 || true
+					PKG="$3@cheip"
+				fi
 				for try in 1 2 3; do
 					# (one name for the extras: they leave with the app)
-					{ [ -z "$X" ] || get --virtual ".cheip-with-$3" $X; } && get "$3" && apk info -e "$3" >/dev/null && exit 0
+					{ [ -z "$X" ] || get --virtual ".cheip-with-$3" $X; } && get "$PKG" && apk info -e "$3" >/dev/null && exit 0
 					# no room: trying again would only fill the log
 					grep -q "No space left" "$P.log" && break
 					apk --wait 600 update >> "$P.log" 2>&1

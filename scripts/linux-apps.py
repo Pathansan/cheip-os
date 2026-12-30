@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTED = os.path.join(ROOT, "scripts", "linux-apps-tested.tsv")
 BASE = os.path.join(ROOT, "scripts", "linux-apps-base.txt")
 OUT = os.path.join(ROOT, "system", "linux-apps.tsv")
+OWN = os.path.join(ROOT, "scripts", "linux-apps-own.tsv")
 REPOS = ("main", "community", "testing")
 ARCHES = {"aarch64": "a", "armv7": "7", "x86": "8", "x86_64": "6"}
 CATALOG = "https://appstream.alpinelinux.org/data/edge/%s/Components-x86_64.xml.gz"
@@ -29,7 +30,7 @@ LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 # the languages Cheip OS speaks, as the catalogue writes them
 LANGS = {"hu": ("hu",), "it": ("it",), "pt": ("pt", "pt-PT", "pt-BR"), "ru": ("ru",)}
 COLUMNS = ["package", "app", "desktop", "component", "name", "category", "fit", "kind", "mb", "mem", "arches", "extra", "icon", "shots", "license", "summary"] \
-    + ["summary_" + l for l in LANGS] + ["about"]
+    + ["summary_" + l for l in LANGS] + ["about", "repo"]
 
 # Words of our own, for the apps whose catalogue text says too much or nothing
 OURS = {
@@ -244,6 +245,8 @@ def main():
         rows.append(r)
     first = {p: i for i, p in enumerate(FIRST)}
     rows.sort(key=lambda r: (first.get(r["package"], len(first)), r["fit"] != "2", r["name"].lower(), r["app"]))
+    own = [l.rstrip("\n").split("\t") for l in open(OWN, encoding="utf-8") if l.strip() and not l.startswith("#")]
+    rows += [dict(dict.fromkeys(COLUMNS, ""), **dict(zip(own[0], r))) for r in own[1:]]
     with open(OUT, "w", encoding="utf-8") as o:
         o.write("\t".join(COLUMNS) + "\n")
         for r in rows:
