@@ -357,6 +357,53 @@ fn main() {
         ctx.shot("contacts-message-pick");
         return;
     }
+    // CHEIP_ONLY=ps2: the games, one tapped, the settings, the menu in a game
+    if std::env::var("CHEIP_ONLY").map(|v| v == "ps2").unwrap_or(false) {
+        use cheip_shell::{Ps2, Ps2Game, Ps2Slot};
+        let games: Vec<Ps2Game> = ["Moon Racer", "Quiet Harbour: The Long Way Home", "Tin Soldiers", "Garden Golf", "Paper Planes"]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Ps2Game { title: (*t).into(), sub: "Europe  ·  1.9 GB".into(), letter: t[..1].into(), saved: if i == 1 { "30/12  21:40".into() } else { "".into() } })
+            .collect();
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        let p = ui.global::<Ps2>();
+        open("2048");
+        ctx.advance(1200);
+        shell.set_app_id("linux.armsx2-cheip".into());
+        ctx.advance(400);
+        ctx.shot("ps2-empty");
+        p.set_games(slint::ModelRc::new(slint::VecModel::from(games)));
+        ctx.advance(300);
+        ctx.shot("ps2-no-bios");
+        p.set_bios(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("scph10000.bin"), "scph39001.bin".into()])));
+        ctx.advance(300);
+        ctx.shot("ps2-games");
+        p.set_chosen(1);
+        ctx.advance(900);
+        ctx.shot("ps2-game");
+        p.set_chosen(-1);
+        ctx.advance(600);
+        p.set_tab(1);
+        ctx.advance(400);
+        ctx.shot("ps2-settings");
+        p.set_tab(0);
+        shell.set_wl_app(true);
+        shell.set_wl_full(true);
+        shell.set_wl_has_frame(true);
+        p.set_playing(true);
+        p.set_now("Quiet Harbour".into());
+        p.set_slots(slint::ModelRc::new(slint::VecModel::from(
+            (1..=5).map(|n| Ps2Slot { slot: n, used: n < 3, when: if n < 3 { "30/12  21:40".into() } else { "".into() } }).collect::<Vec<_>>(),
+        )));
+        ctx.advance(400);
+        p.set_menu(true);
+        ctx.advance(900);
+        ctx.shot("ps2-menu");
+        return;
+    }
+
     // CHEIP_ONLY=gamepad: the touch controller over a full-screen game, at
     // rest and with a stick, a button and the D-pad held
     if std::env::var("CHEIP_ONLY").map(|v| v == "gamepad").unwrap_or(false) {

@@ -338,12 +338,17 @@ pub fn touch(kind: i32, slot: i32, x: f32, y: f32) -> bool {
                 }
             }
         }
-        Some(out.iter().any(|(t, c, v)| (*t == EV_KEY && *v == 1) || (*t == EV_ABS && matches!(c, 2 | 5) && *v == 255)))
+        let menu = out.contains(&(EV_KEY, 0x13c, 1));
+        Some((out.iter().any(|(t, c, v)| (*t == EV_KEY && *v == 1) || (*t == EV_ABS && matches!(c, 2 | 5) && *v == 255)), menu))
     });
-    if pressed == Some(true) {
+    if let Some((true, menu)) = pressed {
         if let Some(ui) = crate::controller::ui_handle() {
             use slint::ComponentHandle;
             ui.global::<crate::Shell>().invoke_haptic();
+            // PlayStation 2 has a menu of the shell's own
+            if menu && ui.global::<crate::Ps2>().get_playing() {
+                ui.global::<crate::Ps2>().invoke_open_menu();
+            }
         }
     }
     pressed.is_some()
@@ -377,7 +382,17 @@ fn plug(on: bool) -> bool {
 pub fn app_opened(g: &crate::Shell, app: &str) {
     let able = crate::linux_apps::by_id(app).is_some_and(|a| a.full);
     g.set_pad_able(able);
-    g.set_pad_on(able && wanted(app) && plug(true));
+    g.set_pad_on(false);
+    if able {
+        // a moment later: the settings are held while an app opens
+        let app = app.to_string();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            use slint::ComponentHandle;
+            if let Some(ui) = crate::controller::ui_handle() {
+                ui.global::<crate::Shell>().set_pad_on(wanted(&app) && plug(true));
+            }
+        });
+    }
 }
 
 pub fn wire(ui: &crate::AppWindow) {

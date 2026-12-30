@@ -49,6 +49,7 @@ fn busy(ui: &AppWindow, st: &Shared) -> bool {
         || ui.global::<Files>().get_playing()
         || ui.global::<Sys>().get_update_progress() >= 0.0
         || crate::controller::kept_android()
+        || crate::ctl_browser::downloading()
         // guiding with the screen off still needs the GPS and the voice;
         // music, radio and Novagram calls play with the screen off too
         || ui.global::<Maps>().get_navigating()

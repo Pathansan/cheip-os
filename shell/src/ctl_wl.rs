@@ -848,7 +848,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             });
             if was_shown {
                 g.set_wl_has_frame(false);
-                if g.get_app_open() {
+                if g.get_app_open() && !crate::controller::ui_handle().is_some_and(|ui| crate::ctl_ps2::ended(&ui)) {
                     g.invoke_close_app();
                 }
             }
@@ -932,6 +932,10 @@ fn follow(pkg: String) {
 /// The shell opens `app`: show its window, start it if it isn't running
 pub fn open(ui: &AppWindow, app: &str, android: bool) {
     let g = ui.global::<Shell>();
+    // PlayStation 2: its games first, the emulator when one is chosen
+    if crate::ctl_ps2::takes(ui, app) {
+        return;
+    }
     if app == "browser" {
         crate::ctl_browser::connect();
         crate::ctl_browser::wake();
@@ -1016,7 +1020,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
                 return;
             }
             match &linux {
-                Some(argv) => spawn_app(app, &argv[0], &argv[1..], &socket),
+                Some(argv) => spawn_app(app, &argv[0], &[&argv[1..], &crate::ctl_ps2::args(app)].concat(), &socket),
                 None => spawn_app(app, prog, &[], &socket),
             }
         }
@@ -1140,7 +1144,7 @@ pub fn standby_enter(keep: &[String], keep_android: bool) {
     };
     let mut paused = STANDBY_PAUSED.lock().unwrap_or_else(|e| e.into_inner());
     for a in apps {
-        if keep.contains(&a) || paused.contains(&a) {
+        if keep.contains(&a) || paused.contains(&a) || (a == "browser" && crate::ctl_browser::downloading()) {
             continue;
         }
         pause_app(&a, true);
@@ -1661,7 +1665,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
                             }
                             return;
                         }
-                        if no_window && g.get_app_open() && g.get_app_id().as_str() == app_s {
+                        if no_window && g.get_app_open() && g.get_app_id().as_str() == app_s && !crate::ctl_ps2::ended(&ui) {
                             g.invoke_close_app();
                         }
                     });
@@ -1680,7 +1684,7 @@ static BG_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 
 /// An outside app in the background is paused (no CPU at all, no battery);
 /// it goes on exactly where it was when shown again
-fn pause_app(app: &str, stop: bool) {
+pub fn pause_app(app: &str, stop: bool) {
     let pids: Vec<u32> = PIDS.lock().map(|p| p.iter().filter(|(a, _)| a == app).map(|(_, pid)| *pid).collect()).unwrap_or_default();
     for pid in pids {
         let sig = if stop { "-STOP" } else { "-CONT" };
@@ -1692,6 +1696,18 @@ fn pause_app(app: &str, stop: bool) {
 /// The apps with a process of their own and their process group
 pub fn app_pids() -> Vec<(String, u32)> {
     PIDS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The program itself is asked to end, so it can save; not the sandbox
+/// around it, which takes the program down with it at once
+pub fn ask_to_quit(app: &str) {
+    let groups: Vec<i32> = app_pids().iter().filter(|(a, _)| a == app).map(|(_, p)| *p as i32).collect();
+    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+        if groups.contains(&unsafe { libc::getpgid(pid) }) && std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim() != "bwrap") {
+            unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+    }
 }
 
 pub fn kill_app(app: &str) {
@@ -1768,6 +1784,12 @@ fn pause_in_background(app: String) {
         })
     }
     if on_screen(&app) || crate::controller::standby_kept().contains(&app) {
+        return;
+    }
+    // paused, a download stopped too and the server hung up: a game of 1.9 GB
+    // ended at 800 MB. It is looked at again until the last one is in
+    if app == "browser" && crate::ctl_browser::downloading() {
+        slint::Timer::single_shot(std::time::Duration::from_secs(10), move || pause_in_background(app));
         return;
     }
     pause_app(&app, true);

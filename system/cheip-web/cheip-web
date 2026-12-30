@@ -1033,6 +1033,22 @@ class Engine(Gtk.ApplicationWindow):
             if dest.startswith("file://"):
                 dest = GLib.filename_from_uri(dest)[0]
             d.cheip_over = True
+            # the server hung up half way: WebKit calls that finished too, and
+            # the cut file looked whole until something tried to open it
+            r = d.get_response()
+            want = r.get_content_length() if r else 0
+            headers = r.get_http_headers() if r else None
+            packed = headers.get_one("Content-Encoding") if headers else None
+            have = os.path.getsize(dest) if dest and os.path.exists(dest) else 0
+            if dest and want > have and not packed:
+                part = dest + ".incomplete"
+                try:
+                    os.replace(dest, part)
+                except OSError:
+                    pass
+                mb = 1048576
+                self.send({"download": {"id": aid, "name": os.path.basename(dest), "failed": f"The connection ended at {have // mb} of {want // mb} MB. Download it again"}})
+                return
             if dest:
                 self.send({"download": {"id": aid, "name": os.path.basename(dest), "path": dest, "done": True}})
 
@@ -1041,6 +1057,8 @@ class Engine(Gtk.ApplicationWindow):
             d.cheip_over = True
             if "cancel" not in msg.lower():
                 self.send({"download": {"id": aid, "name": "", "failed": msg}})
+            else:
+                self.send({"download": {"id": aid, "name": "", "cancelled": True}})
 
         download.connect("decide-destination", destination)
         download.connect("finished", finished)

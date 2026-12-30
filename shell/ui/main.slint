@@ -1,6 +1,7 @@
 import { GamePad, PadSwitch } from "gamepad.slint";
+import { Ps2App, Ps2Menu } from "ps2.slint";
 import { Theme } from "theme.slint";
-import { Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
+import { Ps2, Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
 import { LockScreen, HomeScreen, ControlsPanel, SwitcherScreen } from "screens.slint";
 import { CalendarApp, NotesApp, CameraApp, WlView } from "apps.slint";
 import { PhoneApp, CallOverlay } from "phone.slint";
@@ -34,7 +35,7 @@ import { PickSheet } from "picker.slint";
 import { ShareSheet } from "share.slint";
 import { SimPinScreen } from "sim.slint";
 
-export { ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, WlLayer, PadKey, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
+export { ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, WlLayer, PadKey, Ps2, Ps2Game, Ps2Slot, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
 export { Setup, Calc, Kbd, Theme, Icons, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch }
 
 // System log: what the phone is doing (cores, clock, charger, USB, network, input)
@@ -208,7 +209,7 @@ export component AppWindow inherits Window {
     // few seconds; swiping it then goes home, as on Android
     property <bool> game-full: Shell.app-open && Shell.wl-app && Shell.wl-full;
     property <bool> bar-shown;
-    property <bool> pad-room: root.unlocked && root.awake && root.game-full && Shell.wl-has-frame && !root.kb-open && Shell.screen == ScreenId.home && !Shell.controls-open;
+    property <bool> pad-room: root.unlocked && root.awake && root.game-full && Shell.wl-has-frame && !root.kb-open && !Ps2.menu && Shell.screen == ScreenId.home && !Shell.controls-open;
     property <bool> pad-live: root.pad-room && Shell.pad-on;
     property <length> pad-w: root.width;
     property <length> pad-h: root.height;
@@ -412,6 +413,7 @@ export component AppWindow inherits Window {
             if Shell.app-id == "detox": DetoxApp { }
             if Shell.app-id == "2048": TwentyApp { }
             if Shell.app-id == "tower": TowerApp { }
+            if Shell.app-id == "linux.armsx2-cheip" && !Shell.wl-app: Ps2App { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }
@@ -555,6 +557,14 @@ export component AppWindow inherits Window {
             if (Shell.app-id == "mail" && MailG.reading) { MailG.close-reading(); return; }
             if (Shell.app-id == "store" && StoreG.updates-open) { StoreG.updates-open = false; return; }
             if (Shell.app-id == "store" && StoreG.query != "") { StoreG.search(""); return; }
+            if (Shell.app-id == "linux.armsx2-cheip" && !Shell.wl-app) {
+                if (Ps2.chosen >= 0) { Ps2.chosen = -1; return; }
+                if (Ps2.tab != 0) { Ps2.tab = 0; return; }
+            }
+            if (Shell.app-id == "linux.armsx2-cheip" && Shell.wl-app && Ps2.playing) {
+                if (Ps2.menu) { Ps2.resume(); } else { Ps2.open-menu(); }
+                return;
+            }
             if (Shell.wl-app && Shell.app-id != "browser") {
                 if (Shell.wl-kb) { Shell.wl-kb = false; } else { Shell.wl-back(); }
                 return;
@@ -767,6 +777,7 @@ export component AppWindow inherits Window {
         }
     }
 
+    if root.game-full && Ps2.playing && Shell.app-id == "linux.armsx2-cheip" && Shell.screen == ScreenId.home: Ps2Menu { width: root.width; height: root.height; }
     // The touch controller over a full-screen game, and its switch
     if root.pad-room && Shell.pad-on: GamePad { width: root.width; height: root.height; }
     if root.pad-room && Shell.pad-able: PadSwitch { x: (root.width - self.width) / 2; y: 0px; }

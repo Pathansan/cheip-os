@@ -44,6 +44,9 @@ pub mod ctl_browser {
         None
     }
     pub fn remove_shortcut(_id: &str) {}
+    pub fn downloading() -> bool {
+        false
+    }
 }
 #[cfg(feature = "native")]
 pub mod ctl_pick;
@@ -91,6 +94,8 @@ pub mod linux_apps;
 pub mod linux_pics;
 pub mod games;
 pub mod gamepad;
+#[cfg(feature = "native")]
+pub mod ctl_ps2;
 pub mod ctl_games;
 /// The hotspot and USB tethering (Settings > Network)
 #[cfg(feature = "native")]

@@ -204,7 +204,18 @@ pub fn connect() {
                 // one card in the shade per download: its progress while it
                 // runs, then where the file is
                 let name = d.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                let key = format!("web-dl-{}", d.get("id").and_then(|x| x.as_i64()).unwrap_or(0));
+                let id = d.get("id").and_then(|x| x.as_i64()).unwrap_or(0);
+                let key = format!("web-dl-{id}");
+                let over = ["failed", "cancelled"].iter().any(|k| d.get(k).is_some()) || d.get("done").and_then(|x| x.as_bool()).unwrap_or(false);
+                if let Ok(mut r) = RUNNING.lock() {
+                    r.retain(|x| *x != id);
+                    if !over {
+                        r.push(id);
+                    }
+                }
+                if d.get("cancelled").is_some() {
+                    continue;
+                }
                 if let Some(e) = d.get("failed").and_then(|x| x.as_str()) {
                     controller::work_notif(&key, "files", "Download failed", e, None);
                     controller::toast_any(&format!("Download failed: {e}"));
@@ -222,7 +233,19 @@ pub fn connect() {
             }
         }
         *CONN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if let Ok(mut r) = RUNNING.lock() {
+            r.clear();
+        }
     });
+}
+
+/// The downloads under way, by the browser's number for them
+static RUNNING: std::sync::Mutex<Vec<i64>> = std::sync::Mutex::new(Vec::new());
+
+/// The browser is downloading: it goes on when it leaves the screen, and the
+/// phone stays awake for it
+pub fn downloading() -> bool {
+    RUNNING.lock().map(|r| !r.is_empty()).unwrap_or(false)
 }
 
 fn apply(ui: &AppWindow, st: &Value) {
