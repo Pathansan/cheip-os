@@ -87,6 +87,24 @@ fn gpu_percent(before: &HashMap<String, u64>, now: &HashMap<String, u64>, second
     Some((ran as f32 / 1e9 / seconds * 100.0).min(100.0))
 }
 
+/// The graphics chip's clock in MHz: shown where the driver counts no busy
+/// time (msm on Adreno 4xx reports 0 ns even while it draws)
+fn gpu_mhz() -> Option<u32> {
+    std::fs::read_dir("/sys/class/devfreq").ok()?.flatten().find_map(|d| {
+        d.file_name().to_string_lossy().contains("gpu").then_some(())?;
+        std::fs::read_to_string(d.path().join("cur_freq")).ok()?.trim().parse::<u64>().ok().map(|hz| (hz / 1_000_000) as u32)
+    })
+}
+
+/// "GPU 40%" where the driver counts its time, else its clock
+fn gpu_text(percent: Option<f32>, counts: bool, mhz: Option<u32>) -> String {
+    match (percent, mhz) {
+        (Some(p), _) if counts => format!("GPU {p:.0}%"),
+        (_, Some(m)) => format!("GPU {m} MHz"),
+        _ => "GPU -".into(),
+    }
+}
+
 /// Battery temperature in °C (the kernel gives tenths)
 fn battery_temp() -> Option<f32> {
     std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().find_map(|d| {
@@ -98,13 +116,12 @@ fn battery_temp() -> Option<f32> {
     })
 }
 
-fn line(fps: f32, times: Option<(f32, f32)>, cpu: Option<f32>, gpu: Option<f32>, battery: Option<i32>, temp: Option<f32>) -> String {
+fn line(fps: f32, times: Option<(f32, f32)>, cpu: Option<f32>, gpu: &str, battery: Option<i32>, temp: Option<f32>) -> String {
     let pc = |v: Option<f32>| v.map(|v| format!("{v:.0}%")).unwrap_or_else(|| "-".into());
     let frame = times.map(|(mean, worst)| format!("{mean:.1} ms (max {worst:.0})")).unwrap_or_else(|| "-".into());
     format!(
-        "FPS {fps:.0}\nFrame {frame}\nCPU {}  GPU {}\nBattery {}  {}",
+        "FPS {fps:.0}\nFrame {frame}\nCPU {}  {gpu}\nBattery {}  {}",
         pc(cpu),
-        pc(gpu),
         battery.filter(|b| *b >= 0).map(|b| format!("{b}%")).unwrap_or_else(|| "-".into()),
         temp.map(|t| format!("{t:.1} °C")).unwrap_or_else(|| "-".into()),
     )
@@ -144,7 +161,10 @@ pub fn set(on: bool, show: fn(String)) {
                     _ => None,
                 };
                 let (fps, times) = frame_figures(&frames, seconds);
-                show(line(fps, times, busy, gpu_percent(&gpu, &gpu_now, seconds), crate::system::battery().map(|b| b.0), battery_temp()));
+                // a driver that counts has a time above zero for someone
+                let counts = gpu_now.values().any(|ns| *ns > 0);
+                let chip = gpu_text(gpu_percent(&gpu, &gpu_now, seconds), counts, gpu_mhz());
+                show(line(fps, times, busy, &chip, crate::system::battery().map(|b| b.0), battery_temp()));
                 (cpu, gpu) = (cpu_now, gpu_now);
             }
         });
@@ -180,6 +200,9 @@ mod tests {
 
     #[test]
     fn unknown_figures_are_a_dash() {
-        assert_eq!(line(60.0, None, Some(12.4), None, Some(-1), Some(31.25)), "FPS 60\nFrame -\nCPU 12%  GPU -\nBattery -  31.2 °C");
+        assert_eq!(line(60.0, None, Some(12.4), "GPU -", Some(-1), Some(31.25)), "FPS 60\nFrame -\nCPU 12%  GPU -\nBattery -  31.2 °C");
+        assert_eq!(gpu_text(Some(40.0), true, Some(630)), "GPU 40%");
+        assert_eq!(gpu_text(Some(0.0), false, Some(630)), "GPU 630 MHz");
+        assert_eq!(gpu_text(None, false, None), "GPU -");
     }
 }
