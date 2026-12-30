@@ -4606,6 +4606,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         let h24 = s.store.data.prefs.get("h24").map(|v| v == "1").unwrap_or(true);
         set_h24(h24);
         ui.global::<Sys>().set_h24_on(h24);
+        #[cfg(feature = "native")]
+        crate::ctl_wl::set_term_admin(s.store.data.prefs.get("term_admin").is_some_and(|v| v == "1"));
         let size = s.store.data.prefs.get("display_size").and_then(|v| v.parse().ok()).unwrap_or(1);
         // the saved display size, and whether this is a phone or a tablet
         apply_display_size(ui, size);
