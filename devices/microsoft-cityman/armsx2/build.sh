@@ -6,7 +6,7 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 RUN="libcurl4t64 libudev1 libdbus-1-3 libstdc++6 zlib1g libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
-	libxkbcommon0 libdecor-0-0 libegl1 libgles2 libgl1-mesa-dri libasound2t64 libpulse0 ca-certificates libdrm2 libexpat1 libzstd1"
+	libxkbcommon0 libdecor-0-0 libegl1 libgles2 libgl1-mesa-dri libasound2t64 libpulse0 ca-certificates libdrm2 libexpat1 libzstd1 mesa-vulkan-drivers"
 apt-get install -y -qq --no-install-recommends $RUN >/dev/null
 apt-mark showmanual > /tmp/before
 BUILD="build-essential meson ninja-build pkg-config python3-mako python3-yaml python3-packaging bison flex glslang-tools

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ARMSX2
+Comment=PS2 games (experimental)
+Exec=cheip-armsx2
+Icon=armsx2-cheip
+Categories=Game;Emulator;
+Terminal=false

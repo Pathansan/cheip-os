@@ -1,0 +1,34 @@
+# Contributor and maintainer: Pathansan
+pkgname=ppsspp-cheip
+pkgver=1.19.3
+pkgrel=0
+pkgdesc="PPSSPP (PSP emulator) with Vulkan, for Cheip OS"
+url="https://github.com/hrydgard/ppsspp"
+arch="aarch64"
+license="GPL-2.0-or-later"
+depends="vulkan-loader"
+makedepends="sdl2-dev sdl2_ttf-dev snappy-dev libzip-dev miniupnpc-dev mesa-dev libx11-dev libxext-dev fontconfig-dev
+	zstd-dev libpng-dev libdrm-dev libxcb-dev xcb-util-keysyms-dev libxshmfence-dev expat-dev wayland-dev spirv-tools-dev"
+options="!check !strip !fhs"
+source="cheip-ppsspp cheip.ppsspp.desktop"
+
+package() {
+	mkdir -p "$pkgdir" "$srcdir"/x
+	tar -C "$pkgdir" -xzf /in/ppsspp-vk.tar.gz
+	# PPSSPP's own menu entry and icons: ours, under names that do not collide
+	rm -rf "$pkgdir"/opt/ppsspp-vk/share/applications "$pkgdir"/opt/ppsspp-vk/share/icons
+	tar -C "$srcdir"/x -xzf /in/ppsspp-vk.tar.gz
+	for i in "$srcdir"/x/opt/ppsspp-vk/share/icons/hicolor/*/apps/ppsspp.png; do
+		s=${i%/apps/ppsspp.png}
+		install -Dm644 "$i" "$pkgdir"/usr/share/icons/hicolor/"${s##*/}"/apps/ppsspp-cheip.png
+	done
+	# the Adreno 4xx Vulkan driver, out of the way of the system's drivers
+	tar -C "$srcdir"/x -xzf /in/mesa-a4xx.tar.gz
+	install -Dm755 "$srcdir"/x/opt/mesa-a4xx/lib/libvulkan_freedreno.so "$pkgdir"/usr/lib/cheip-a4xx/libvulkan_freedreno.so
+	mkdir -p "$pkgdir"/usr/share/cheip/a4xx
+	echo '{ "file_format_version": "1.0.0", "ICD": { "library_path": "/usr/lib/cheip-a4xx/libvulkan_freedreno.so", "api_version": "1.3.0" } }' \
+		> "$pkgdir"/usr/share/cheip/a4xx/freedreno_icd.json
+	install -Dm755 "$srcdir"/cheip-ppsspp "$pkgdir"/usr/bin/cheip-ppsspp
+	install -Dm644 "$srcdir"/cheip.ppsspp.desktop "$pkgdir"/usr/share/applications/cheip.ppsspp.desktop
+}
+sha512sums="SKIP"

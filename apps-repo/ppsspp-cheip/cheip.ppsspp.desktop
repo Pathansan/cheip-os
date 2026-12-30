@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PPSSPP
+Comment=PSP games
+Exec=cheip-ppsspp %f
+Icon=ppsspp-cheip
+Categories=Game;Emulator;
+Terminal=false

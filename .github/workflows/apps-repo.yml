@@ -1,0 +1,49 @@
+# The Store's own packages (PPSSPP, ARMSX2) as a signed Alpine repository,
+# in the release "apps/aarch64". From the results of the build workflows.
+name: Apps repository (PPSSPP, ARMSX2)
+
+on:
+  push:
+    branches: ["gpu/adreno4xx-mesa"]
+    paths: ["apps-repo/**", ".github/workflows/apps-repo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  PPSSPP_RUN: "52641819844"
+  MESA_RUN: "52634071139"
+  ARMSX2_RUN: "52645148923"
+  ARMSX2_TAG: nightly-20261229
+  ARMSX2_SHA: 8fcbecf4a9a5ecaebf7ba8f19d0cb18b3682cc9c71e6bc468efa841f771db5ce
+
+jobs:
+  repo:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parts
+        run: |
+          mkdir -p in out key dl
+          for r in $PPSSPP_RUN $MESA_RUN $ARMSX2_RUN; do gh run download "$r" -D "dl/$r"; done
+          find dl -name '*.tar.gz' -exec cp {} in/ \;
+          gh release download "$ARMSX2_TAG" -R ARMSX2/ARMSX2 -p '*Linux-arm64-SDL-handheld.tar.zst' -O in/armsx2-app.tar.zst
+          echo "$ARMSX2_SHA  in/armsx2-app.tar.zst" | sha256sum -c -
+          ls -l in
+      - name: Packages
+        env:
+          KEY: ${{ secrets.CHEIP_APPS_KEY }}
+        run: |
+          (umask 077; printf '%s\n' "$KEY" > key/cheip-apps.rsa)
+          docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" -v "$PWD/key:/key" -v "$PWD/apps-repo:/k:ro" docker.io/library/alpine:edge sh /k/build.sh
+          sudo rm -rf key
+      - name: Release
+        run: |
+          T=apps/aarch64
+          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --title "Apps for Cheip OS (aarch64)" --notes "Packages the Cheip OS Store installs. PPSSPP 1.19.3 (GPL-2.0+, built by ppsspp-vk.yml from the upstream release) with the Adreno 4xx Vulkan driver from msm8994-mainline/android_external_mesa (MIT). ARMSX2 (GPL-3.0+, the upstream $ARMSX2_TAG build) in a Debian trixie folder. No games and no BIOS."
+          gh release upload $T out/apps/aarch64/* --clobber

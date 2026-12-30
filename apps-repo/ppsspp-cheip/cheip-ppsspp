@@ -1,0 +1,13 @@
+#!/bin/sh
+# PPSSPP on Cheip OS. First start: touch buttons on; on an Adreno 4xx phone
+# also Vulkan, with the driver that comes in this package. After that the
+# settings are the user's.
+export SDL_VIDEODRIVER=wayland SDL_AUDIODRIVER=alsa
+S=${XDG_CONFIG_HOME:-$HOME/.config}/ppsspp/PSP/SYSTEM
+G='[Control]\nShowTouchControls = True\n'
+if grep -qa 'qcom,adreno-4' /sys/firmware/devicetree/base/soc*/gpu@*/compatible 2>/dev/null; then
+	export VK_DRIVER_FILES=/usr/share/cheip/a4xx/freedreno_icd.json
+	G="[Graphics]\nGraphicsBackend = 3\n$G"
+fi
+[ -e "$S/ppsspp.ini" ] || { mkdir -p "$S" && printf "$G" > "$S/ppsspp.ini"; }
+exec /opt/ppsspp-vk/bin/PPSSPPSDL "$@"

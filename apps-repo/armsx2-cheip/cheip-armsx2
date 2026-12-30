@@ -1,0 +1,14 @@
+#!/bin/sh
+# ARMSX2 is built for glibc: it runs in the Debian system in /opt/armsx2/root,
+# with the phone's screen, sound, controllers and this app's own folder.
+if grep -qa 'qcom,adreno-4' /sys/firmware/devicetree/base/soc*/gpu@*/compatible 2>/dev/null; then
+	export VK_DRIVER_FILES=/opt/fd4vk/share/vulkan/icd.d/freedreno_icd.aarch64.json
+fi
+export SDL_AUDIODRIVER=alsa
+asound=
+[ -e /etc/asound.conf ] && asound="--ro-bind /etc/asound.conf /etc/asound.conf"
+exec bwrap --die-with-parent --ro-bind /opt/armsx2/root / --dev-bind /dev /dev --proc /proc --ro-bind /sys /sys \
+	--tmpfs /tmp --tmpfs /run --ro-bind-try /run/udev /run/udev --bind "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR" \
+	--ro-bind /opt/armsx2/app /app --bind "$HOME" /home --setenv HOME /home \
+	$asound --ro-bind-try /etc/alsa/conf.d /etc/alsa/conf.d \
+	/app/armsx2-sdl -bigpicture "$@"
