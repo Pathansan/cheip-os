@@ -1,7 +1,7 @@
 # Contributor and maintainer: Pathansan
 pkgname=armsx2-cheip
 pkgver=0.20261229
-pkgrel=0
+pkgrel=1
 pkgdesc="ARMSX2 (PS2 emulator, experimental), for Cheip OS"
 url="https://github.com/ARMSX2/ARMSX2"
 arch="aarch64"
@@ -15,13 +15,13 @@ package() {
 	r="$pkgdir"/opt/armsx2/root
 	mkdir -p "$r" "$pkgdir"/opt/armsx2/app
 	tar -C "$r" -xzf /in/armsx2-root.tar.gz --exclude='dev/*' --exclude=.dockerenv
-	tar --zstd -C "$pkgdir"/opt/armsx2/app --strip-components=1 -xf /in/armsx2-app.tar.zst
+	tar -C "$pkgdir"/opt/armsx2/app -xzf /in/armsx2-app.tar.gz
 	mkdir -p "$r"/app "$r"/home "$r"/etc/alsa/conf.d "$r"/run "$r"/tmp "$r"/dev
 	touch "$r"/etc/asound.conf
 	# read-only inside: no set-id programs, nothing anyone may write
 	find "$r" -type f -perm /6000 -exec chmod ug-s {} +
 	find "$r" -type d -perm -0002 -exec chmod 755 {} +
-	install -Dm644 "$pkgdir/opt/armsx2/app/resources/icons/AppIconLarge.png" "$pkgdir"/usr/share/pixmaps/armsx2-cheip.png
+	install -Dm644 "$pkgdir"/opt/armsx2/app/ARMSX2.png "$pkgdir"/usr/share/pixmaps/armsx2-cheip.png
 	install -Dm755 "$srcdir"/cheip-armsx2 "$pkgdir"/usr/bin/cheip-armsx2
 	install -Dm644 "$srcdir"/cheip.armsx2.desktop "$pkgdir"/usr/share/applications/cheip.armsx2.desktop
 }

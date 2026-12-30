@@ -17,7 +17,7 @@ env:
   MESA_RUN: "52634071139"
   ARMSX2_RUN: "52657290269"
   ARMSX2_TAG: nightly-20261229
-  ARMSX2_SHA: 8fcbecf4a9a5ecaebf7ba8f19d0cb18b3682cc9c71e6bc468efa841f771db5ce
+  ARMSX2_SHA: ee54d4771ce82eeb69398beb38bc0f64cbc0faf25a92451aa70866656f17e9af
 
 jobs:
   repo:
@@ -32,8 +32,19 @@ jobs:
           mkdir -p in out key dl
           for r in $PPSSPP_RUN $MESA_RUN $ARMSX2_RUN; do gh run download "$r" -D "dl/$r"; done
           find dl -name '*.tar.gz' -exec cp {} in/ \;
-          gh release download "$ARMSX2_TAG" -R ARMSX2/ARMSX2 -p '*Linux-arm64-SDL-handheld.tar.zst' -O in/armsx2-app.tar.zst
-          echo "$ARMSX2_SHA  in/armsx2-app.tar.zst" | sha256sum -c -
+          gh release download "$ARMSX2_TAG" -R ARMSX2/ARMSX2 -p '*Linux-arm64.AppImage' -O dl/armsx2.AppImage
+          echo "$ARMSX2_SHA  dl/armsx2.AppImage" | sha256sum -c -
+          # an AppImage is a program with a squashfs file system after it
+          command -v unsquashfs >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq squashfs-tools; }
+          off=$(python3 -I -c 'import struct,sys;h=open(sys.argv[1],"rb").read(64);o=struct.unpack_from("<Q",h,0x28)[0];s,n=struct.unpack_from("<HH",h,0x3a);print(o+s*n)' dl/armsx2.AppImage)
+          unsquashfs -q -n -o "$off" -d dl/app dl/armsx2.AppImage >/dev/null
+          tar -C dl/app -czf in/armsx2-app.tar.gz .
+      - name: Every library ARMSX2 asks for is there
+        run: |
+          docker import in/armsx2-root.tar.gz armroot
+          docker run --rm -v "$PWD/dl/app:/app:ro" armroot /bin/sh -c '
+            r=$(for f in /app/usr/bin/armsx2-qt /app/usr/plugins/platforms/libqwayland.so /app/usr/plugins/wayland-*/*.so; do ldd "$f"; done | grep "not found" | sort -u)
+            [ -z "$r" ] || { echo "$r"; exit 1; }'
           ls -l in
       - name: Packages
         env:
