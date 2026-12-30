@@ -83,6 +83,8 @@ pub fn layout(w: f32, h: f32) -> Vec<Item> {
     let (dx, y) = if w / u > 620.0 { (42.0, 306.0) } else { (40.0, 78.0) };
     put(w / 2.0 - dx * u, y, 68.0, 28.0, "SELECT", Does::Key(0x13a));
     put(w / 2.0 + dx * u, y, 68.0, 28.0, "START", Does::Key(0x13b));
+    // the emulator's own menu (the middle button of a real one)
+    put(w / 2.0, y - 38.0, 68.0, 28.0, "MENU", Does::Key(0x13c));
     v
 }
 
