@@ -467,8 +467,10 @@ export component AppWindow inherits Window {
     }
 
     // Bordo alto: i Controlli scendono seguendo il dito
-    // (no pull-down in Detox: notifications and tiles wait until it ends)
-    if root.unlocked && !Shell.controls-open && !DetoxG.active: TouchArea {
+    // (no pull-down in Detox: notifications and tiles wait until it ends.
+    // Nor over a full-screen game: its buttons up there got no touch. The
+    // swipe up from the bottom that shows the bars brings this back too)
+    if root.unlocked && !Shell.controls-open && !DetoxG.active && !root.immersive: TouchArea {
         y: 0; height: 28px;
         moved => {
             // Lite: no finger-following (each frame is a full redraw on one core), open at once
