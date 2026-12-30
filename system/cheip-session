@@ -35,15 +35,17 @@ fi
 
 
 # GTK apps on a phone: no minimize, maximize and close buttons in their
-# bars (the shell closes apps), for GTK 3 and GTK 4 alike
+# bars (the shell closes apps), for GTK 3 and GTK 4 alike. A bare ":" (nothing
+# left, nothing right), not an empty value: GNOME Console 51 reads past the
+# end of its list on an empty one and crashes at some starts
 for v in 3.0 4.0; do
 	f="$HOME/.config/gtk-$v/settings.ini"
-	if ! grep -q '^gtk-decoration-layout=$' "$f" 2>/dev/null; then
+	if ! grep -q '^gtk-decoration-layout=:$' "$f" 2>/dev/null; then
 		mkdir -p "${f%/*}"
 		if grep -q '^\[Settings\]' "$f" 2>/dev/null; then
-			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=' "$f"
+			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=:' "$f"
 		else
-			printf '[Settings]\ngtk-decoration-layout=\n' >> "$f"
+			printf '[Settings]\ngtk-decoration-layout=:\n' >> "$f"
 		fi
 	fi
 done
