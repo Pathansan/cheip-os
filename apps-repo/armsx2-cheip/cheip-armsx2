@@ -8,8 +8,18 @@ fi
 export SDL_AUDIODRIVER=alsa QT_QPA_PLATFORM=wayland
 asound=
 [ -e /etc/asound.conf ] && asound="--ro-bind /etc/asound.conf /etc/asound.conf"
+# --play GAME [SLOT]: straight into a game, from a saved place (the shell's own
+# pages choose it); anything else opens the emulator's pages
+if [ "$1" = --play ]; then
+	game=$2 slot=$3
+	set -- -batch -fullscreen
+	[ -n "$slot" ] && set -- "$@" -state "$slot"
+	set -- "$@" -- "$game"
+else
+	set -- -bigpicture "$@"
+fi
 exec bwrap --die-with-parent --ro-bind /opt/armsx2/root / --dev-bind /dev /dev --proc /proc --ro-bind /sys /sys \
 	--tmpfs /tmp --tmpfs /run --ro-bind-try /run/udev /run/udev --bind "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR" \
 	--ro-bind /opt/armsx2/app /app --bind "$HOME" /home --setenv HOME /home \
 	$asound --ro-bind-try /etc/alsa/conf.d /etc/alsa/conf.d \
-	/app/usr/bin/armsx2-qt -bigpicture "$@"
+	/app/usr/bin/armsx2-qt "$@"
