@@ -17,6 +17,41 @@ fn class_dirs(class: &str) -> Vec<PathBuf> {
     v
 }
 
+/// The level shown for the gauge's `cap`. A device that stops charging below
+/// the voltage its gauge calls full never reaches 100: its port says where it
+/// stops (CHEIP_BATTERY_FULL in /var/lib/cheip/shell.env), that is shown as
+/// 100 and the rest in proportion. Without it, or with a value that makes no
+/// sense, the gauge's own number
+fn shown_level(cap: i32, full: Option<i32>) -> i32 {
+    match full {
+        Some(f) if (80..100).contains(&f) && cap >= 0 => ((cap * 100 + f / 2) / f).min(100),
+        _ => cap,
+    }
+}
+
+fn battery_full() -> Option<i32> {
+    static FULL: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
+    *FULL.get_or_init(|| std::env::var("CHEIP_BATTERY_FULL").ok().and_then(|v| v.trim().parse().ok()))
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::shown_level;
+
+    #[test]
+    fn full_is_where_the_charge_stops() {
+        for (cap, shown) in [(0, 0), (1, 1), (15, 15), (50, 52), (96, 99), (97, 100), (98, 100), (100, 100)] {
+            assert_eq!(shown_level(cap, Some(97)), shown, "{cap}");
+        }
+        // it never goes the other way
+        assert!((0..100).all(|c| shown_level(c, Some(97)) <= shown_level(c + 1, Some(97))));
+        // nothing set, or nonsense: the gauge's number
+        for f in [None, Some(0), Some(-5), Some(79), Some(100), Some(300)] {
+            assert_eq!(shown_level(97, f), 97);
+        }
+    }
+}
+
 /// (percentuale, in carica)
 pub fn battery() -> Option<(i32, bool)> {
     for d in class_dirs("power_supply") {
@@ -24,7 +59,7 @@ pub fn battery() -> Option<(i32, bool)> {
             // smbb-bif on the Lumia is a Battery without capacity: fall through
             if let Some(cap) = read_trim(d.join("capacity")).and_then(|c| c.parse().ok()) {
                 let charging = read_trim(d.join("status")).as_deref() == Some("Charging");
-                return Some((cap, charging));
+                return Some((shown_level(cap, battery_full()), charging));
             }
         }
     }
