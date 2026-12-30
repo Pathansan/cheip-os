@@ -544,6 +544,8 @@ export component SettingsApp inherits Rectangle {
         SwitchItem { label: @tr("Low battery alert"); detail: @tr("A sound with the low battery warning"); on: Sys.snd-lowbat; toggled(v) => { Sys.pref("snd_lowbat", v ? 1 : 0); } }
         SwitchItem { label: @tr("Screen lock sound"); detail: @tr("Power key on and off"); on: Sys.snd-lock; toggled(v) => { Sys.pref("snd_lock", v ? 1 : 0); } }
         SwitchItem { label: @tr("Touch vibration"); detail: @tr("A light buzz on buttons and switches"); on: Sys.touch-vib; toggled(v) => { Sys.touch-vib = v; Sys.pref("touchvib", v ? 1 : 0); } }
+        // the same setting as in Keyboard: this is where people look for it
+        SwitchItem { label: @tr("Vibrate on keypress"); detail: @tr("A light tick on every key"); on: Sys.kbd-vibrate; toggled(v) => { Sys.pref("kbd_vibrate", v ? 1 : 0); } }
         GroupItem {
             last: true; height: 112px;
             Text { x: 20px; y: 14px; width: parent.width - 40px; overflow: elide; text: @tr("Vibration strength"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; }
