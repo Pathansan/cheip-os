@@ -10,7 +10,7 @@ RUN="libcurl4t64 libudev1 libdbus-1-3 libstdc++6 zlib1g libvulkan1 libwayland-cl
 apt-get install -y -qq --no-install-recommends $RUN >/dev/null
 apt-mark showmanual > /tmp/before
 BUILD="build-essential meson ninja-build pkg-config python3-mako python3-yaml python3-packaging bison flex glslang-tools
-	libdrm-dev libwayland-dev wayland-protocols libexpat1-dev zlib1g-dev libzstd-dev libelf-dev"
+	libdrm-dev libwayland-dev wayland-protocols libexpat1-dev zlib1g-dev libzstd-dev libelf-dev libarchive-dev libxml2-dev"
 apt-get install -y -qq --no-install-recommends $BUILD >/dev/null
 meson setup /b /src -Dc_args=-Dtypeof=__typeof__ --prefix=/opt/fd4vk --libdir=lib -Dbuildtype=release -Db_ndebug=true \
 	-Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-vk-a4xx=true -Dfreedreno-kmds=msm -Dplatforms=wayland \
