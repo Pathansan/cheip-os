@@ -100,6 +100,135 @@ fn parse(list: &'static str, arch: char) -> Vec<App> {
         .collect()
 }
 
+/// Apps installed from a terminal ("apk add") that the Store does not know:
+/// the packages asked for by name (/etc/apk/world) that bring a desktop file.
+/// What the system itself brought in is not asked for by name
+struct Own {
+    /// the desktop folder, apk's list of packages and the names asked for, as last read
+    at: Option<[Option<SystemTime>; 3]>,
+    apps: Vec<&'static App>,
+    /// every one ever made: an app that comes back uses its old entry
+    made: Vec<&'static App>,
+}
+
+static OWN: Mutex<Own> = Mutex::new(Own { at: None, apps: Vec::new(), made: Vec::new() });
+const WORLD: &str = "/etc/apk/world";
+
+fn apk_db() -> &'static str {
+    ["/usr/lib/apk/db/installed", "/lib/apk/db/installed"].into_iter().find(|p| Path::new(p).exists()).unwrap_or("/lib/apk/db/installed")
+}
+
+/// The package names in apk's world file, without versions and repository tags
+fn world_names(text: &str) -> HashSet<&str> {
+    text.split_whitespace().filter(|w| !w.starts_with(['!', '.'])).map(|w| w.split(['=', '<', '>', '~', '@']).next().unwrap_or(w)).collect()
+}
+
+/// (package, desktop file id) for each desktop file of the packages in `world`
+fn asked_for(world: &str, db: &str) -> Vec<(String, String)> {
+    let names = world_names(world);
+    let (mut pkg, mut here, mut out) = ("", false, Vec::new());
+    for l in db.lines() {
+        match l.split_once(':') {
+            Some(("P", p)) => (pkg, here) = (p, false),
+            Some(("F", d)) => here = d == "usr/share/applications",
+            Some(("R", f)) if here && names.contains(pkg) => {
+                if let Some(d) = f.strip_suffix(".desktop") {
+                    out.push((pkg.to_string(), d.to_string()));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// An app from its desktop file; None when it is not one to open from the home
+fn own_app(pkg: &str, desktop: &str, text: &str) -> Option<App> {
+    // the system's own, and the two the shell opens by itself
+    if ["cheip-", "postmarketos-", "device-"].iter().any(|p| pkg.starts_with(p)) || matches!(pkg, "waydroid" | "epiphany") {
+        return None;
+    }
+    // it goes into commands and folder names
+    if desktop.is_empty() || !desktop.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
+        return None;
+    }
+    let field = |k: &str| desktop_field(text, k).unwrap_or_default();
+    let yes = |k: &str| field(k).eq_ignore_ascii_case("true");
+    let only = field("OnlyShowIn");
+    if field("Type") != "Application" || field("Exec").is_empty() || yes("NoDisplay") || yes("Hidden") || yes("Terminal") || !(only.is_empty() || only.split(';').any(|d| d == "GNOME")) {
+        return None;
+    }
+    let keep = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let name = Some(field("Name")).filter(|n| !n.is_empty()).unwrap_or_else(|| desktop.to_string());
+    Some(App {
+        id: format!("own.{desktop}"),
+        pkg: keep(pkg.to_string()),
+        desktop: keep(desktop.to_string()),
+        component: "",
+        name: keep(name),
+        category: if field("Categories").split(';').any(|c| c == "Game") { "Games" } else { "Tools" },
+        phone: false,
+        hidden: true,
+        // never one of the terminals that may get administrator access
+        terminal: false,
+        full: false,
+        mb: 0,
+        mem: 0,
+        icon: "",
+        shots: Vec::new(),
+        license: "",
+        summary: "",
+        summaries: Vec::new(),
+        about: "",
+    })
+}
+
+fn own_times() -> [Option<SystemTime>; 3] {
+    [DESKTOP_FILES, apk_db(), WORLD].map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+}
+
+/// Packages came or went since the last look: three file dates, cheap
+pub fn changed() -> bool {
+    OWN.lock().unwrap_or_else(|e| e.into_inner()).at != Some(own_times())
+}
+
+/// Look for apps that came or went outside the Store. Reads apk's list of
+/// packages (megabytes): not for the interface thread
+pub fn look_again() {
+    let at = own_times();
+    let read = |p: &str| std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let found = asked_for(&read(WORLD), &read(apk_db()));
+    let mut own = OWN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut now = Vec::new();
+    for (pkg, desktop) in found {
+        if apps().iter().any(|a| a.desktop == desktop) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(Path::new(DESKTOP_FILES).join(format!("{desktop}.desktop"))) else { continue };
+        let Some(new) = own_app(&pkg, &desktop, &text) else { continue };
+        let a = match own.made.iter().copied().find(|a| a.id == new.id && a.name == new.name && a.pkg == new.pkg) {
+            Some(a) => a,
+            None => {
+                let a: &'static App = Box::leak(Box::new(new));
+                own.made.push(a);
+                a
+            }
+        };
+        now.push(a);
+    }
+    own.apps = now;
+    own.at = Some(at);
+}
+
+fn own_apps() -> Vec<&'static App> {
+    OWN.lock().unwrap_or_else(|e| e.into_inner()).apps.clone()
+}
+
+/// Installed from a terminal, not from the Store
+pub fn is_own(a: &App) -> bool {
+    a.id.starts_with("own.")
+}
+
 /// Every app known on this kind of processor, in the Store's order
 pub fn apps() -> &'static [App] {
     static APPS: OnceLock<Vec<App>> = OnceLock::new();
@@ -135,7 +264,7 @@ pub fn command_line(id: &str) -> bool {
 
 pub fn by_id(id: &str) -> Option<&'static App> {
     let id = id.strip_prefix("linux.")?;
-    apps().iter().find(|a| a.id == id)
+    apps().iter().find(|a| a.id == id).or_else(|| own_apps().into_iter().find(|a| a.id == id))
 }
 
 /// The desktop files on the phone, read again only when their folder changed
@@ -363,7 +492,7 @@ pub fn installed_pkgs() -> Vec<(String, String)> {
 pub fn installed_apps() -> Vec<&'static App> {
     // one look at the folder for the whole list
     let there = desktop_files();
-    apps().iter().filter(|a| there.contains(a.desktop) && installed(a)).collect()
+    apps().iter().chain(own_apps()).filter(|a| there.contains(a.desktop) && installed(a)).collect()
 }
 
 /// The Wayland app_id belongs to this Linux app
@@ -373,7 +502,9 @@ pub fn matches_app_id(app_id_lower: &str) -> Option<String> {
     }
     let is = |a: &App| installed(a) && app_id_lower == a.desktop.to_lowercase();
     let near = |a: &App| installed(a) && app_id_lower == a.pkg;
-    apps().iter().find(|a| is(a)).or_else(|| apps().iter().find(|a| near(a))).map(shell_id)
+    let own = own_apps();
+    let all = || apps().iter().chain(own.iter().copied());
+    all().find(|a| is(a)).or_else(|| all().find(|a| near(a))).map(shell_id)
 }
 
 pub fn progress_file(pkg: &str) -> PathBuf {
@@ -431,6 +562,24 @@ mod tests {
         assert!(offered(&v[0], 738) && !offered(&v[1], 738) && offered(&v[1], 3000));
         assert_eq!(parse(list, '7').len(), 1);
         assert!(v[0].phone && !v[0].terminal && !v[1].phone && v[1].terminal);
+    }
+
+    #[test]
+    fn apps_from_a_terminal() {
+        let world = "alpine-base\nmousepad\ngeany=2.0-r1 vlc@testing !nano .cheip-with-x\n";
+        let db = "C:x\nP:mousepad\nV:1\nF:usr/bin\nR:mousepad\nF:usr/share/applications\nR:org.xfce.mousepad.desktop\nR:notes.txt\n\n\
+            P:other\nF:usr/share/applications\nR:other.desktop\n\nP:geany\nF:usr/share/applications\nR:geany.desktop\nF:usr/share\nR:no.desktop\n";
+        let v = asked_for(world, db);
+        assert_eq!(v, [("mousepad".to_string(), "org.xfce.mousepad".to_string()), ("geany".into(), "geany".into())]);
+        assert!(world_names(world).contains("vlc") && !world_names(world).contains("nano"));
+        let t = "[Desktop Entry]\nType=Application\nName=Mousepad\nName[it]=Blocco\nExec=mousepad %F\nCategories=Utility;TerminalEmulator;\n";
+        let a = own_app("mousepad", "org.xfce.mousepad", t).unwrap();
+        assert_eq!((a.id.as_str(), a.name, a.pkg), ("own.org.xfce.mousepad", "Mousepad", "mousepad"));
+        assert!(is_own(&a) && !a.terminal);
+        for more in ["NoDisplay=true\n", "Terminal=true\n", "Hidden=true\n", "OnlyShowIn=KDE;\n"] {
+            assert!(own_app("x", "x", &format!("{t}{more}")).is_none(), "{more}");
+        }
+        assert!(own_app("waydroid", "Waydroid", t).is_none() && own_app("x", "a b", t).is_none());
     }
 
     #[test]

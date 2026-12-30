@@ -699,6 +699,11 @@ pub fn install_linux(a: &'static LinuxApp) {
 
 pub fn uninstall_linux(id: &str) {
     let Some(a) = linux_apps::by_id(id) else { return };
+    if linux_apps::is_own(a) {
+        // the helper removes only what the Store installs
+        controller::toast_any(&tr("Installed from the terminal, remove it there: apk del {}").replace("{}", a.pkg));
+        return;
+    }
     let (id, pkg, name) = (id.to_string(), a.pkg.to_string(), a.name.to_string());
     set_busy(&id, Some(("Removing…".into(), 1.0)));
     controller::toast_any(&format!("Removing {name}"));

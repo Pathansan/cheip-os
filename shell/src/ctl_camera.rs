@@ -56,10 +56,13 @@ fn on_frame(w: u32, h: u32, data: Vec<u8>) {
     });
 }
 
-/// Clockwise degrees for photos and videos: the sensor's turn, less the
-/// screen's when the phone is held on its side
+/// Clockwise degrees for the preview, photos and videos: the sensor's turn,
+/// less the screen's when the phone is held on its side. The front camera
+/// looks the other way, so for it the screen's turn is added: taken off, its
+/// picture was upside down on a phone held sideways
 fn total_rot(cam: &CamInfo, ui_rot: u32) -> u32 {
-    (cam.rotation + 360 - ui_rot % 360) % 360
+    let ui = ui_rot % 360;
+    (cam.rotation + if cam.front { ui } else { 360 - ui }) % 360
 }
 
 fn push_labels(ui: &AppWindow, s: &St) {
@@ -658,5 +661,18 @@ pub fn wire(ui: &AppWindow, live: bool) {
         let t = slint::Timer::default();
         t.start(slint::TimerMode::Repeated, Duration::from_millis(250), tick);
         TIMER.with(|x| *x.borrow_mut() = Some(t));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upright_however_the_phone_is_held() {
+        let cam = |front, rotation| CamInfo { id: String::new(), front, rotation, model: String::new(), max: (0, 0), dev: None };
+        let (rear, front) = (cam(false, 270), cam(true, 90));
+        assert_eq!([0, 90, 270].map(|ui| total_rot(&rear, ui)), [270, 180, 0]);
+        assert_eq!([0, 90, 270].map(|ui| total_rot(&front, ui)), [90, 180, 0]);
     }
 }

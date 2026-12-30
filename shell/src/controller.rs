@@ -2275,8 +2275,28 @@ pub fn set_demo_android(v: Vec<(String, String)>) {
 fn linux_icon(a: &crate::linux_apps::App) -> Option<PathBuf> {
     let i = crate::linux_apps::icon(a);
     #[cfg(feature = "native")]
-    let i = i.or_else(|| Some(crate::ctl_store::linux_icon_file(a)).filter(|p| p.exists()));
+    let i = i.or_else(|| (!crate::linux_apps::is_own(a)).then(|| crate::ctl_store::linux_icon_file(a)).filter(|p| p.exists()));
     i
+}
+
+/// Apps installed or removed in a terminal: the home follows
+fn follow_packages() {
+    static LOOKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::AcqRel;
+    if !crate::linux_apps::changed() || LOOKING.swap(true, AcqRel) {
+        return;
+    }
+    std::thread::spawn(|| {
+        crate::linux_apps::look_again();
+        LOOKING.store(false, std::sync::atomic::Ordering::Release);
+        let _ = slint::invoke_from_event_loop(|| {
+            if let (Some(ui), Some(st)) = (ui_handle(), shared()) {
+                if let Ok(s) = st.try_borrow() {
+                    push_apps(&ui, &s);
+                };
+            }
+        });
+    });
 }
 
 /// Tutte le app: (id, nome, android, icona)
@@ -4826,7 +4846,10 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     let hw = slint::Timer::default();
     let w = ui.as_weak();
     let live = st.borrow().live;
-    if live { start_hw_thread(); }
+    if live {
+        start_hw_thread();
+        follow_packages();
+    }
     if live { hw.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(5), move || {
         if let Some(ui) = w.upgrade() {
             thread_local! { static HW_OFF: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
@@ -4834,6 +4857,9 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                 return;
             }
             push_hw(&ui);
+            if !ui.global::<Shell>().get_screen_off() {
+                follow_packages();
+            }
         }
     }); }
     let plug = slint::Timer::default();
