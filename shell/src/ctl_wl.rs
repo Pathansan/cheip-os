@@ -527,7 +527,11 @@ pub fn start(ui: &AppWindow) {
                 });
             }
         }
-        if HOOK_ALIVE.with(|h| h.get()) {
+        // a tap given back by the gesture strip (tap-through) is no finger the
+        // hook knows: its press went to the app and its release never did, so
+        // the button under the strip took it for a long press
+        let given_back = crate::controller::ui_handle().is_some_and(|ui| ui.global::<Shell>().get_gbar_pass());
+        if HOOK_ALIVE.with(|h| h.get()) && !given_back {
             // every finger comes from the hook: the TouchArea only says that
             // a touch began on the app, and where the app sits on screen
             if kind == 0 {
