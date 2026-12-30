@@ -269,9 +269,12 @@ fn allowed(ui: &AppWindow) -> bool {
         && matches!(sh.get_screen(), crate::ScreenId::Home | crate::ScreenId::Lock | crate::ScreenId::Switcher)
 }
 
-/// Turned by hand (the viewers' rotate button): wins over the sensor until
-/// the app closes. u32::MAX = not set
+/// Turned by hand (the viewers' rotate button, a full-screen video): wins over
+/// the sensor until the phone is held another way or the screen goes off.
+/// u32::MAX = not set
 static MANUAL: AtomicU32 = AtomicU32::new(u32::MAX);
+/// What the sensor said when the screen was turned by hand
+static HELD: AtomicU32 = AtomicU32::new(0);
 
 /// Called often on the UI thread: follow the sensor when allowed
 fn tick() {
@@ -279,9 +282,14 @@ fn tick() {
     let on = ui.global::<Sys>().get_auto_rotate();
     SCREEN_ON.store(!ui.global::<Shell>().get_screen_off(), Ordering::Relaxed);
     let ok = allowed(&ui);
-    let manual = MANUAL.load(Ordering::Relaxed);
+    let mut manual = MANUAL.load(Ordering::Relaxed);
+    if manual != u32::MAX && on && WANTED.load(Ordering::Relaxed) != HELD.load(Ordering::Relaxed) {
+        // the phone was turned since: the sensor again
+        MANUAL.store(u32::MAX, Ordering::Relaxed);
+        manual = u32::MAX;
+    }
     if manual != u32::MAX && !ok {
-        // the app closed: upright again, the hand turn is over
+        // the screen went off: upright again, the hand turn is over
         MANUAL.store(u32::MAX, Ordering::Relaxed);
         if !on {
             TIMER.with(|t| *t.borrow_mut() = None);
@@ -300,6 +308,7 @@ pub fn current() -> u32 {
 pub fn rotate_by_hand(ui: &AppWindow) {
     let now = NOW.with(|n| n.get());
     let next = if now == 0 { 90 } else { 0 };
+    HELD.store(WANTED.load(Ordering::Relaxed), Ordering::Relaxed);
     MANUAL.store(next, Ordering::Relaxed);
     turn(ui, next);
     // the tick that ends it when the app closes, also with auto-rotate off
@@ -315,6 +324,8 @@ pub fn rotate_by_hand(ui: &AppWindow) {
 
 /// Switch auto-rotate on or off (quick settings tile, Display settings)
 pub fn set(ui: &AppWindow, on: bool) {
+    // switching it ends a hand turn
+    MANUAL.store(u32::MAX, Ordering::Relaxed);
     ui.global::<Sys>().set_auto_rotate(on);
     remember("autorotate", if on { "1" } else { "0" }.into());
     apply(ui, on);
