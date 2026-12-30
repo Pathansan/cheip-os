@@ -318,7 +318,7 @@ export component Keyboard inherits Rectangle {
         // way back to the letters
         if Kbd.emoji-open: HorizontalLayout {
             height: root.bar-h;
-            for e[i] in ["", "😀", "👋", "🐻", "🍔", "🚗", "⚽", "💡", "❤️", "🏁"]: EmojiTab { group: i; emoji: e; }
+            for e[i] in ["", "😀", "👋", "🐻", "🍔", "🚗", "⚽", "💡", "🔣", "🏁"]: EmojiTab { group: i; emoji: e; }
         }
         if Kbd.emoji-open: ListView {
             height: 3 * root.key-h + 2 * root.gap;

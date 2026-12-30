@@ -2026,6 +2026,26 @@ impl State {
                 if let Some(w) = id.and_then(|id| self.wins.iter_mut().find(|w| w.id == id)) {
                     w.dirty = true;
                 }
+                // GPU buffers too: "the picture you have" is one the shell no
+                // longer has. A terminal draws nothing by itself when it comes
+                // back, and stayed an empty page until the first touch
+                if let Some(w) = id.and_then(|id| self.wins.iter().find(|w| w.id == id)) {
+                    for (root, _) in self.roots(w) {
+                        with_surface_tree_upward(
+                            &root,
+                            (),
+                            |_, _, _| TraversalAction::DoChildren(()),
+                            |_, st, _| {
+                                if let Some(slot) = st.data_map.get::<Mutex<Option<SurfaceDma>>>() {
+                                    if let Some(d) = slot.lock().unwrap().as_mut() {
+                                        d.fresh = true;
+                                    }
+                                }
+                            },
+                            |_, _, _| true,
+                        );
+                    }
+                }
             }
         }
     }
