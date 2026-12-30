@@ -131,6 +131,8 @@ pub enum ToUi {
     /// the buffer type the shell's image takes (no copy on the UI side)
     Frame { id: u32, buf: slint::SharedPixelBuffer<slint::Rgba8Pixel> },
     Closed { id: u32 },
+    /// The window asked for the whole screen, or gave it back
+    Fullscreen { id: u32, on: bool },
     /// The app wants text (a field got focus) or not any more
     Keyboard(bool),
     /// Whether the app on the screen says when it wants text at all: one that
@@ -707,13 +709,19 @@ impl XdgShellHandler for State {
         self.fresh.push(Fresh { top: surface, over: None });
     }
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _: Option<wl_output::WlOutput>) {
-        // it has all the room there is already: told so, it hides its bars
+        // told so it hides its bars, and the shell hides its own
         surface.with_pending_state(|s| s.states.set(xdg_toplevel::State::Fullscreen));
         answer(&surface);
+        if let Some(id) = self.wins.iter().find(|w| w.top == surface).map(|w| w.id) {
+            (self.ui)(ToUi::Fullscreen { id, on: true });
+        }
     }
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         surface.with_pending_state(|s| s.states.unset(xdg_toplevel::State::Fullscreen));
         answer(&surface);
+        if let Some(id) = self.wins.iter().find(|w| w.top == surface).map(|w| w.id) {
+            (self.ui)(ToUi::Fullscreen { id, on: false });
+        }
     }
     // every window is maximized already
     fn maximize_request(&mut self, surface: ToplevelSurface) {
@@ -1497,11 +1505,15 @@ impl State {
                 self.next_id += 1;
                 self.next_id
             });
+            // many games ask before their first picture, when there is no
+            // window to tell the shell about yet
+            let full = top.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen));
             self.wins.push(Win { id, top, title: String::new(), dirty: true, under: Vec::new(), group, ended, app_id: app_id.clone() });
             self.focus(surface.clone());
             if old.is_none() {
                 (self.ui)(ToUi::Opened { id, app_id, title, pid });
             }
+            (self.ui)(ToUi::Fullscreen { id, on: full });
             return;
         }
         if with_states(surface, |s| picture_size(s).is_none()) {

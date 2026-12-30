@@ -49,6 +49,8 @@ struct Wl {
     handle: Option<wl::Handle>,
     /// shell app id -> compositor window id
     windows: HashMap<String, u32>,
+    /// windows that asked for the whole screen
+    full: std::collections::HashSet<u32>,
     /// window -> the process that drew it
     pids: HashMap<u32, i32>,
     /// launched, window not there yet
@@ -616,6 +618,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             }
             if show {
                 send(ToWl::Show(Some(id)));
+                whole_screen(&g);
             } else if WL.with(|w| w.borrow().windows.get("browser") == Some(&id)) {
                 // the browser in standby: paused once its window is up
                 std::thread::spawn(|| {
@@ -757,6 +760,17 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             frame_taken(visible && !same);
         }
         ToUi::Title { .. } => {}
+        ToUi::Fullscreen { id, on } => {
+            WL.with(|w| {
+                let full = &mut w.borrow_mut().full;
+                if on {
+                    full.insert(id);
+                } else {
+                    full.remove(&id);
+                }
+            });
+            whole_screen(&g);
+        }
         // a text field in the app got focus: the keyboard opens by itself
         // Only after a tap in the app: a page that puts the cursor in a field
         // by itself (YouTube, search pages) opened the keyboard over half the
@@ -820,6 +834,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                 let mut w = w.borrow_mut();
                 w.windows.retain(|_, v| *v != id);
                 w.pids.remove(&id);
+                w.full.remove(&id);
                 if w.shown == Some(id) {
                     w.shown = None;
                     was_shown = true;
@@ -833,6 +848,20 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             }
         }
     }
+}
+
+/// The app in front takes the whole screen: its window asked for it, or it
+/// is one of the Store's games that does not ask
+fn whole_screen(g: &Shell) {
+    let app = g.get_app_id();
+    // only Linux apps are taken at their word: Android's windows ask as a
+    // matter of course, and the browser says so itself (WebG.full)
+    let asked = app.starts_with("linux.")
+        && WL.with(|w| {
+            let w = w.borrow();
+            w.shown.is_some_and(|id| w.full.contains(&id) && w.windows.get(app.as_str()) == Some(&id))
+        });
+    g.set_wl_full(asked || crate::linux_apps::by_id(&app).is_some_and(|a| a.full));
 }
 
 /// The app a window's process belongs to: one the shell started, or something
@@ -955,6 +984,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
             BG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             WL.with(|w| w.borrow_mut().shown = Some(id));
             send(ToWl::Show(Some(id)));
+            whole_screen(&g);
         }
         None => {
             // 0.6.24: a browser started in standby and paused before its
