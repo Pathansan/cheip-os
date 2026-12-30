@@ -136,7 +136,9 @@ pub fn status_from(kv: &HashMap<String, String>) -> Status {
         tech: get("modem.generic.access-technologies.value[1]"),
         lock: {
             let l = get("modem.generic.unlock-required");
-            if l == "none" { String::new() } else { l }
+            // PIN2 and PUK2 guard a few extras of the card, not its use: a
+            // SIM asking for them is ready
+            if matches!(l.as_str(), "none" | "sim-pin2" | "sim-puk2") { String::new() } else { l }
         },
         retries: (1..=6)
             .filter_map(|i| kv.get(&format!("modem.generic.unlock-retries.value[{i}]")))
@@ -483,6 +485,13 @@ mod tests {
 modem.generic.signal-quality.value           : 67
 modem.generic.access-technologies.value[1]   : lte
 modem.3gpp.operator-name                     : TIM";
+
+    #[test]
+    fn a_second_pin_is_no_lock() {
+        let lock = |l: &str| status_from(&parse_kv(&format!("modem.generic.unlock-required : {l}\n"))).lock;
+        assert_eq!(lock("sim-pin2"), "");
+        assert_eq!(lock("sim-pin"), "sim-pin");
+    }
 
     #[test]
     fn announcements_are_told_apart() {

@@ -1762,7 +1762,14 @@ fn plug_changed(ui: &AppWindow, ch: bool) {
                 play_system(crate::feedback::Sound::Unplug, s.get_volume().max(0.3));
             }
         }
-        if PREV_CHARGING.with(|p| p.replace(Some(ch))) == Some(false) && ch {
+        // a charger near full or a loose cable drops out for a second or two:
+        // back that soon is not a new plug
+        thread_local!(static GONE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+        if prev == Some(true) && !ch {
+            GONE.with(|g| g.set(Some(std::time::Instant::now())));
+        }
+        let blip = GONE.with(|g| g.get()).is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(5));
+        if PREV_CHARGING.with(|p| p.replace(Some(ch))) == Some(false) && ch && !blip {
             // Always a buzz, so the plug is felt even in silent mode
             crate::feedback::vibrate(150);
             if s.get_snd_charge() && s.get_ringer() == 0 && HAS_AUDIO.with(|a| a.get()) {
