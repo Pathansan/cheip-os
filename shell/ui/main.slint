@@ -558,36 +558,36 @@ export component AppWindow inherits Window {
     property <bool> back-right;
     property <bool> back-held;
     // far enough: letting go now goes back
-    property <bool> back-ready: root.back-pull > 70px;
+    property <bool> back-ready: rotwrap.back-pull > 70px;
     changed back-ready => { if (self.back-ready && Sys.back-arrow) { Shell.haptic(); } }
     if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
-        moved => { root.back-right = false; root.back-held = true; root.back-at = self.y + self.pressed-y; root.back-pull = max(0px, self.mouse-x - self.pressed-x); }
+        moved => { rotwrap.back-right = false; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.mouse-x - self.pressed-x); }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { rotwrap.go-back(); }
-            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { root.back-held = false; root.back-pull = 0px; }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.back-held = false; rotwrap.back-pull = 0px; }
         }
     }
     if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
-        moved => { root.back-right = true; root.back-held = true; root.back-at = self.y + self.pressed-y; root.back-pull = max(0px, self.pressed-x - self.mouse-x); }
+        moved => { rotwrap.back-right = true; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.pressed-x - self.mouse-x); }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { rotwrap.go-back(); }
-            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { root.back-held = false; root.back-pull = 0px; }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.back-held = false; rotwrap.back-pull = 0px; }
         }
     }
-    if Sys.back-arrow && root.back-pull > 6px: Rectangle {
-        property <length> out: min(44px, root.back-pull * 0.6);
-        property <length> tall: root.back-ready ? 56px : 48px;
-        x: root.back-right ? root.width - self.out : 0px;
-        y: root.back-at - self.tall / 2;
-        width: self.out; height: self.tall;
+    if Sys.back-arrow && rotwrap.back-pull > 6px: Rectangle {
+        property <length> reach: min(44px, rotwrap.back-pull * 0.6);
+        property <length> tall: rotwrap.back-ready ? 56px : 48px;
+        x: rotwrap.back-right ? root.width - self.reach : 0px;
+        y: rotwrap.back-at - self.tall / 2;
+        width: self.reach; height: self.tall;
         border-radius: min(self.width, self.height) / 2;
-        background: root.back-ready ? Theme.primary : Theme.surface-bright;
+        background: rotwrap.back-ready ? Theme.primary : Theme.surface-bright;
         clip: true;
         Icon {
             d: Icons.back; size: 22px;
-            tint: root.back-ready ? Theme.on-primary : Theme.on-surface;
+            tint: rotwrap.back-ready ? Theme.on-primary : Theme.on-surface;
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             opacity: min(1, parent.width / 30px);
         }
