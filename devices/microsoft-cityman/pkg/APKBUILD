@@ -1,12 +1,12 @@
 # Device settings for Cheip OS on the Microsoft Lumia 950 XL. No vendor files.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=24
+pkgrel=25
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="alsa-utils !alsa-plugins-pulse bluez bluez-btmgmt cheip-gst-v4l2-cityman cheip-modemmanager-cityman cheip-shell e2fsprogs-extra font-noto-arabic font-noto-bengali font-noto-devanagari font-noto-emoji font-noto-gujarati font-noto-gurmukhi font-noto-tamil font-noto-telugu kmod gst-plugins-good libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc pulseaudio pulseaudio-alsa pulseaudio-utils py3-gobject3 python3 rmtfs"
+depends="alsa-utils !alsa-plugins-pulse bluez bluez-btmgmt cheip-gst-v4l2-cityman cheip-modemmanager-cityman cheip-shell clatd iproute2-minimal nftables tayga e2fsprogs-extra font-noto-arabic font-noto-bengali font-noto-devanagari font-noto-emoji font-noto-gujarati font-noto-gurmukhi font-noto-tamil font-noto-telugu kmod gst-plugins-good libcamera-gstreamer libcamera-ipa libqmi modemmanager openrc pulseaudio pulseaudio-alsa pulseaudio-utils py3-gobject3 python3 rmtfs"
 makedepends="alsa-lib-dev linux-headers"
 options="!check"
 source="
@@ -20,6 +20,7 @@ source="
 	cityman-ath10k.conf
 	cityman-gpu.conf
 	cityman-wifi.conf
+	50-cityman-clat
 	cityman-update.json
 	cityman-updates-off
 	60-cityman.conf
@@ -74,6 +75,7 @@ package() {
 	install -Dm755 "$srcdir"/cheip-sleep "$pkgdir"/usr/libexec/cheip/cheip-sleep
 	install -Dm644 -t "$pkgdir"/etc/modprobe.d "$srcdir"/cityman-adsp.conf "$srcdir"/cityman-ath10k.conf "$srcdir"/cityman-gpu.conf
 	install -Dm644 "$srcdir"/cityman-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/cityman-wifi.conf
+	install -Dm755 "$srcdir"/50-cityman-clat "$pkgdir"/etc/NetworkManager/dispatcher.d/50-cityman-clat
 	install -Dm644 "$srcdir"/60-cityman.conf "$pkgdir"/etc/alsa/conf.d/60-cityman.conf
 	install -Dm644 "$srcdir"/cityman-phone-sound.pa "$pkgdir"/etc/pulse/default.pa.d/cityman.pa
 	install -Dm644 -t "$pkgdir"/etc/udev/rules.d "$srcdir"/61-cityman-flash.rules "$srcdir"/62-cityman-still.rules "$srcdir"/63-cityman-cpp.rules "$srcdir"/64-cityman-light.rules

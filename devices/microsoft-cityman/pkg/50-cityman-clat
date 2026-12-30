@@ -1,0 +1,56 @@
+#!/bin/sh
+# Lumia 950 XL: IPv4 over an IPv6-only mobile network (464XLAT). The network
+# translates (NAT64); clatd gives the phone an IPv4 address of its own for the
+# apps that need one. NetworkManager's own CLAT wants router adverts, which a
+# mobile link does not send. The IPv4 route has a high metric: Wi-Fi wins.
+case "$DEVICE_IFACE" in wwan*) ;; *) exit 0 ;; esac
+case "$2" in up|down) ;; *) exit 0 ;; esac
+
+# stopping: clatd ignores signals while it runs, it tidies up when tayga ends
+P=/run/cityman-clat.pid
+if [ -e "$P" ]; then
+	C=$(cat "$P")
+	# no translator yet: clatd is still looking around and can just be ended
+	pkill -INT -P "$C" -x tayga 2>/dev/null || kill "$C" 2>/dev/null
+	for i in 1 2 3 4 5 6 7 8; do kill -0 "$C" 2>/dev/null || break; sleep 1; done
+	kill -9 "$C" 2>/dev/null
+	rm -f "$P"
+fi
+[ "$2" = up ] || exit 0
+
+I=$DEVICE_IP_IFACE
+ip -4 -o addr show dev "$I" scope global | grep -q . && exit 0
+# an address of its own in the block the network gave the phone
+V6=$(ip -6 -o addr show dev "$I" scope global | python3 -I -c '
+import ipaddress, re, sys
+m = re.search(r"inet6 (\S+)/64", sys.stdin.read())
+if m: print(ipaddress.IPv6Address((int(ipaddress.IPv6Address(m.group(1))) >> 64 << 64) | 0xc1a7c1a7c1a7c1a7))')
+[ -n "$V6" ] || exit 0
+# Where the translator is: the carrier's name servers give ipv4only.arpa (an
+# IPv4-only name, RFC 7050) an address inside it. Asked over the mobile link:
+# with Wi-Fi up they would not be reached
+PREFIX=$(python3 -I - "$I" $IP6_NAMESERVERS <<'PY'
+import ipaddress, socket, sys
+q = b'\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x08ipv4only\x04arpa\x00\x00\x1c\x00\x01'
+for server in sys.argv[2:]:
+    try:
+        s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+        s.settimeout(5)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, sys.argv[1].encode())
+        s.sendto(q, (server, 53))
+        r = s.recv(1500)
+    except OSError:
+        continue
+    for last in (b'\xc0\x00\x00\xaa', b'\xc0\x00\x00\xab'):
+        k = r.find(last)
+        if k >= 12:
+            print(ipaddress.IPv6Address(r[k - 12:k] + bytes(4)).compressed + '/96')
+            sys.exit()
+PY
+)
+[ -n "$PREFIX" ] || exit 0
+
+start-stop-daemon -S -b -m -p "$P" -1 /var/log/cityman-clat.log -2 /var/log/cityman-clat.log -x /usr/bin/perl -- -w /usr/sbin/clatd \
+	plat-dev="$I" clat-v6-addr="$V6" plat-prefix="$PREFIX" v4-conncheck-enable=0 \
+	script-up='ip -6 route add "$plat_prefix" dev "$plat_dev" metric 100' \
+	script-down='ip -6 route del "$plat_prefix" dev "$plat_dev" metric 100'
