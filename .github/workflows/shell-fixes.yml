@@ -4,7 +4,7 @@ name: Shell fixes (aarch64 build, tests, pictures)
 # Artifacts only: nothing is released.
 on:
   push:
-    branches: [shell-fixes, align/upstream-main, feature/admin-terminal]
+    branches: [shell-fixes, align/upstream-main, "feature/**"]
   workflow_dispatch:
 
 permissions:
