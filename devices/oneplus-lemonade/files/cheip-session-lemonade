@@ -47,12 +47,12 @@ export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-3}"
 # Phone-friendly GTK 3/4 apps: hide desktop minimize/maximize/close buttons
 for v in 3.0 4.0; do
 	f="$HOME/.config/gtk-$v/settings.ini"
-	if ! grep -q '^gtk-decoration-layout=$' "$f" 2>/dev/null; then
+	if ! grep -q '^gtk-decoration-layout=:$' "$f" 2>/dev/null; then
 		mkdir -p "${f%/*}"
 		if grep -q '^\[Settings\]' "$f" 2>/dev/null; then
-			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=' "$f"
+			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=:' "$f"
 		else
-			printf '[Settings]\ngtk-decoration-layout=\n' >> "$f"
+			printf '[Settings]\ngtk-decoration-layout=:\n' >> "$f"
 		fi
 	fi
 done

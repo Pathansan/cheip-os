@@ -38,12 +38,12 @@ fi
 # bars (the shell closes apps), for GTK 3 and GTK 4 alike
 for v in 3.0 4.0; do
 	f="$HOME/.config/gtk-$v/settings.ini"
-	if ! grep -q '^gtk-decoration-layout=$' "$f" 2>/dev/null; then
+	if ! grep -q '^gtk-decoration-layout=:$' "$f" 2>/dev/null; then
 		mkdir -p "${f%/*}"
 		if grep -q '^\[Settings\]' "$f" 2>/dev/null; then
-			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=' "$f"
+			sed -i '/^gtk-decoration-layout/d; /^\[Settings\]/a gtk-decoration-layout=:' "$f"
 		else
-			printf '[Settings]\ngtk-decoration-layout=\n' >> "$f"
+			printf '[Settings]\ngtk-decoration-layout=:\n' >> "$f"
 		fi
 	fi
 done
