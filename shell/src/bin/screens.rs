@@ -1296,6 +1296,23 @@ fn main() {
         shell.set_wl_kb(true);
         ctx.advance(500);
         ctx.shot("chrome-keyboard");
+        // the emoji: the first page (nothing used yet: the faces), the flags,
+        // and one in ordinary text, as in a message that came in
+        let kbd = ui.global::<cheip_shell::Kbd>();
+        let cols = (ui.window().size().to_logical(ui.window().scale_factor()).width / 46.0) as i32;
+        kbd.invoke_emoji_show(0, cols);
+        kbd.set_emoji_open(true);
+        ctx.advance(500);
+        ctx.shot("chrome-keyboard-emoji");
+        kbd.invoke_emoji_show(9, cols);
+        ctx.advance(500);
+        ctx.shot("chrome-keyboard-emoji-flags");
+        kbd.set_emoji_open(false);
+        kbd.set_clips(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("See you at 8 🎉 ❤️ 👍")])));
+        kbd.set_clip_open(true);
+        ctx.advance(500);
+        ctx.shot("chrome-keyboard-emoji-text");
+        kbd.set_clip_open(false);
         shell.set_wl_kb(false);
         shell.set_wl_app(false);
         ctx.advance(300);

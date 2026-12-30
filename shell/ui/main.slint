@@ -1033,6 +1033,7 @@ export component AppWindow inherits Window {
     changed off-now => { kb-sink.focus(); }
     changed kb-top-now => { Shell.kb-top(self.kb-top-now); }
     kb := Keyboard {
+        open: root.kb-open;
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
         done => { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; Kbd.demo = false; }
