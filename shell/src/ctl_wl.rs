@@ -531,12 +531,7 @@ pub fn start(ui: &AppWindow) {
             // every finger comes from the hook: the TouchArea only says that
             // a touch began on the app, and where the app sits on screen
             if kind == 0 {
-                let (wx, wy) = WIN0.with(|w| w.get());
-                OFFSET.with(|o| o.set((wx - x as f32, wy - y as f32)));
-                let first = FIRST.with(|f| f.get());
-                HOOK_OWNS.with(|h| h.set(true));
-                FINGERS.with(|f| f.set(1 << first));
-                send_shown(|id| ToWl::Touch { id, kind: 0, slot: first, x: x as f64, y: y as f64, time: TOUCH_TIME.with(|t| t.get()) });
+                touch_began(x, y);
             }
             return;
         }
@@ -2474,6 +2469,53 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) {
             }
         }
         _ => {}
+    }
+}
+
+/// Slint says a touch began on the app, at this point of it
+fn touch_began(x: f32, y: f32) {
+    // One of two fingers was lifted: Slint presses again with the one that
+    // stays. It is down already; sent once more it was a finger that is not
+    // there, and moving on with one finger went on zooming
+    if HOOK_OWNS.with(|h| h.get()) && FINGERS.with(|f| f.get()) != 0 {
+        return;
+    }
+    let (wx, wy) = WIN0.with(|w| w.get());
+    OFFSET.with(|o| o.set((wx - x, wy - y)));
+    let first = FIRST.with(|f| f.get());
+    HOOK_OWNS.with(|h| h.set(true));
+    FINGERS.with(|f| f.set(1 << first));
+    send_shown(|id| ToWl::Touch { id, kind: 0, slot: first, x: x as f64, y: y as f64, time: TOUCH_TIME.with(|t| t.get()) });
+}
+
+#[cfg(test)]
+mod finger_tests {
+    use super::*;
+
+    #[test]
+    fn after_a_pinch_the_finger_that_stays_is_the_only_one() {
+        let fingers = || FINGERS.with(|f| f.get());
+        for (lifted, stays) in [(0, 1), (1, 0)] {
+            // the app sits 28 points down the window
+            touch_hook(0, 0, 100.0, 228.0, 1);
+            touch_began(100.0, 200.0);
+            touch_hook(0, 1, 200.0, 328.0, 2);
+            assert_eq!(fingers(), 0b11);
+            touch_hook(2, lifted, 100.0, 228.0, 3);
+            // Slint presses again with the finger that stays
+            touch_began(200.0, 300.0);
+            assert_eq!(fingers(), 1 << stays);
+            assert_eq!(OFFSET.with(|o| o.get()), (0.0, 28.0));
+            touch_hook(1, stays, 210.0, 338.0, 4);
+            touch_hook(2, stays, 210.0, 338.0, 5);
+            assert_eq!(fingers(), 0);
+            assert!(!HOOK_OWNS.with(|h| h.get()));
+        }
+        // the next touch is a new one
+        touch_hook(0, 0, 50.0, 78.0, 6);
+        touch_began(50.0, 50.0);
+        assert_eq!(fingers(), 1);
+        touch_hook(2, 0, 50.0, 78.0, 7);
     }
 }
 
