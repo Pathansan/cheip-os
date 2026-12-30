@@ -64,9 +64,10 @@ export component Ps2App inherits Rectangle {
     property <length> left: root.land ? 80px : 0px;
     property <length> w: root.width - root.left;
     property <length> h: root.height - (root.land ? 0px : 80px);
-    property <int> cols: max(2, floor(root.w / 190px));
+    property <int> cols: max(root.land ? 3 : 2, floor(root.w / 190px));
     property <length> cw: (root.w - 32px - (root.cols - 1) * 12px) / root.cols;
-    property <length> ch: root.cw * 0.8 + 68px;
+    // sideways a whole card fits under the title
+    property <length> ch: min(root.cw * 0.8, max(96px, root.h - 180px)) + 68px;
 
     Text {
         x: root.left + 20px; y: 36px; width: root.w - 90px;
