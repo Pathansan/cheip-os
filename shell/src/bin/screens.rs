@@ -369,7 +369,7 @@ fn main() {
         shell.invoke_unlock();
         ctx.advance(800);
         let p = ui.global::<Ps2>();
-        open("2048");
+        open("files");
         ctx.advance(1200);
         shell.set_app_id("linux.armsx2-cheip".into());
         ctx.advance(400);
@@ -410,7 +410,7 @@ fn main() {
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
-        open("2048");
+        open("files");
         ctx.advance(1200);
         shell.set_wl_app(true);
         shell.set_wl_full(true);
