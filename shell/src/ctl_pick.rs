@@ -74,7 +74,7 @@ fn show(ui: &AppWindow, dir: &Path) {
     p.set_entries(ModelRc::from(Rc::new(VecModel::from(entries))));
     let rel = dir.strip_prefix(&home).map(|r| r.to_string_lossy().to_string()).unwrap_or_else(|_| dir.to_string_lossy().to_string());
     p.set_where(rel.into());
-    p.set_can_up(dir != home && ROOTS.iter().all(|r| dir != home.join(r)));
+    p.set_can_up(dir != home && dir.parent() != Some(home.as_path()));
     p.set_chosen(chosen.len() as i32);
     DIR.with(|d| *d.borrow_mut() = dir.to_path_buf());
 }
@@ -88,8 +88,13 @@ pub fn ask(ui: &AppWindow, title: &str, folder: bool, multiple: bool, start: &st
     }
     let home = files::home();
     let p = ui.global::<Pick>();
+    // the usual four, then every other folder of the storage
+    let more: Vec<String> = std::fs::read_dir(&home).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with('.') && !ROOTS.contains(&n.as_str())).collect();
+    let mut more: Vec<&str> = more.iter().map(String::as_str).collect();
+    more.sort();
     let roots: Vec<PickEntry> = ROOTS
         .iter()
+        .chain(&more)
         .map(|r| {
             let path = home.join(r);
             let _ = std::fs::create_dir_all(&path);

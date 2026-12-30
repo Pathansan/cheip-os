@@ -1387,12 +1387,28 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
     if keep.is_empty() { plain.then_some(a) } else { nested.then_some(a) }
 }
 
+/// The folders of the user's storage: everything in the home that is not
+/// hidden. The hidden ones hold the accounts, keys and data of the apps
+pub fn user_folders(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| e.path())
+        // (a link is followed: only to a folder that is there)
+        .filter(|p| p.is_dir())
+        .collect();
+    v.sort();
+    v
+}
+
 /// A home of its own for a Store app, as on Android: the app's files
 /// (settings, logins, caches) live in ~/.local/share/cheip-apps/<app> and
 /// that folder is its whole home. It does not see the files of any other
-/// app. The user's own folders (Documents, Downloads, Pictures, Music,
-/// Videos) are shared by all, and the look of the system (GTK settings,
-/// fonts) is readable
+/// app. The user's own folders are shared by all: Documents, Downloads and
+/// the others, and the ones they made ("Roms" stayed invisible to the
+/// emulators). The look of the system (GTK settings, fonts) is readable
 fn own_home(app: &str) -> Vec<String> {
     let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
     let name: String = app.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
@@ -1402,10 +1418,8 @@ fn own_home(app: &str) -> Vec<String> {
     }
     let p = |x: &std::path::Path| x.to_string_lossy().to_string();
     let mut a = vec!["--bind".to_string(), p(&own), p(&home)];
-    for d in ["Documents", "Downloads", "Pictures", "Music", "Videos", "Movies"] {
-        if home.join(d).is_dir() {
-            a.extend(["--bind".to_string(), p(&home.join(d)), p(&home.join(d))]);
-        }
+    for d in user_folders(&home) {
+        a.extend(["--bind".to_string(), p(&d), p(&d)]);
     }
     for d in [".config/gtk-3.0", ".config/gtk-4.0", ".config/fontconfig", ".local/share/fonts", ".icons", ".themes"] {
         if home.join(d).exists() {
@@ -1460,6 +1474,18 @@ fn hide_device(p: &std::path::Path) -> Vec<String> {
 
 #[cfg(test)]
 mod sandbox_tests {
+    #[test]
+    fn folders_the_user_made_are_shared_hidden_ones_not() {
+        let h = std::env::temp_dir().join(format!("cheip-folders-{}", std::process::id()));
+        for d in ["Roms", "Documents", ".ssh", ".local/share/cheip"] {
+            std::fs::create_dir_all(h.join(d)).unwrap();
+        }
+        std::fs::write(h.join("notes.txt"), "x").unwrap();
+        let v = super::user_folders(&h);
+        std::fs::remove_dir_all(&h).unwrap();
+        assert_eq!(v, [h.join("Documents"), h.join("Roms")]);
+    }
+
     #[test]
     fn a_folder_in_dev_is_not_a_device() {
         assert_eq!(super::hide_device(std::path::Path::new("/dev")), ["--tmpfs", "/dev"]);

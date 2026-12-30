@@ -30,7 +30,7 @@ export component PickSheet inherits Rectangle {
             text: Pick.where; overflow: elide;
             color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
         }
-        // the four folders, one tap away
+        // the folders of the storage, one tap away
         Flickable {
             x: 16px; y: 72px; width: parent.width - 32px; height: 40px;
             viewport-width: Pick.roots.length * 128px;
@@ -40,7 +40,7 @@ export component PickSheet inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px; spacing: 6px; alignment: center;
                     Icon { d: r.glyph; size: 18px; tint: Pick.where == r.name ? Theme.on-secondary-container : Theme.on-surface-variant; y: 11px; }
-                    Text { text: r.name; color: Pick.where == r.name ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: r.name; overflow: elide; color: Pick.where == r.name ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                 }
                 TouchArea { clicked => { Pick.enter(r.path); } }
             }
