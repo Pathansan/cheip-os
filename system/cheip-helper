@@ -732,7 +732,8 @@ case "${1:-}" in
 			cleanup) ;;
 			*) echo "uso: browser cleanup" >&2; exit 2 ;;
 		esac
-		apk info -e firefox-esr >/dev/null 2>&1 || apk info -e mobile-config-firefox >/dev/null 2>&1 || exit 0
+		# cheip.js is the mark of that Firefox: one the owner installed stays
+		[ -e /usr/lib/firefox-esr/defaults/pref/cheip.js ] || exit 0
 		[ -x /usr/bin/cheip-web ] && apk info -e webkit2gtk-6.0 >/dev/null 2>&1 || exit 0
 		(
 			sleep 120

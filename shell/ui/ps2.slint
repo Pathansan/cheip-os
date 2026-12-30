@@ -128,7 +128,7 @@ export component Ps2App inherits Rectangle {
         width: root.land ? 80px : root.width; height: root.land ? root.height : 80px;
         rail: root.land;
         items: [{ label: @tr("Games"), icon: Icons.dashboard, icon-f: Icons.dashboard-f }, { label: @tr("Settings"), icon: Icons.gear, icon-f: Icons.gear-f }];
-        selected: Ps2.tab;
+        selected <=> Ps2.tab;
         picked(i) => { Ps2.tab = i; }
     }
     StatusBar { y: 0; width: parent.width; }
