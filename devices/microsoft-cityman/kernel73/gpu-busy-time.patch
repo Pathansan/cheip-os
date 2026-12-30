@@ -1,0 +1,40 @@
+drm/msm: GPU busy time for chips that record none (Adreno 4xx: fdinfo said 0 ns)
+
+--- a/drivers/gpu/drm/msm/msm_gpu.c	2026-12-29 21:58:27.234558970 -0500
++++ b/drivers/gpu/drm/msm/msm_gpu.c	2026-12-29 21:58:27.257538268 -0500
+@@ -710,6 +710,16 @@
+ 		do_div(clock, elapsed);
+ 	}
+ 
++	/*
++	 * Some GPUs (a4xx) never write these stats: count the time since the
++	 * GPU became busy or since the job before this one retired.
++	 */
++	mutex_lock(&gpu->active_lock);
++	if (!elapsed)
++		elapsed = ktime_get_ns() - gpu->busy_from_ns;
++	gpu->busy_from_ns = ktime_get_ns();
++	mutex_unlock(&gpu->active_lock);
++
+ 	submit->queue->ctx->elapsed_ns += elapsed;
+ 	submit->queue->ctx->cycles     += cycles;
+ 
+@@ -816,6 +826,7 @@
+ 	/* Update devfreq on transition from idle->active: */
+ 	mutex_lock(&gpu->active_lock);
+ 	if (!gpu->active_submits) {
++		gpu->busy_from_ns = ktime_get_ns();
+ 		pm_runtime_get(&gpu->pdev->dev);
+ 		msm_devfreq_active(gpu);
+ 	}
+--- a/drivers/gpu/drm/msm/msm_gpu.h	2026-12-29 21:58:27.234650181 -0500
++++ b/drivers/gpu/drm/msm/msm_gpu.h	2026-12-29 21:58:27.267429741 -0500
+@@ -205,6 +205,8 @@
+ 	 * Protected by active_lock
+ 	 */
+ 	int active_submits;
++	/** @busy_from_ns: start of the busy time not yet counted for a job */
++	u64 busy_from_ns;
+ 
+ 	/** lock: protects active_submits and idle/active transitions */
+ 	struct mutex active_lock;
