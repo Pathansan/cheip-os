@@ -362,27 +362,27 @@ msgstr "Parar"
 msgid "Snooze"
 msgstr "Soneca"
 
-#: shell/ui/data.slint:589
+#: shell/ui/data.slint:591
 msgid "Home"
 msgstr ""
 
-#: shell/ui/data.slint:590
+#: shell/ui/data.slint:592
 msgid "Work"
 msgstr ""
 
-#: shell/ui/data.slint:591
+#: shell/ui/data.slint:593
 msgid "Other"
 msgstr ""
 
-#: shell/ui/data.slint:592
+#: shell/ui/data.slint:594
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:987 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:989 shell/ui/files.slint:142 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Arquivos"
 
-#: shell/ui/data.slint:1118 shell/ui/settings.slint:324 shell/ui/webchrome.slint:277
+#: shell/ui/data.slint:1120 shell/ui/settings.slint:324 shell/ui/webchrome.slint:277
 msgid "Settings"
 msgstr "Configurações"
 
@@ -810,63 +810,63 @@ msgstr "O que o phone está fazendo, atualizado a cada poucos segundos"
 msgid "Cheip OS"
 msgstr "Cheip OS"
 
-#: shell/ui/main.slint:838
+#: shell/ui/main.slint:867
 msgid "Write an answer"
 msgstr "Escreva uma resposta"
 
-#: shell/ui/main.slint:1022
+#: shell/ui/main.slint:1051
 msgid "Power off"
 msgstr "Desligar"
 
-#: shell/ui/main.slint:1023 shell/ui/screens.slint:2366
+#: shell/ui/main.slint:1052 shell/ui/screens.slint:2366
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: shell/ui/main.slint:1024
+#: shell/ui/main.slint:1053
 msgid "Lock"
 msgstr "Bloquear"
 
-#: shell/ui/main.slint:1025
+#: shell/ui/main.slint:1054
 msgid "Screenshot"
 msgstr "Captura de tela"
 
-#: shell/ui/main.slint:1052
+#: shell/ui/main.slint:1081
 msgid "Restarting"
 msgstr "Reiniciando"
 
-#: shell/ui/main.slint:1052
+#: shell/ui/main.slint:1081
 msgid "Powering off"
 msgstr "Desligando"
 
-#: shell/ui/main.slint:1071 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
+#: shell/ui/main.slint:1100 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1071
+#: shell/ui/main.slint:1100
 msgid " is ready"
 msgstr " está pronto"
 
-#: shell/ui/main.slint:1076
+#: shell/ui/main.slint:1105
 msgid "Restart the tablet to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o tablet para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1076
+#: shell/ui/main.slint:1105
 msgid "Restart the phone to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o phone para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1081
+#: shell/ui/main.slint:1110
 msgid "Later"
 msgstr "Depois"
 
-#: shell/ui/main.slint:1082 shell/ui/settings.slint:857
+#: shell/ui/main.slint:1111 shell/ui/settings.slint:857
 msgid "Restart now"
 msgstr "Reiniciar agora"
 
-#: shell/ui/main.slint:1104 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1133 shell/ui/screens.slint:964
 msgid "Charging · "
 msgstr "Carregando · "
 
-#: shell/ui/main.slint:1104 shell/ui/screens.slint:703 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1133 shell/ui/screens.slint:703 shell/ui/screens.slint:964
 msgid "Charging"
 msgstr "Carregando"
 
@@ -1762,7 +1762,7 @@ msgstr "Suspenso"
 msgid "Not set up"
 msgstr "Não configurado"
 
-#: shell/ui/settings.slint:375 shell/src/calendar.rs shell/src/ctl_settings.rs:972
+#: shell/ui/settings.slint:375 shell/src/calendar.rs shell/src/ctl_settings.rs:973
 msgid "System"
 msgstr "Sistema"
 
@@ -1782,7 +1782,7 @@ msgstr "Atualização disponível: "
 msgid "About tablet"
 msgstr ""
 
-#: shell/ui/settings.slint:377 shell/src/ctl_settings.rs:962 shell/src/system.rs:1751
+#: shell/ui/settings.slint:377 shell/src/ctl_settings.rs:963 shell/src/system.rs:1751
 msgid "About phone"
 msgstr "Sobre o celular"
 
@@ -3594,7 +3594,7 @@ msgstr ""
 msgid "Setting up Android…"
 msgstr ""
 
-#: shell/src/calendar.rs shell/src/ctl_settings.rs:966
+#: shell/src/calendar.rs shell/src/ctl_settings.rs:967
 msgid "Not reported"
 msgstr "Não informado"
 
@@ -4802,7 +4802,7 @@ msgstr ""
 msgid "Wi-Fi hotspot"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:686 shell/src/ctl_settings.rs:1605
+#: shell/src/ctl_settings.rs:686 shell/src/ctl_settings.rs:1606
 msgid "Network name"
 msgstr ""
 
@@ -5070,7 +5070,7 @@ msgstr " (comprimida na RAM)"
 msgid "Not running: move the slider to start it"
 msgstr "Desativado: mova o controle deslizante para iniciar"
 
-#: shell/src/ctl_settings.rs:858 shell/src/ctl_settings.rs:2133 shell/src/ctl_settings.rs:2134
+#: shell/src/ctl_settings.rs:858 shell/src/ctl_settings.rs:2134 shell/src/ctl_settings.rs:2135
 msgid "Performance"
 msgstr "Desempenho"
 
@@ -5102,7 +5102,7 @@ msgstr "Velocidades máximas maiores para este processador. Esquenta mais e gast
 msgid "Not available on this processor"
 msgstr "Indisponível neste processador"
 
-#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:966
+#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:967
 msgid "Processor"
 msgstr "Processador"
 
@@ -5219,150 +5219,158 @@ msgid "FPS, frame time, processor, graphics and battery, on top of every app"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:951
+msgid "Back gesture arrow"
+msgstr ""
+
+#: shell/src/ctl_settings.rs:951
+msgid "An arrow follows your finger when you swipe back from the edge"
+msgstr ""
+
+#: shell/src/ctl_settings.rs:952
 msgid "Test updates"
 msgstr "Atualizações de teste"
 
-#: shell/src/ctl_settings.rs:951
+#: shell/src/ctl_settings.rs:952
 msgid "New builds first, may have bugs"
 msgstr "Novas versões primeiro, podem ter bugs"
 
-#: shell/src/ctl_settings.rs:952
+#: shell/src/ctl_settings.rs:953
 msgid "Administrator access in terminals"
 msgstr "Acesso de administrador nos terminais"
 
-#: shell/src/ctl_settings.rs:952
+#: shell/src/ctl_settings.rs:953
 msgid "sudo works in terminal apps, with your password. They run outside the app sandbox and can also read your mail and messages"
 msgstr "O sudo funciona nos apps de terminal, com a sua senha. Eles rodam fora da área protegida dos apps e também podem ler seus e-mails e mensagens"
 
-#: shell/src/ctl_settings.rs:953
+#: shell/src/ctl_settings.rs:954
 msgid "USB repair access"
 msgstr "Acesso de reparo por USB"
 
-#: shell/src/ctl_settings.rs:953
+#: shell/src/ctl_settings.rs:954
 msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
 msgstr "Permite que o desenvolvedor do Cheip OS se conecte pelo cabo USB com a chave dele, para consertar este celular. A partir do próximo início"
 
-#: shell/src/ctl_settings.rs:963
+#: shell/src/ctl_settings.rs:964
 msgid "This device"
 msgstr "Este dispositivo"
 
-#: shell/src/ctl_settings.rs:964 shell/src/ctl_settings.rs:1611
+#: shell/src/ctl_settings.rs:965 shell/src/ctl_settings.rs:1612
 msgid "Device name"
 msgstr "Nome do dispositivo"
 
-#: shell/src/ctl_settings.rs:965
+#: shell/src/ctl_settings.rs:966
 msgid "Model"
 msgstr "Modelo"
 
-#: shell/src/ctl_settings.rs:966 shell/src/ctl_settings.rs:966
+#: shell/src/ctl_settings.rs:967 shell/src/ctl_settings.rs:967
 msgid "%1 cores, up to %2"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:966 shell/src/ctl_settings.rs:966
+#: shell/src/ctl_settings.rs:967 shell/src/ctl_settings.rs:967
 msgid "%1 cores"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:969
+#: shell/src/ctl_settings.rs:970
 msgid "Screen"
 msgstr "Tela"
 
-#: shell/src/ctl_settings.rs:970
+#: shell/src/ctl_settings.rs:971
 msgid "Software"
 msgstr "Software"
 
-#: shell/src/ctl_settings.rs:971
+#: shell/src/ctl_settings.rs:972
 msgid "Cheip OS version"
 msgstr "Versão do Cheip OS"
 
-#: shell/src/ctl_settings.rs:973
+#: shell/src/ctl_settings.rs:974
 msgid "Kernel"
 msgstr "Kernel"
 
-#: shell/src/ctl_settings.rs:974
+#: shell/src/ctl_settings.rs:975
 msgid "Build number"
 msgstr "Número da versão"
 
-#: shell/src/ctl_settings.rs:994
+#: shell/src/ctl_settings.rs:995
 msgid "1 app"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:994
+#: shell/src/ctl_settings.rs:995
 msgid "%1 apps"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1014
+#: shell/src/ctl_settings.rs:1015
 msgid "%1, the largest is %2 (%3)"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1035 shell/src/ctl_settings.rs:1053
+#: shell/src/ctl_settings.rs:1036 shell/src/ctl_settings.rs:1054
 msgid "Pictures, camera and videos"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1036 shell/src/ctl_settings.rs:1054
+#: shell/src/ctl_settings.rs:1037 shell/src/ctl_settings.rs:1055
 msgid "Songs and recordings"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1037 shell/src/ctl_settings.rs:1055
+#: shell/src/ctl_settings.rs:1038 shell/src/ctl_settings.rs:1056
 msgid "Documents and other files"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1038 shell/src/ctl_settings.rs:1056
+#: shell/src/ctl_settings.rs:1039 shell/src/ctl_settings.rs:1057
 msgid "The Downloads folder"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1040 shell/src/ctl_settings.rs:1057
+#: shell/src/ctl_settings.rs:1041 shell/src/ctl_settings.rs:1058
 msgid "The Android system images"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1044 shell/src/ctl_settings.rs:1058
+#: shell/src/ctl_settings.rs:1045 shell/src/ctl_settings.rs:1059
 msgid "Cheip OS, caches and app settings"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1051
+#: shell/src/ctl_settings.rs:1052
 msgid "6 apps, the largest is WhatsApp (412.0 MB)"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1052
+#: shell/src/ctl_settings.rs:1053
 msgid "Foot, Mousepad"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1097
+#: shell/src/ctl_settings.rs:1098
 msgid "%1 free"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1289
+#: shell/src/ctl_settings.rs:1290
 msgid "Start Android (open any Android app) to see and change what this app may use"
 msgstr "Inicie o Android (abra qualquer app Android) para ver e alterar o que este app pode usar"
 
-#: shell/src/ctl_settings.rs:1292
+#: shell/src/ctl_settings.rs:1293
 msgid "Reading from Android…"
 msgstr "Lendo do Android…"
 
-#: shell/src/ctl_settings.rs:1305
+#: shell/src/ctl_settings.rs:1306
 msgid "Android did not answer. Open the app once and come back"
 msgstr "O Android não respondeu. Abra o app uma vez e volte"
 
-#: shell/src/ctl_settings.rs:1393
+#: shell/src/ctl_settings.rs:1394
 msgid "Up to 32 letters"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1393
+#: shell/src/ctl_settings.rs:1394
 msgid "8 to 63 plain letters, numbers and signs"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:1631
+#: shell/src/ctl_settings.rs:1632
 msgid "Wi-Fi did not come back: restart the phone"
 msgstr "O Wi-Fi não voltou: reinicie o celular"
 
-#: shell/src/ctl_settings.rs:2133
+#: shell/src/ctl_settings.rs:2134
 msgid "CPU top speed: 1.96 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2134
+#: shell/src/ctl_settings.rs:2135
 msgid "CPU top speed: 1.82 GHz"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:2136
+#: shell/src/ctl_settings.rs:2137
 msgid "RAM swap: 3 GB"
 msgstr ""
 
@@ -5370,35 +5378,35 @@ msgstr ""
 msgid "Screen lock: swipe"
 msgstr "Bloqueio de tela: deslizar"
 
-#: shell/src/ctl_settings.rs:1375
+#: shell/src/ctl_settings.rs:1376
 msgid "Android did not change it"
 msgstr "O Android não alterou"
 
-#: shell/src/ctl_settings.rs:1412
+#: shell/src/ctl_settings.rs:1413
 msgid "Letters and numbers only"
 msgstr "Só letras e números"
 
-#: shell/src/ctl_settings.rs:1620
+#: shell/src/ctl_settings.rs:1621
 msgid "Developer options are already on"
 msgstr "As opções do desenvolvedor já estão ativadas"
 
-#: shell/src/ctl_settings.rs:1624
+#: shell/src/ctl_settings.rs:1625
 msgid "Developer options are on, in Settings > System"
 msgstr "Opções do desenvolvedor ativadas, em Configurações > Sistema"
 
-#: shell/src/ctl_settings.rs:1711
+#: shell/src/ctl_settings.rs:1712
 msgid "Saved Wi-Fi networks and paired devices forgotten"
 msgstr "Redes Wi-Fi salvas e dispositivos pareados esquecidos"
 
-#: shell/src/ctl_settings.rs:1729
+#: shell/src/ctl_settings.rs:1730
 msgid "App preferences reset, some apply after a restart"
 msgstr "Preferências dos apps redefinidas, algumas valem após reiniciar"
 
-#: shell/src/ctl_settings.rs:1743
+#: shell/src/ctl_settings.rs:1744
 msgid "All data erased"
 msgstr "Todos os dados apagados"
 
-#: shell/src/ctl_settings.rs:1321
+#: shell/src/ctl_settings.rs:1322
 msgid "Cheip phone"
 msgstr "Celular Cheip"
 

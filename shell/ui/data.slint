@@ -192,6 +192,8 @@ export global Sys {
     // suspended, stopping, failed; progress 0..1 (-1: no number)
     in property <string> android-phase: "none";
     in property <float> android-progress: -1;
+    // Developer options > Back gesture arrow
+    in property <bool> back-arrow: true;
     // Developer options > Performance overlay: its lines, in a corner
     in property <bool> show-fps: false;
     in property <string> fps-text: "";

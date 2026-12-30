@@ -948,6 +948,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         ]),
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Performance overlay", "FPS, frame time, processor, graphics and battery, on top of every app", pb(st, "fps", false)),
+            sw("p:back_arrow", "Back gesture arrow", "An arrow follows your finger when you swipe back from the edge", pb(st, "back_arrow", true)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
             sw("p:term_admin", "Administrator access in terminals", "sudo works in terminal apps, with your password. They run outside the app sandbox and can also read your mail and messages", pb(st, "term_admin", false)),
             sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
