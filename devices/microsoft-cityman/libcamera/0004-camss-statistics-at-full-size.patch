@@ -1,0 +1,410 @@
+camss: statistics at full size
+
+Images and statistics count as the same frame when they end less than 4 ms apart.
+With the full size of the IMX230 the statistics end 6 to 11 ms later: 112 of 130
+requests had none, and autofocus and exposure stood nearly still. Allow a third
+of the frame duration of the sensor mode.
+
+The CPP takes longer for such an image than the sensor for the next, and the
+pipeline handler waited for it: statistics were 250 ms old when they got their
+turn. Filter in a thread, there from start to stop.
+
+--- a/src/libcamera/pipeline/camss/camss.cpp
++++ b/src/libcamera/pipeline/camss/camss.cpp
+@@ -16,7 +16,9 @@
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
+ #include <unistd.h>
++#include <sys/eventfd.h>
+ #include <cmath>
++#include <condition_variable>
+ #include <cstdlib>
+ #include <cstring>
+ #include <deque>
+@@ -24,10 +26,12 @@
+ #include <list>
+ #include <map>
+ #include <memory>
++#include <mutex>
+ #include <optional>
+ #include <queue>
+ #include <set>
+ #include <string>
++#include <thread>
+ #include <tuple>
+ #include <unordered_map>
+ #include <vector>
+@@ -42,6 +46,7 @@
+ #include <libyuv/scale.h>
+ #include <libyuv/scale_uv.h>
+ 
++#include <libcamera/base/event_notifier.h>
+ #include <libcamera/base/file.h>
+ #include <libcamera/base/log.h>
+ #include <libcamera/base/utils.h>
+@@ -130,7 +135,9 @@
+ 
+ /*
+  * Images and statistics whose ends are less than this apart, in nanoseconds,
+- * are of the same frame: less than half of one at 120 fps.
++ * are of the same frame: less than half of one at 120 fps. Sensor modes with
++ * longer frames allow a third of one: at the full size of the IMX230 the
++ * statistics end 6 to 11 ms after the image.
+  */
+ constexpr uint64_t kCamssSameFrame = 4000000;
+ 
+@@ -387,6 +394,8 @@
+ 
+ 	void imageBufferReady(FrameBuffer *buffer);
+ 	void finishImage(FrameBuffer *buffer);
++	void imageFiltered(CamssPath &path, FrameBuffer *buffer, FrameBuffer *out, int ret);
++	void imageDone(FrameBuffer *buffer);
+ 	void imagesDone(CamssFrameInfo &info);
+ 	void paramsBufferReady(FrameBuffer *buffer);
+ 	void statsBufferReady(FrameBuffer *buffer);
+@@ -472,6 +481,7 @@
+ 	/* The IPA's, by request */
+ 	std::map<unsigned int, FrameBuffer *> ipaStats_;
+ 	/* The end of the newest frame that images have come from */
++	uint64_t sameFrame_ = kCamssSameFrame;
+ 	uint64_t newestImage_ = 0;
+ 	std::vector<IPABuffer> ipaBuffers_;
+ 
+@@ -495,10 +505,38 @@
+ 	{
+ 		return cppFd_ >= 0 && (!cppTuning_.empty() || !cppDenoise_.entries.empty());
+ 	}
+-	int runCpp(CamssPath &path, FrameBuffer *in, const SharedFD &out,
+-		   uint32_t outOffset, const CamssFilter &filter);
+-	int filterImage(CamssPath &path, FrameBuffer *in, FrameBuffer *out,
+-			const Rectangle &enlarge, const CamssFilter &filter);
++
++	/*
++	 * A frame at full size takes the CPP longer than the sensor takes for
++	 * the next one. It gets a thread of its own, from start to stop, for the
++	 * statistics not to wait for it: exposure and focus follow them.
++	 */
++	struct FilterJob {
++		CamssPath *path;
++		FrameBuffer *in;
++		FrameBuffer *out;
++		Rectangle enlarge;
++		std::vector<uint32_t> msg;
++		int ret;
++	};
++	std::thread filterThread_;
++	std::mutex filterMutex_;
++	std::condition_variable filterWake_;
++	std::deque<FilterJob> filterJobs_;
++	std::deque<FilterJob> filterDone_;
++	bool filterQuit_ = false;
++	UniqueFD filterEvent_;
++	std::unique_ptr<EventNotifier> filterNotifier_;
++
++	void startFilter();
++	void stopFilter();
++	void filterLoop();
++	void filterReady();
++
++	std::vector<uint32_t> cppMessage(const CamssPath &path, const CamssFilter &filter);
++	int runCpp(FrameBuffer *in, const SharedFD &out, uint32_t outOffset,
++		   const std::vector<uint32_t> &msg);
++	int filterImage(const FilterJob &job);
+ 	int allocateScratch(CamssPath &path);
+ 	void freeScratch(CamssPath &path);
+ };
+@@ -1504,8 +1542,9 @@
+ 	}
+ }
+ 
+-int CamssCameraData::runCpp(CamssPath &path, FrameBuffer *in, const SharedFD &out,
+-			    uint32_t outOffset, const CamssFilter &filter)
++/* What the CPP is to do with an image, by the gain and the tone curve as they are */
++std::vector<uint32_t> CamssCameraData::cppMessage(const CamssPath &path,
++						  const CamssFilter &filter)
+ {
+ 	const StreamConfiguration &cfg = path.config;
+ 
+@@ -1528,10 +1567,14 @@
+ 		sharpen = cppTuning_.sharpen(cppGain_, filter.still, scale, filter.sharpness);
+ 	}
+ 
+-	std::vector<uint32_t> msg = camss::cppFrameMessage(cfg.size.width, cfg.size.height,
+-							   cfg.stride, path.lumaLines(),
+-							   denoise ? &*denoise : nullptr,
+-							   sharpen ? &*sharpen : nullptr);
++	return camss::cppFrameMessage(cfg.size.width, cfg.size.height, cfg.stride,
++				      path.lumaLines(), denoise ? &*denoise : nullptr,
++				      sharpen ? &*sharpen : nullptr);
++}
++
++int CamssCameraData::runCpp(FrameBuffer *in, const SharedFD &out, uint32_t outOffset,
++			    const std::vector<uint32_t> &msg)
++{
+ 	if (msg.empty())
+ 		return -EINVAL;
+ 
+@@ -1579,16 +1622,21 @@
+ 	path.scratchFd = SharedFD();
+ }
+ 
+-/* Noise reduction and sharpening, and the part of the zoom that the VFE can't do */
+-int CamssCameraData::filterImage(CamssPath &path, FrameBuffer *in, FrameBuffer *out,
+-				 const Rectangle &enlarge, const CamssFilter &filter)
++/*
++ * Noise reduction and sharpening, and the part of the zoom that the VFE can't
++ * do. Runs in the filter thread.
++ */
++int CamssCameraData::filterImage(const FilterJob &job)
+ {
++	const CamssPath &path = *job.path;
++	const Rectangle &enlarge = job.enlarge;
++	FrameBuffer *out = job.out;
+ 	const FrameBuffer::Plane &plane = out->planes()[0];
+ 
+-	if (enlarge.isNull() || (!path.scratch && allocateScratch(path)))
+-		return runCpp(path, in, plane.fd, plane.offset, filter);
++	if (enlarge.isNull() || !path.scratch)
++		return runCpp(job.in, plane.fd, plane.offset, job.msg);
+ 
+-	int ret = runCpp(path, in, path.scratchFd, 0, filter);
++	int ret = runCpp(job.in, path.scratchFd, 0, job.msg);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1616,6 +1664,75 @@
+ 	return ret ? -EINVAL : 0;
+ }
+ 
++void CamssCameraData::startFilter()
++{
++	filterEvent_ = UniqueFD(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
++	if (!filterEvent_.isValid())
++		return;
++
++	filterNotifier_ = std::make_unique<EventNotifier>(filterEvent_.get(),
++							  EventNotifier::Read);
++	filterNotifier_->activated.connect(this, &CamssCameraData::filterReady);
++	filterQuit_ = false;
++	filterThread_ = std::thread(&CamssCameraData::filterLoop, this);
++}
++
++/* The images it has are finished first: nothing uses the buffers after this */
++void CamssCameraData::stopFilter()
++{
++	if (!filterThread_.joinable())
++		return;
++
++	{
++		std::lock_guard<std::mutex> lock(filterMutex_);
++		filterQuit_ = true;
++	}
++	filterWake_.notify_one();
++	filterThread_.join();
++
++	filterReady();
++	filterNotifier_.reset();
++	filterEvent_.reset();
++}
++
++void CamssCameraData::filterLoop()
++{
++	std::unique_lock<std::mutex> lock(filterMutex_);
++
++	while (true) {
++		filterWake_.wait(lock, [this] { return filterQuit_ || !filterJobs_.empty(); });
++		if (filterJobs_.empty())
++			return;
++
++		FilterJob job = std::move(filterJobs_.front());
++		filterJobs_.pop_front();
++
++		lock.unlock();
++		job.ret = filterImage(job);
++		lock.lock();
++
++		filterDone_.push_back(std::move(job));
++		const uint64_t one = 1;
++		if (write(filterEvent_.get(), &one, sizeof(one)) < 0)
++			LOG(Camss, Error) << "Failed to tell of a filtered image";
++	}
++}
++
++void CamssCameraData::filterReady()
++{
++	uint64_t count;
++	[[maybe_unused]] ssize_t bytes = read(filterEvent_.get(), &count, sizeof(count));
++
++	std::deque<FilterJob> done;
++	{
++		std::lock_guard<std::mutex> lock(filterMutex_);
++		done.swap(filterDone_);
++	}
++
++	for (const FilterJob &job : done)
++		imageFiltered(*job.path, job.in, job.out, job.ret);
++}
++
+ void CamssCameraData::imageBufferReady(FrameBuffer *buffer)
+ {
+ 	/*
+@@ -1670,52 +1787,80 @@
+ 		outMd.sequence = md.sequence;
+ 		outMd.timestamp = md.timestamp;
+ 
+-		if (md.status == FrameMetadata::FrameSuccess) {
+-			const CamssFrameInfo *outInfo = findFrameInfo(out->request());
+-			CamssFilter filter = outInfo ? outInfo->filter : CamssFilter{};
+-			/* The preview beside a picture stays as it was */
+-			filter.still = filter.still && &path == &paths_[kPathEnc];
+-			int ret = filterImage(path, buffer, out,
+-					      outInfo ? outInfo->enlarge[&path - paths_]
+-						      : Rectangle{},
+-					      filter);
+-			if (ret) {
+-				LOG(Camss, Error) << "CPP failed: " << strerror(-ret);
+-				outMd.status = FrameMetadata::FrameError;
+-			}
++		if (md.status != FrameMetadata::FrameSuccess) {
++			imageFiltered(path, buffer, out, 0);
++			return;
+ 		}
+ 
+-		unsigned int i = 0;
+-		for (FrameMetadata::Plane &plane : outMd.planes())
+-			plane.bytesused = out->planes()[i++].length;
+-
+-		path.cppFree.push(buffer);
+-
+-		/* A request waiting for an internal buffer gets this one */
+-		if (running_ && !path.cppPending.empty() && path.cppFree.size() == 1) {
+-			FrameBuffer *next = path.cppPending.front();
+-			FrameBuffer *internal = path.cppFree.front();
+-			path.cppPending.pop();
+-			path.cppFree.pop();
+-			path.cppTargets[internal] = next;
+-			if (path.video->queueBuffer(internal)) {
+-				LOG(Camss, Error) << "Failed to queue a CPP buffer";
+-				path.cppTargets.erase(internal);
+-				path.cppFree.push(internal);
+-				next->_d()->cancel();
+-				Request *nextRequest = next->request();
+-				CamssFrameInfo *nextInfo = findFrameInfo(nextRequest);
+-				if (pipe()->completeBuffer(nextRequest, next) && nextInfo) {
+-					imagesDone(*nextInfo);
+-					tryComplete(nextInfo, true);
+-				}
+-			}
++		const CamssFrameInfo *outInfo = findFrameInfo(out->request());
++		CamssFilter filter = outInfo ? outInfo->filter : CamssFilter{};
++		/* The preview beside a picture stays as it was */
++		filter.still = filter.still && &path == &paths_[kPathEnc];
++
++		FilterJob job{ &path, buffer, out,
++			       outInfo ? outInfo->enlarge[&path - paths_] : Rectangle{},
++			       cppMessage(path, filter), 0 };
++		if (!job.enlarge.isNull() && !path.scratch && allocateScratch(path))
++			job.enlarge = {};
++
++		if (!filterThread_.joinable()) {
++			imageFiltered(path, buffer, out, filterImage(job));
++			return;
++		}
++
++		{
++			std::lock_guard<std::mutex> lock(filterMutex_);
++			filterJobs_.push_back(std::move(job));
+ 		}
++		filterWake_.notify_one();
++		return;
++	}
++
++	imageDone(buffer);
++}
+ 
+-		buffer = out;
+-		break;
++/* The CPP is done with an internal buffer, the image is in that of the request */
++void CamssCameraData::imageFiltered(CamssPath &path, FrameBuffer *buffer, FrameBuffer *out,
++				    int ret)
++{
++	FrameMetadata &outMd = out->_d()->metadata();
++	if (ret) {
++		LOG(Camss, Error) << "CPP failed: " << strerror(-ret);
++		outMd.status = FrameMetadata::FrameError;
+ 	}
+ 
++	unsigned int i = 0;
++	for (FrameMetadata::Plane &plane : outMd.planes())
++		plane.bytesused = out->planes()[i++].length;
++
++	path.cppFree.push(buffer);
++
++	/* A request waiting for an internal buffer gets this one */
++	if (running_ && !path.cppPending.empty() && path.cppFree.size() == 1) {
++		FrameBuffer *next = path.cppPending.front();
++		FrameBuffer *internal = path.cppFree.front();
++		path.cppPending.pop();
++		path.cppFree.pop();
++		path.cppTargets[internal] = next;
++		if (path.video->queueBuffer(internal)) {
++			LOG(Camss, Error) << "Failed to queue a CPP buffer";
++			path.cppTargets.erase(internal);
++			path.cppFree.push(internal);
++			next->_d()->cancel();
++			Request *nextRequest = next->request();
++			CamssFrameInfo *nextInfo = findFrameInfo(nextRequest);
++			if (pipe()->completeBuffer(nextRequest, next) && nextInfo) {
++				imagesDone(*nextInfo);
++				tryComplete(nextInfo, true);
++			}
++		}
++	}
++
++	imageDone(out);
++}
++
++void CamssCameraData::imageDone(FrameBuffer *buffer)
++{
+ 	Request *request = buffer->request();
+ 	CamssFrameInfo *info = findFrameInfo(request);
+ 	if (!info)
+@@ -1827,7 +1972,7 @@
+ 			const uint64_t apart = info.timestamp > stats.timestamp
+ 						     ? info.timestamp - stats.timestamp
+ 						     : stats.timestamp - info.timestamp;
+-			if (apart < kCamssSameFrame) {
++			if (apart < sameFrame_) {
+ 				info.statsDone = true;
+ 				stats.used = true;
+ 				ipaStats_[frame] = stats.buffer;
+@@ -2720,6 +2865,11 @@
+ 
+ 	data->updateControls(ipaControls);
+ 
++	data->sameFrame_ = kCamssSameFrame;
++	if (config->sensorMode_)
++		data->sameFrame_ = std::max<uint64_t>(
++			kCamssSameFrame, config->sensorMode_->minFrameDuration * 1000 / 3);
++
+ 	LOG(Camss, Info) << camera->id() << ": sensor " << format
+ 			 << (config->sensorMode_ && config->sensorMode_->interval
+ 				     ? " at its faster frame interval" : "")
+@@ -2929,6 +3079,9 @@
+ 		return ret;
+ 	}
+ 
++	if (data->hasCpp())
++		data->startFilter();
++
+ 	data->videoStreaming_ = false;
+ 	data->running_ = true;
+ 
+@@ -2945,6 +3098,7 @@
+ 	CamssCameraData *data = cameraData(camera);
+ 
+ 	data->running_ = false;
++	data->stopFilter();
+ 
+ 	/*
+ 	 * Images first, the raw frames and the viewfinder before the encoder

@@ -1,0 +1,859 @@
+camss: autofocus that finds the focus
+
+The measure hardly changed with the lens: on a still scene with the IMX230 it was
+within 1 % over a third of the range, while the picture lost 40 % of its
+sharpness. Noise filled it, most of all at the full size of the sensor. Now
+
+- the threshold of the filter follows the noise, set before each scan,
+- the filter looks at wider edges than the noise is,
+- each of the 16 regions has as much say as it changed beyond noise,
+- the exposure is held during a scan, the frame length with it,
+- the lens is at rest before a frame counts, by the sensor's frame numbers,
+- a scan goes over the whole range in steps that don't pass over a sharp spot.
+
+At rest it learns how sharp the picture is, on the scale of the scan. A loss
+needs eight frames in steady light, scans in vain are spaced out, and the
+brightness of the picture's regions tells when the camera points elsewhere.
+
+--- a/src/ipa/camss/algorithms/af.cpp
++++ b/src/ipa/camss/algorithms/af.cpp
+@@ -2,16 +2,24 @@
+ /*
+  * Contrast autofocus on the VFE 4.6 Bayer focus statistics
+  *
+- * The BF engine is programmed with a grid over the focus window. The focus
+- * measure is the green sharpness (sum of the filter output over the pixels
+- * above the fv_min threshold) of the grid, divided by the green level of the
+- * frame so that exposure changes during a scan count less as focus changes.
+- * A scan walks the lens from the far end of the search range towards macro
+- * in coarse steps until the measure has clearly passed its peak, then
+- * refines around the best coarse position.
++ * The BF engine is programmed with a grid over the focus window. It gives two
++ * measures of each region: the sum of the filter output over the pixels where
++ * that is above a threshold, and the sum of the highest output of each line.
++ * Below the threshold is where the noise has to be: with it in the sum the
++ * measure hardly tells a sharp picture from a blurred one. How strong the noise
++ * is depends on the light, so each scan first sets the threshold to what only a
++ * few pixels of the blurred picture get past.
+  *
+- * Continuous mode scans once, then watches the measure at the focused
+- * position and scans again when it drops for a few statistics periods.
++ * A scan then walks the lens through its range in coarse steps and in fine ones
++ * around the best of them, with the exposure held: the measures are divided by
++ * the green level, but that corrects an exposure change only in part. What
++ * counts is where each measure of each region lies between its lowest and its
++ * highest of the scan, and a region has as much say as it changed beyond noise:
++ * in the sum of all, the bright and blank ones drown those with some detail.
++ *
++ * Continuous mode scans once, then watches on that same scale whether the
++ * picture stays as sharp as it was when the lens came to rest, and whether the
++ * camera points at something else.
+  */
+ 
+ #include "af.h"
+@@ -57,6 +65,23 @@
+ static constexpr uint32_t kBfOffset = 0x9e8;	/* v[31:16], h[15:0] */
+ static constexpr uint32_t kBfNum = 0x9ec;	/* v_num - 1, h_num - 1 */
+ static constexpr uint32_t kBfSize = 0x9f0;	/* height - 1, width - 1 */
++static constexpr uint32_t kBfMin = 0x9f4;	/* fv_min of R, B, Gr, Gb */
++static constexpr uint32_t kBfFilter = 0xa04;
++
++/*
++ * The filter: two lines of 11 weights of one colour each, 5 bits with sign. The
++ * vendor's (1 2 3 4 3 2 1 in the middle of the first, -4 -4 at both ends of the
++ * second) is for finer detail than the noise at the full size of the IMX230
++ * leaves. This one is -4 -4 -1 2 4 6 4 2 -1 -4 -4 in both: twice the change
++ * with the lens for the same noise.
++ */
++static constexpr uint32_t kFilter[] = { 0x18417f9c, 0x1c1c7c44, 0x18827f9c, 0x039c7c44 };
++
++/* The threshold: where it starts, its limits, and the share of the pixels above */
++static constexpr uint32_t kLevelStart = 0x1800;
++static constexpr uint32_t kLevelMin = 0x400;
++static constexpr uint32_t kLevelMax = 0x1f000;
++static constexpr double kLevelShare = 1.5e-4;
+ 
+ /* Grid programmed over the focus window */
+ static constexpr unsigned int kGridH = 4;
+@@ -75,11 +100,8 @@
+ 	macroDioptres_ = tuningData["macroDioptres"].get<float>().value_or(10.0f);
+ 	coarseStep_ = tuningData["coarseStep"].get<int32_t>().value_or(32);
+ 	fineStep_ = tuningData["fineStep"].get<int32_t>().value_or(6);
+-	dropRatio_ = tuningData["dropRatio"].get<double>().value_or(0.8);
+-	rescanRatio_ = tuningData["rescanRatio"].get<double>().value_or(0.7);
+-	rescanFrames_ = tuningData["rescanFrames"].get<unsigned int>().value_or(3);
+-	minContrast_ = tuningData["minContrast"].get<double>().value_or(0.15);
+-	minSharpness_ = tuningData["minSharpness"].get<double>().value_or(20.0);
++	rescanRatio_ = tuningData["rescanRatio"].get<double>().value_or(0.5);
++	rescanFrames_ = tuningData["rescanFrames"].get<unsigned int>().value_or(8);
+ 
+ 	context.ctrlMap[&controls::AfMode] =
+ 		ControlInfo(controls::AfModeValues, controls::AfModeContinuous);
+@@ -123,10 +145,13 @@
+ 		macro_ = lensMax_;
+ 	}
+ 
+-	/* Search a little past both calibration points, like the module vendor */
++	/*
++	 * Search a little past both calibration points: where they are changes
++	 * with the side the camera lies on.
++	 */
+ 	int32_t span = macro_ - infinity_;
+-	searchMin_ = std::clamp(infinity_ - span / 4, lensMin_, lensMax_);
+-	searchMax_ = std::clamp(macro_ + span / 4, lensMin_, lensMax_);
++	searchMin_ = std::clamp(infinity_ - span / 8, lensMin_, lensMax_);
++	searchMax_ = std::clamp(macro_ + span / 16, lensMin_, lensMax_);
+ 
+ 	mode_ = controls::AfModeContinuous;
+ 	state_ = controls::AfStateIdle;
+@@ -138,6 +163,15 @@
+ 	setWindow(window_);
+ 	moveTo(context, infinity_);
+ 	restPos_ = pos_;
++	light_.fill(0.0);
++	useless_ = 0;
++	restarts_ = 0;
++	sequence_ = 0;
++	settled_ = 0;
++	paramsFrame_ = 0;
++	found_ = false;
++	level_ = kLevelStart;
++	levelPending_ = true;
+ 	startScan(context);
+ 
+ 	return 0;
+@@ -198,18 +232,29 @@
+ 		 [[maybe_unused]] IPAFrameContext &frameContext,
+ 		 Vfe46Params *params)
+ {
++	if (!enabled_)
++		return;
++
++	/* Runs after Base, so both override what is in the block state */
++	if (levelPending_ || frame == 0) {
++		const uint32_t level[] = { level_, level_, level_, level_ };
++		params->write(kBfMin, level);
++		params->write(kBfFilter, kFilter);
++		levelPending_ = false;
++		paramsFrame_ = frame;
++	}
++
+ 	/* The grid goes again on every start, over the block state's ROI */
+-	if (!enabled_ || (!bfPending_ && frame != 0))
++	if (!bfPending_ && frame != 0)
+ 		return;
+ 
+-	/* Runs after Base, so this overrides the ROI in the block state */
+ 	params->write(kBfOffset, (bfRegion_.y << 16) | bfRegion_.x);
+ 	params->write(kBfNum, ((kGridV - 1) << 16) | (kGridH - 1));
+ 	params->write(kBfSize, ((bfRegion_.height - 1) << 16) | (bfRegion_.width - 1));
+ 	bfPending_ = false;
+ 
+ 	/* Statistics of the frames before the new grid applies don't count */
+-	settle_ = std::max(settle_, 3u);
++	paramsFrame_ = frame;
+ }
+ 
+ int32_t Af::clampPos(int32_t pos) const
+@@ -238,78 +283,324 @@
+ 		context.activeState.af.position = pos;
+ 		lensValid_ = true;
+ 		/*
+-		 * Skip the statistics of the frames that may still see the
+-		 * move: the frame being exposed when the lens is set, and the
+-		 * one after while the actuator settles. A frame of 40 ms or
+-		 * more outlasts the settling (about 10 ms), so in low light,
+-		 * where the frames are long and a scan would take seconds,
+-		 * skipping the frame being exposed is enough.
++		 * The next frame is being exposed as the lens is set, and the
++		 * first lines of the one after start with the end of this one,
++		 * while the actuator still moves: the third is the first with
++		 * the lens at rest.
+ 		 */
+-		settle_ = frameDurationUs_ >= 40000.0 ? 1 : 2;
++		settled_ = sequence_ + 3;
+ 	}
+ }
+ 
++/*
++ * The lens stays where it is until the exposure is steady, then goes to the
++ * start of the range. At the first scan that also makes two commands: the
++ * driver leaves out one for the position it had before the camera was closed,
++ * though the lens is no longer there.
++ */
+ void Af::startScan(IPAContext &context)
+ {
+-	phase_ = Phase::Coarse;
++	phase_ = Phase::Level;
+ 	state_ = controls::AfStateScanning;
+-	best_ = 0;
+-	worst_ = 0;
+-	bestPos_ = searchMin_;
++	samples_.clear();
++	levelTries_ = 0;
+ 	dropCount_ = 0;
+-	moveTo(context, searchMin_);
++	lightWait_ = 0;
++	scanGreen_ = 0;
++	lastRest_ = restPos_;
++	context.activeState.af.hold = false;
++}
++
++/*
++ * Set the threshold so that few pixels of the picture before the scan get past
++ * it. What those are above it by on average tells how fast they get fewer.
++ * Returns true when it is good.
++ */
++bool Af::setLevel(const Measure &m)
++{
++	const double pixels = static_cast<double>(bfRegion_.width) * bfRegion_.height *
++			      kGridH * kGridV / 2;
++	const double target = std::max(pixels * kLevelShare, 20.0);
++
++	if (levelTries_++ >= 4 || (m.count > target / 3 && m.count < target * 3))
++		return true;
++
++	double level = level_;
++	if (m.count < 4)
++		level *= 0.6;
++	else
++		level += std::max(m.excess, level * 0.05) * std::log(m.count / target);
++
++	uint32_t next = std::clamp<double>(level, std::max<double>(level_ / 3, kLevelMin),
++					   std::min<double>(level_ * 4.0, kLevelMax));
++	if (next == level_)
++		return true;
++
++	level_ = next;
++	levelPending_ = true;
++	return false;
++}
++
++/* The range of each measure over the scan, and how much it can tell */
++void Af::setScale()
++{
++	scale_ = {};
++	weight_ = 0;
++	if (samples_.empty())
++		return;
++
++	for (unsigned int i = 0; i < scale_.size(); i++) {
++		Scale &scale = scale_[i];
++		double count = 0;
++		for (const auto &[pos, m] : samples_) {
++			const double v = m.values[i];
++			if (v > scale.max || &m == &samples_[0].second) {
++				scale.max = v;
++				count = m.counts[i / 2];
++			}
++			if (v < scale.min || &m == &samples_[0].second)
++				scale.min = v;
++		}
++		if (scale.max <= 0)
++			continue;
++
++		/*
++		 * The first of a region rests on a number of pixels, and noise
++		 * makes a range of some 5 of its deviations over a scan. The
++		 * second varies by 1 or 2 %.
++		 */
++		const double change = (scale.max - scale.min) / scale.max;
++		const double w = i % 2 ? (change - 0.03) / 0.15
++				       : (change * std::sqrt(count) - 6.0) / 10.0;
++		scale.weight = std::clamp(w, 0.0, 1.0);
++
++		/* What the user points at is in the middle more often than not */
++		const unsigned int x = i / 2 % kGridH, y = i / 2 / kGridH;
++		if (x > 0 && x < kGridH - 1 && y > 0 && y < kGridV - 1)
++			scale.weight *= 2;
++		weight_ += scale.weight;
++	}
++}
++
++/* How sharp the picture is, from 0 at the worst of the scan to 1 at the best */
++double Af::score(const Measure &m) const
++{
++	if (weight_ <= 0)
++		return 0.0;
++
++	double sum = 0;
++	for (unsigned int i = 0; i < scale_.size(); i++) {
++		const Scale &scale = scale_[i];
++		if (scale.weight > 0)
++			sum += scale.weight * (m.values[i] - scale.min) / (scale.max - scale.min);
++	}
++	return sum / weight_;
++}
++
++/* The sample with the best score, from the given one on */
++size_t Af::bestSample(size_t from) const
++{
++	size_t best = from;
++	for (size_t i = from; i < samples_.size(); i++) {
++		if (score(samples_[i].second) > score(samples_[best].second))
++			best = i;
++	}
++	return best;
++}
++
++/* The best position of the fine steps, between them too */
++int32_t Af::bestPosition() const
++{
++	const size_t best = bestSample(fineFrom_);
++	const int32_t pos = samples_[best].first;
++	if (best == fineFrom_ || best + 1 >= samples_.size())
++		return pos;
++
++	const double a = score(samples_[best - 1].second);
++	const double b = score(samples_[best].second);
++	const double c = score(samples_[best + 1].second);
++	const double bend = a - 2 * b + c;
++	if (bend >= 0)
++		return pos;
++	return pos + std::lround(std::clamp(0.5 * (a - c) / bend, -0.5, 0.5) *
++				 (samples_[best + 1].first - pos));
+ }
+ 
+ void Af::finishScan(IPAContext &context)
+ {
+ 	phase_ = Phase::Idle;
++	context.activeState.af.hold = false;
+ 
+ 	/*
+-	 * A flat curve, or a peak no higher than the filter's response to
+-	 * noise, means nothing in the window has detail to focus on. Noise
+-	 * alone can vary a lot over a scan, so the contrast of the curve
+-	 * doesn't tell on a dark or blank window. Keep the lens where it last
+-	 * rested instead of parking it at a random position.
++	 * When no measure changed with the lens nothing in the window has
++	 * detail to focus on. Keep the lens where it last rested instead of
++	 * parking it at a random position.
+ 	 */
+-	double pixels = static_cast<double>(bfRegion_.width) * bfRegion_.height *
+-			kGridH * kGridV;
+-	bool ok = best_ > 0 && best_ >= minSharpness_ * pixels &&
+-		  (best_ - worst_) / best_ >= minContrast_;
++	setScale();
++	const bool ok = weight_ >= 1.0;
+ 	if (ok)
+-		restPos_ = bestPos_;
++		restPos_ = bestPosition();
+ 	moveTo(context, restPos_);
+ 	state_ = ok ? controls::AfStateFocused : controls::AfStateFailed;
+-	focused_ = best_;
++	found_ = ok;
++
++	/* Learn the measure here, and leave more time after a scan in vain */
++	focused_ = 0;
++	learn_ = 0;
++	dropCount_ = 0;
++	restUs_ = 0;
++	bool same = !ok || std::abs(restPos_ - lastRest_) <= 2 * fineStep_;
++	useless_ = same ? std::min(useless_ + 1, 3u) : 0;
++
++	LOG(CamssAf, Debug) << "Scan " << (ok ? "found " : "failed, back to ") << restPos_
++			    << " level " << level_ << " weight " << weight_;
+ }
+ 
+-double Af::measure(const IPAContext &context, const Vfe46Stats *stats) const
++bool Af::lightSteady() const
++{
++	auto [min, max] = std::minmax_element(light_.begin(), light_.end());
++	return *min > 0.0 && *max <= *min * 1.1;
++}
++
++/*
++ * Follow the view: the measure of a blurred room can be that of the sharp
++ * thing seen before, so it doesn't tell that the camera points elsewhere.
++ */
++void Af::look(const IPAContext &context, const Vfe46Stats *stats)
++{
++	std::vector<double> now = bgLuminance(context, *stats, RGB<double>{ { 1.0, 1.0, 1.0 } });
++	double sum = 0;
++	for (double v : now)
++		sum += v;
++	if (now.empty() || sum <= 0.0)
++		return;
++	for (double &v : now)
++		v *= now.size() / sum;
++
++	auto apart = [&now](const std::vector<double> &other) {
++		if (other.size() != now.size())
++			return 0.0;
++		double d = 0;
++		for (size_t i = 0; i < now.size(); i++)
++			d += std::abs(now[i] - other[i]);
++		return d / now.size();
++	};
++	motion_ = apart(view_);
++	moved_ = apart(focusedView_);
++	still_ = motion_ < 0.06 ? still_ + 1 : 0;
++	view_ = std::move(now);
++}
++
++/* Lens at rest in continuous mode: watch for the scene going out of focus */
++void Af::watch(IPAContext &context, const Measure &m, double light)
++{
++	static constexpr unsigned int kLearn = 6;
++
++	restUs_ += frameDurationUs_;
++
++	/* After a scan in vain there is no scale: any change of detail counts */
++	const double s = found_ ? score(m) : m.lines;
++
++	if (learn_ < kLearn) {
++		if (!lightSteady() && restUs_ < 2000000.0)
++			return;
++		focused_ += s / kLearn;
++		focusedLight_ = light;
++		focusedView_ = view_;
++		learn_++;
++		return;
++	}
++
++	/* The camera points at something else, and is held still again */
++	if (moved_ > 0.2 && still_ >= 4 && restUs_ > 700000.0) {
++		LOG(CamssAf, Debug) << "New view, " << moved_ << " apart";
++		useless_ = 0;
++		startScan(context);
++		return;
++	}
++
++	bool lost;
++	if (found_)
++		lost = s < focused_ * rescanRatio_ || s < 0.3 || s > focused_ + 1.0;
++	else
++		lost = s < focused_ * 0.85 || s > focused_ * 1.15;
++
++	if (lost)
++		dropCount_++;
++	else if (dropCount_)
++		dropCount_--;
++
++	if (!lost) {
++		/* Follow slow changes so lighting drift doesn't trigger scans */
++		focused_ = focused_ * 0.98 + s * 0.02;
++		if (lightSteady())
++			focusedLight_ = light;
++		return;
++	}
++
++	if (dropCount_ < rescanFrames_ || !lightSteady())
++		return;
++
++	/* Other light and a measure not far off: the same scene, lit differently */
++	const double change = focusedLight_ > 0.0 ? light / focusedLight_ : 1.0;
++	if ((change > 1.1 || change < 0.9) &&
++	    (found_ ? s > 0.3 && s > focused_ * 0.35 : s > focused_ * 0.7 && s < focused_ * 1.4)) {
++		focused_ = 0;
++		learn_ = 0;
++		dropCount_ = 0;
++		return;
++	}
++
++	/* 1 s after a scan that moved the lens, up to 8 s after some in vain */
++	if (restUs_ < 1000000.0 * (1u << useless_))
++		return;
++
++	LOG(CamssAf, Debug) << "Lost at " << pos_ << ": " << s << " was " << focused_;
++	startScan(context);
++}
++
++Af::Measure Af::measure(const IPAContext &context, const Vfe46Stats *stats) const
+ {
+ 	std::span<const BfRegion> bf = stats->get<BfRegion>(CAMSS_VFE46_STATS_BF);
++	Measure m;
+ 	/* The slot holds more records than the grid writes */
+ 	if (bf.size() < kGridH * kGridV)
+-		return 0.0;
++		return m;
+ 
+-	double sharpness = 0;
++	double all = 0;
+ 	for (unsigned int z = 0; z < kGridH * kGridV; z++) {
+ 		const BfRegion &r = bf[z];
+ 		/* Gr and Gb */
+-		for (unsigned int c = 2; c < 4; c++)
+-			sharpness += static_cast<double>(r.sharpness[c][0] |
+-				     static_cast<uint64_t>(r.sharpness[c][1]) << 32);
++		for (unsigned int c = 2; c < 4; c++) {
++			m.values[z * 2] += static_cast<double>(r.sharpness[c][0] |
++				static_cast<uint64_t>(r.sharpness[c][1]) << 32);
++			m.values[z * 2 + 1] += r.line[c].focus;
++			m.counts[z] += r.line[c].count >> 8;
++		}
++		all += m.values[z * 2];
++		m.count += m.counts[z];
+ 	}
++	if (m.count > 0)
++		m.excess = std::max(all / m.count - level_, 0.0);
+ 
+ 	/*
+ 	 * The filter output scales with brightness. The BF pixel sums can't
+ 	 * be used to divide it out, as they only cover the pixels above
+-	 * fv_min, so use the green level of the whole frame. Because of the
+-	 * threshold this is only a first order correction: halving the
+-	 * exposure still lowers the measure by about a quarter.
++	 * fv_min, so use the green level of the whole frame. The highest
++	 * output of the lines has noise in it, which grows more slowly, and
++	 * more light also brings more pixels above the threshold: the powers
++	 * are what steps of the exposure on a still scene came to.
+ 	 */
+-	double green = bgMeans(context, *stats, false).rgb.g();
+-	if (green <= 0.0)
+-		return 0.0;
+-
+-	return sharpness / green;
++	m.green = bgMeans(context, *stats, false).rgb.g();
++	if (m.green <= 0.0)
++		return {};
++
++	const double sharp = m.green * m.green, lines = std::pow(m.green, 0.7);
++	for (unsigned int i = 0; i < m.values.size(); i++) {
++		m.values[i] /= i % 2 ? lines : sharp;
++		m.lines += i % 2 ? m.values[i] : 0.0;
++	}
++	return m;
+ }
+ 
+ void Af::queueRequest(IPAContext &context,
+@@ -324,6 +615,7 @@
+ 	if (mode && *mode != mode_) {
+ 		mode_ = *mode;
+ 		phase_ = Phase::Idle;
++		context.activeState.af.hold = false;
+ 		state_ = controls::AfStateIdle;
+ 		if (mode_ == controls::AfModeContinuous)
+ 			startScan(context);
+@@ -374,13 +666,14 @@
+ 		startScan(context);
+ 	} else if (*trigger == controls::AfTriggerCancel && phase_ != Phase::Idle) {
+ 		phase_ = Phase::Idle;
++		context.activeState.af.hold = false;
+ 		state_ = controls::AfStateIdle;
+ 	}
+ }
+ 
+ void Af::process(IPAContext &context,
+-		 [[maybe_unused]] const uint32_t frame,
+-		 [[maybe_unused]] IPAFrameContext &frameContext,
++		 const uint32_t frame,
++		 IPAFrameContext &frameContext,
+ 		 const Vfe46Stats *stats,
+ 		 ControlList &metadata)
+ {
+@@ -399,57 +692,86 @@
+ 
+ 	if (!stats || !stats->valid(CAMSS_VFE46_STATS_BF))
+ 		return;
+-	if (settle_) {
+-		settle_--;
++	/*
++	 * By the numbers of the sensor's frames, as not each has a request and
++	 * its statistics with it. The parameters go with the requests.
++	 */
++	sequence_ = stats->sequence();
++	if (sequence_ < settled_ || levelPending_ || bfPending_ || frame <= paramsFrame_)
+ 		return;
+-	}
+ 
+-	double s = measure(context, stats);
++	const Measure m = measure(context, stats);
++	look(context, stats);
++
++	/* Exposure times gain of the frame, to tell when auto exposure is done */
++	double light = frameContext.sensor.exposure * frameContext.sensor.gain;
++	std::rotate(light_.begin(), light_.begin() + 1, light_.end());
++	light_.back() = light;
++
++	LOG(CamssAf, Debug) << "pos " << pos_ << " phase " << static_cast<int>(phase_)
++			    << " lines " << m.lines
++			    << " count " << m.count << " level " << level_
++			    << " light " << light << " score " << score(m)
++			    << " ref " << focused_ << " motion " << motion_
++			    << " moved " << moved_;
++
++	/* Another view during a scan: its measures can't be compared */
++	if ((phase_ == Phase::Coarse || phase_ == Phase::Fine) && scanGreen_ > 0 &&
++	    (m.green > scanGreen_ * 1.5 || m.green < scanGreen_ / 1.5) && restarts_ < 2) {
++		restarts_++;
++		startScan(context);
++		return;
++	}
+ 
+ 	switch (phase_) {
+ 	case Phase::Idle:
+ 		if (mode_ != controls::AfModeContinuous || paused_ ||
+ 		    state_ == controls::AfStateScanning)
+ 			return;
+-		/* Watch for the scene going out of focus */
+-		if (focused_ > 0 && s < focused_ * rescanRatio_) {
+-			if (++dropCount_ >= rescanFrames_)
+-				startScan(context);
+-		} else {
+-			dropCount_ = 0;
+-			/* Follow slow changes so lighting drift doesn't trigger scans */
+-			focused_ = focused_ * 0.9 + s * 0.1;
+-		}
++		watch(context, m, light);
+ 		return;
+ 
+-	case Phase::Coarse:
+-		if (s > best_) {
+-			best_ = s;
+-			bestPos_ = pos_;
++	case Phase::Level:
++		/* Wait for a steady exposure, for 2 s at most, and hold it */
++		if (!context.activeState.af.hold) {
++			if (!lightSteady() && ++lightWait_ * frameDurationUs_ < 2000000.0)
++				return;
++			context.activeState.af.hold = true;
++			beforePos_ = pos_;
++			before_ = m;
++			beforeLevel_ = level_;
++			moveTo(context, searchMin_);
++			/* The lens may come from far, and the exposure still move */
++			settled_ = sequence_ + 5;
++			return;
+ 		}
+-		if (worst_ == 0 || s < worst_)
+-			worst_ = s;
++		if (!setLevel(m))
++			return;
++		phase_ = Phase::Coarse;
++		scanGreen_ = m.green;
++		/* Where the lens was may well be the best still */
++		if (level_ == beforeLevel_)
++			samples_.emplace_back(beforePos_, before_);
++		[[fallthrough]];
+ 
+-		/* Past the peak: the measure fell well below the best seen */
+-		if ((best_ > 0 && s < best_ * dropRatio_ && pos_ - bestPos_ >= 2 * coarseStep_) ||
+-		    pos_ >= searchMax_) {
++	case Phase::Coarse:
++		samples_.emplace_back(pos_, m);
++		if (pos_ >= searchMax_) {
++			setScale();
++			const int32_t best = samples_[bestSample(0)].first;
+ 			phase_ = Phase::Fine;
+-			fineEnd_ = std::min(bestPos_ + coarseStep_, searchMax_);
+-			int32_t start = std::max(bestPos_ - coarseStep_ + fineStep_, searchMin_);
+-			moveTo(context, start);
++			fineFrom_ = samples_.size();
++			fineEnd_ = std::min(best + 2 * fineStep_, searchMax_);
++			moveTo(context, std::max(best - 2 * fineStep_, searchMin_));
+ 			return;
+ 		}
+-		moveTo(context, pos_ + coarseStep_);
++		moveTo(context, std::min(pos_ + coarseStep_, searchMax_));
+ 		return;
+ 
+ 	case Phase::Fine:
+-		if (s > best_) {
+-			best_ = s;
+-			bestPos_ = pos_;
+-		}
+-		if (s < worst_)
+-			worst_ = s;
++		samples_.emplace_back(pos_, m);
+ 		if (pos_ + fineStep_ > fineEnd_) {
++			restarts_ = 0;
+ 			finishScan(context);
+ 			return;
+ 		}
+--- a/src/ipa/camss/algorithms/af.h
++++ b/src/ipa/camss/algorithms/af.h
+@@ -5,6 +5,10 @@
+ 
+ #pragma once
+ 
++#include <array>
++#include <utility>
++#include <vector>
++
+ #include <libcamera/geometry.h>
+ 
+ #include "algorithm.h"
+@@ -37,14 +41,47 @@
+ private:
+ 	enum class Phase {
+ 		Idle,
++		Level,
+ 		Coarse,
+ 		Fine,
+ 	};
+ 
+-	double measure(const IPAContext &context, const Vfe46Stats *stats) const;
++	/* What the BF engine says about a frame */
++	struct Measure {
++		/*
++		 * Of each region the filter output above the threshold and the
++		 * highest of each line, by the green level
++		 */
++		std::array<double, 32> values{};
++		/* Pixels above the threshold, of each region and of all */
++		std::array<double, 16> counts{};
++		double count = 0;
++		/* How far those are above it on average */
++		double excess = 0;
++		/* The second measure of all regions */
++		double lines = 0;
++		double green = 0;
++	};
++
++	/* The range of a measure in a scan, and its say in the score */
++	struct Scale {
++		double min = 0;
++		double max = 0;
++		double weight = 0;
++	};
++
++	Measure measure(const IPAContext &context, const Vfe46Stats *stats) const;
++	bool setLevel(const Measure &m);
++	void setScale();
++	double score(const Measure &m) const;
++	size_t bestSample(size_t from) const;
++	int32_t bestPosition() const;
+ 	void startScan(IPAContext &context);
+ 	void moveTo(IPAContext &context, int32_t pos);
+ 	void finishScan(IPAContext &context);
++	void watch(IPAContext &context, const Measure &m, double light);
++	void look(const IPAContext &context, const Vfe46Stats *stats);
++	bool lightSteady() const;
+ 	int32_t clampPos(int32_t pos) const;
+ 	int32_t dioptresToPos(float dioptres) const;
+ 	float posToDioptres(int32_t pos) const;
+@@ -56,11 +93,8 @@
+ 	float macroDioptres_ = 10.0f;
+ 	int32_t coarseStep_ = 32;
+ 	int32_t fineStep_ = 6;
+-	double dropRatio_ = 0.8;
+-	double rescanRatio_ = 0.7;
+-	unsigned int rescanFrames_ = 3;
+-	double minContrast_ = 0.15;
+-	double minSharpness_ = 20.0;
++	double rescanRatio_ = 0.5;
++	unsigned int rescanFrames_ = 8;
+ 
+ 	/* Configuration */
+ 	bool enabled_ = false;
+@@ -76,16 +110,56 @@
+ 	int state_ = 0;
+ 	Phase phase_ = Phase::Idle;
+ 	int32_t pos_ = 0;
+-	int32_t bestPos_ = 0;
+ 	/* Where the lens last came to rest, restored if a scan finds nothing */
+ 	int32_t restPos_ = 0;
+ 	/* Duration of the last frame, in microseconds */
+ 	double frameDurationUs_ = 0.0;
+-	double best_ = 0;
+-	double worst_ = 0;
++	/* The scan: lens positions and what was measured there, coarse ones first */
++	std::vector<std::pair<int32_t, Measure>> samples_;
++	size_t fineFrom_ = 0;
++	/* Where the lens was before it, and with which threshold */
++	int32_t beforePos_ = 0;
++	Measure before_;
++	uint32_t beforeLevel_ = 0;
+ 	int32_t fineEnd_ = 0;
+-	unsigned int settle_ = 0;
++	double scanGreen_ = 0;
++	unsigned int restarts_ = 0;
++	/* What the last scan found, to tell how sharp a picture is */
++	std::array<Scale, 32> scale_;
++	double weight_ = 0;
++	bool found_ = false;
++	/* The threshold of the filter output */
++	uint32_t level_ = 0;
++	bool levelPending_ = false;
++	unsigned int levelTries_ = 0;
++	/*
++	 * The last frame seen, by the sensor's count, the first one that has the
++	 * lens where it is, and the last request that changed the parameters
++	 */
++	uint32_t sequence_ = 0;
++	uint32_t settled_ = 0;
++	uint32_t paramsFrame_ = 0;
++	/* The score with the lens at rest, learnt from learn_ frames */
+ 	double focused_ = 0;
++	unsigned int learn_ = 0;
++	/* The light it was learnt in, and that of the last frames */
++	double focusedLight_ = 0;
++	std::array<double, 4> light_{};
++	unsigned int lightWait_ = 0;
++	/* Time at rest, and how many scans in a row changed nothing */
++	double restUs_ = 0;
++	unsigned int useless_ = 0;
++	int32_t lastRest_ = 0;
++	/*
++	 * The view as the brightness of its regions, their mean 1: as last seen,
++	 * and as it was when the lens came to rest
++	 */
++	std::vector<double> view_;
++	std::vector<double> focusedView_;
++	/* How far the view is from the last frame's, and from the focused one */
++	double motion_ = 0;
++	double moved_ = 0;
++	unsigned int still_ = 0;
+ 	unsigned int dropCount_ = 0;
+ 	bool paused_ = false;
+ 	bool lensValid_ = false;
+--- a/src/ipa/camss/algorithms/agc.cpp
++++ b/src/ipa/camss/algorithms/agc.cpp
+@@ -89,6 +89,8 @@
+ int Agc::configure(IPAContext &context,
+ 		   [[maybe_unused]] const IPACameraSensorInfo &configInfo)
+ {
++	held_ = {};
++
+ 	int ret = agc_.configure(context.configuration.agc, context.activeState.agc, {
+ 		.sensorInfo = context.sensorInfo,
+ 		.sensorControls = context.sensorControls,
+@@ -673,6 +675,20 @@
+ 		if (frameContext.agc.autoExposureEnabled && frameContext.agc.autoGainEnabled)
+ 			avoidFlicker(context.configuration.agc, context.activeState.agc);
+ 
++		/*
++		 * A focus scan can't compare pictures of different exposures:
++		 * what was there before it stays, the frame length as well.
++		 */
++		if (!context.activeState.af.hold) {
++			held_.automatic = context.activeState.agc.automatic;
++			held_.vblank = frameContext.agc.vblank;
++			held_.frameDuration = frameContext.agc.frameDuration;
++		} else if (held_.vblank) {
++			context.activeState.agc.automatic = held_.automatic;
++			frameContext.agc.vblank = held_.vblank;
++			frameContext.agc.frameDuration = held_.frameDuration;
++		}
++
+ 		const auto &state = context.activeState.agc;
+ 		if (frameContext.agc.autoExposureEnabled && frameContext.agc.autoGainEnabled) {
+ 			context.activeState.agcHold.digital =
+--- a/src/ipa/camss/algorithms/agc.h
++++ b/src/ipa/camss/algorithms/agc.h
+@@ -103,6 +103,13 @@
+ 	uint32_t pictureFrame_ = 0;
+ 
+ 	void avoidFlicker(const agc::Session &session, agc::ActiveState &state) const;
++
++	/* What a focus scan holds */
++	struct {
++		decltype(agc::ActiveState::automatic) automatic{};
++		uint32_t vblank = 0;
++		utils::Duration frameDuration;
++	} held_;
+ };
+ 
+ } /* namespace ipa::camss::algorithms */
+--- a/src/ipa/camss/ipa_context.h
++++ b/src/ipa/camss/ipa_context.h
+@@ -74,6 +74,8 @@
+ 		bool autoEnabled;
+ 		int32_t position;
+ 		int32_t manualPosition;
++		/* A focus scan is running, which needs a steady exposure */
++		bool hold;
+ 	} af;
+ 
+ 	/*
