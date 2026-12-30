@@ -1913,6 +1913,13 @@ impl State {
                         self.touch_focus.insert(slot, (surface.clone(), corner, view));
                         let root = root_of(&surface);
                         let on_over = self.over.iter().any(|(t, _)| t.wl_surface() == &root);
+                        // a menu leaves the keyboard with its window: Firefox closes
+                        // its menus when the window loses it, so the tap that
+                        // should have chosen something closed the menu
+                        let root = match self.popups.iter().find(|(p, _)| p.wl_surface() == &root) {
+                            Some((_, of)) => w_surface(&self.wins, *of).unwrap_or(root),
+                            None => root,
+                        };
                         if !on_over && self.seat.get_keyboard().map(|k| k.current_focus().as_ref() != Some(&root)).unwrap_or(false) {
                             self.focus(root);
                         }
