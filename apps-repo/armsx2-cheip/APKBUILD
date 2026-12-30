@@ -25,4 +25,3 @@ package() {
 	install -Dm755 "$srcdir"/cheip-armsx2 "$pkgdir"/usr/bin/cheip-armsx2
 	install -Dm644 "$srcdir"/cheip.armsx2.desktop "$pkgdir"/usr/share/applications/cheip.armsx2.desktop
 }
-sha512sums="SKIP"

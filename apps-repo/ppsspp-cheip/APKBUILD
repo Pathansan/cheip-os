@@ -31,4 +31,3 @@ package() {
 	install -Dm755 "$srcdir"/cheip-ppsspp "$pkgdir"/usr/bin/cheip-ppsspp
 	install -Dm644 "$srcdir"/cheip.ppsspp.desktop "$pkgdir"/usr/share/applications/cheip.ppsspp.desktop
 }
-sha512sums="SKIP"
