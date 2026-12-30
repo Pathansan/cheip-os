@@ -1,0 +1,90 @@
+# The release's own job for device packages, for the Lumia 950 XL alone (test branch only)
+name: Lumia settings package check
+on:
+  push:
+    branches: ["ci/lumia950xl-check"]
+permissions:
+  contents: read
+jobs:
+  device-packages:
+    # Each device's own package (cheip-device-<codename>, written by its
+    # maintainer). Their build files run HERE, in a job that has no signing
+    # key, no secret and a read-only token; the release job checks and signs
+    # what comes out. If this job fails the release goes out without them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      CHEIP_APK_KEY: ""
+      R2_BUCKET: ""
+      GITHUB_TOKEN: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          python3 tools/patch_pmbootstrap.py "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          yes "" | pmbootstrap init || true
+          echo "WORK=$(pmbootstrap config work)" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          mkdir -p device-packages "$APORTS/cheip"
+          python3 tools/device_packages.py list | grep '^microsoft-cityman ' > device-packages/list.txt
+          cat device-packages/list.txt
+          # Device packages depend on cheip-shell (and the UI), which the
+          # release job builds, not this one. pmbootstrap builds dependencies
+          # first even with -i, so empty stand-ins with those names are built
+          # here and thrown away: the device package keeps its real depends=.
+          # (0.6.41: "dependency not found"; 0.6.42 with the real aports: the
+          # shell's own build failed in this job)
+          # The same for firmware that postmarketOS keeps in its archive
+          # (Galaxy Nexus) or makes only for the phone's processor (Redmi 4A):
+          # nothing of it goes into our package, and a name not found here left
+          # the whole package out
+          # And for the postmarketOS package of a device that postmarketOS does
+          # not have: it comes from the port's own folder (OnePlus Nord 2)
+          own=$(sed -nE 's/^depends="(.*)"$/\1/p' devices/*/APKBUILD devices/*/pkg/APKBUILD 2>/dev/null | tr ' ' '\n' | grep -E '^device-[a-z0-9-]+$' | sort -u | while read -r p; do
+            [ -n "$(find "$APORTS" -mindepth 2 -maxdepth 3 -type d -name "$p" -prune)" ] || echo "$p"; done)
+          for p in cheip-shell postmarketos-ui-cheip firmware-samsung-maguro firmware-qcom-adreno-a300 $own; do
+            # one folder for each name, or pmbootstrap builds nothing at all
+            find "$APORTS" -mindepth 2 -maxdepth 3 -type d -name "$p" -prune -exec rm -rf {} +
+            mkdir -p "$APORTS/cheip/$p"
+            printf '%s\n' "pkgname=$p" "pkgver=0.0.0" "pkgrel=0" "pkgdesc=\"stand-in for building device packages\"" \
+              "url=https://github.com/cheipstudio-cmyk/cheip-os" "arch=\"noarch\"" "license=\"GPL-3.0-or-later\"" "options=\"!check\"" \
+              'package() { install -Dm644 /dev/null "$pkgdir/usr/share/doc/$pkgname/stand-in"; }' > "$APORTS/cheip/$p/APKBUILD"
+          done
+          while read -r code arch dir; do
+            pkg="cheip-device-$code"
+            rm -rf "$APORTS/cheip/$pkg" && cp -r "$dir" "$APORTS/cheip/$pkg"
+            # sources kept in a files/ folder next to the APKBUILD (S4, Nexus 5):
+            # abuild looks for them beside it, so "abuild checksum" failed
+            if [ -d "$dir/files" ]; then cp -r "$dir"/files/. "$APORTS/cheip/$pkg/"; fi
+            if pmbootstrap checksum "$pkg" && pmbootstrap build -i "$pkg"; then
+              f=$(find "$WORK"/packages -name "$pkg-[0-9]*.apk" | head -n 1)
+              if [ -n "$f" ]; then mkdir -p "device-packages/$arch" && cp "$f" "device-packages/$arch/" && echo "::notice::$pkg built"; fi
+            else
+              echo "::warning::$pkg did not build: left out of this release"
+              tail -n 30 "$WORK/log.txt" || true
+            fi
+          done < device-packages/list.txt
+          ls -R device-packages
+          ls device-packages/aarch64/cheip-device-microsoft-cityman-*.apk
+      - name: Trial signature
+        # The same steps the release does at the end, here with a key thrown
+        # away: a package that can't be signed shows up now, not 40 minutes on
+        run: bash tools/try_device_signing.sh device-packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-packages
+          path: device-packages/
+          retention-days: 7
