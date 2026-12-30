@@ -470,8 +470,11 @@ pub fn start(ui: &AppWindow) {
     let installed = ui
         .window()
         .set_rendering_notifier(|state, _| {
-            if matches!(state, slint::RenderingState::AfterRendering) && PRESENT_PENDING.with(|p| p.replace(false)) {
-                presented();
+            if matches!(state, slint::RenderingState::AfterRendering) {
+                crate::perf::frame();
+                if PRESENT_PENDING.with(|p| p.replace(false)) {
+                    presented();
+                }
             }
         })
         .is_ok();

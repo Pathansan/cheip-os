@@ -814,59 +814,59 @@ msgstr "Cheip OS"
 msgid "Write an answer"
 msgstr "Válasz írása"
 
-#: shell/ui/main.slint:1031
+#: shell/ui/main.slint:1022
 msgid "Power off"
 msgstr "Kikapcsolás"
 
-#: shell/ui/main.slint:1032 shell/ui/screens.slint:2366
+#: shell/ui/main.slint:1023 shell/ui/screens.slint:2366
 msgid "Restart"
 msgstr "Újraindítás"
 
-#: shell/ui/main.slint:1033
+#: shell/ui/main.slint:1024
 msgid "Lock"
 msgstr "Zárolás"
 
-#: shell/ui/main.slint:1034
+#: shell/ui/main.slint:1025
 msgid "Screenshot"
 msgstr "Képernyőkép"
 
-#: shell/ui/main.slint:1061
+#: shell/ui/main.slint:1052
 msgid "Restarting"
 msgstr "Újraindítás"
 
-#: shell/ui/main.slint:1061
+#: shell/ui/main.slint:1052
 msgid "Powering off"
 msgstr "Kikapcsolás"
 
-#: shell/ui/main.slint:1080 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
+#: shell/ui/main.slint:1071 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1080
+#: shell/ui/main.slint:1071
 msgid " is ready"
 msgstr " elkészült"
 
-#: shell/ui/main.slint:1085
+#: shell/ui/main.slint:1076
 msgid "Restart the tablet to finish the update. Your apps and data stay as they are."
 msgstr "Indítsd újra az eszközt: tablet a frissítés befejezéséhez. Az alkalmazások és az adatok megmaradnak."
 
-#: shell/ui/main.slint:1085
+#: shell/ui/main.slint:1076
 msgid "Restart the phone to finish the update. Your apps and data stay as they are."
 msgstr "Indítsd újra az eszközt: phone a frissítés befejezéséhez. Az alkalmazások és az adatok megmaradnak."
 
-#: shell/ui/main.slint:1090
+#: shell/ui/main.slint:1081
 msgid "Later"
 msgstr "Később"
 
-#: shell/ui/main.slint:1091 shell/ui/settings.slint:857
+#: shell/ui/main.slint:1082 shell/ui/settings.slint:857
 msgid "Restart now"
 msgstr "Újraindítás most"
 
-#: shell/ui/main.slint:1113 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1104 shell/ui/screens.slint:964
 msgid "Charging · "
 msgstr "Töltés · "
 
-#: shell/ui/main.slint:1113 shell/ui/screens.slint:703 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1104 shell/ui/screens.slint:703 shell/ui/screens.slint:964
 msgid "Charging"
 msgstr "Töltés"
 
@@ -5155,8 +5155,8 @@ msgid "Developer options"
 msgstr "Fejlesztői beállítások"
 
 #: shell/src/ctl_settings.rs:907
-msgid "Frame rate, test updates"
-msgstr "Képfrissítési gyakoriság, tesztfrissítések"
+msgid "Performance overlay, test updates"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:911 shell/src/system.rs:1753
 msgid "Restart into Windows Phone"
@@ -5211,12 +5211,12 @@ msgid "Settings go back to their defaults, some after a restart. The screen lock
 msgstr "A beállítások visszaállnak az alapértelmezett értékekre, némelyik csak újraindítás után. A képernyőzár megmarad."
 
 #: shell/src/ctl_settings.rs:950
-msgid "Show frame rate"
-msgstr "Képkockasebesség megjelenítése"
+msgid "Performance overlay"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:950
-msgid "Frames per second and renderer, in a corner"
-msgstr "FPS és renderelő megjelenítése a sarokban"
+msgid "FPS, frame time, processor, graphics and battery, on top of every app"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:951
 msgid "Test updates"
@@ -5466,11 +5466,11 @@ msgstr "Nincs kapcsolat az időjárási szolgáltatással. Az utolsó előrejelz
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Még nincs GPS-jel. Menj a szabadba vagy egy ablak közelébe, majd koppints újra."
 
-#: shell/src/lib.rs:149
+#: shell/src/lib.rs:150
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:150
+#: shell/src/lib.rs:151
 msgid "Mostly sunny"
 msgstr "Többnyire napos"
 

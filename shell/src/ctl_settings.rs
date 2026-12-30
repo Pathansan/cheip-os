@@ -904,7 +904,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             ]);
             // unlocked by tapping Build number seven times in About phone
             if pb(st, "dev", false) {
-                v.push(nav("nav:developer", "Developer options", "Frame rate, test updates", i.get_tune()));
+                v.push(nav("nav:developer", "Developer options", "Performance overlay, test updates", i.get_tune()));
             }
             // dual boot: only where the other system's boot partition is
             if !st.live || sys::has_windows_boot() {
@@ -947,7 +947,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             danger("act:erase", "Erase all data", if ERASE_ARMED.with(|e| e.get()) { "Tap again to erase notes, messages, calls and alarms" } else { "Notes, messages, contacts, alarms" }),
         ]),
         "developer" => ("Developer options".into(), vec![
-            sw("p:fps", "Show frame rate", "Frames per second and renderer, in a corner", pb(st, "fps", false)),
+            sw("p:fps", "Performance overlay", "FPS, frame time, processor, graphics and battery, on top of every app", pb(st, "fps", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
             sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),

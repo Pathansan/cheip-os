@@ -4776,26 +4776,20 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             if NL.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n % 30 == 1 }) {
                 update_night(&ui);
             }
-            // frame rate overlay: the renderer's own measure (every 120 frames)
+            // Developer options > Performance overlay
             let on = shared().map(|st| st.borrow().store.data.prefs.get("fps").map(|v| v == "1").unwrap_or(false)).unwrap_or(false);
             let sys = ui.global::<Sys>();
+            if !on {
+                sys.set_fps_text(Default::default());
+            }
             sys.set_show_fps(on);
-            if on {
-                let run = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
-                let r = std::fs::read_to_string(run.join("cheip-renderer.txt")).or_else(|_| std::fs::read_to_string("/run/cheip-renderer.txt")).unwrap_or_default();
-                let renderer = if std::env::var("CHEIP_RENDERER").map(|v| v == "software").unwrap_or(false) {
-                    "CPU".to_string()
-                } else if r.starts_with("skia") {
-                    "Skia".to_string()
-                } else {
-                    "FemtoVG".to_string()
-                };
-                let f = std::fs::read_to_string(run.join("cheip-frames.txt")).or_else(|_| std::fs::read_to_string("/run/cheip-frames.txt")).unwrap_or_default();
-                let ms: Option<f64> = f.split("interval ").nth(1).and_then(|t| t.split(' ').next()).and_then(|v| v.parse().ok());
-                let cpu: Option<f64> = f.split("cpu ").nth(1).and_then(|t| t.split(' ').next()).and_then(|v| v.parse().ok());
-                sys.set_fps_text(match ms {
-                    Some(ms) if ms > 0.0 => format!("{} · {:.0} fps · cpu {:.0} ms", renderer, 1000.0 / ms, cpu.unwrap_or(0.0)).into(),
-                    _ => format!("{renderer} · move something").into(),
+            if live_t {
+                crate::perf::set(on, |text| {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui_handle() {
+                            ui.global::<Sys>().set_fps_text(text.into());
+                        }
+                    });
                 });
             }
         }

@@ -75,6 +75,7 @@ pub mod yuvgl;
 #[cfg(feature = "native")]
 pub mod yuvcpu;
 pub mod i18n;
+pub mod perf;
 pub mod perms;
 pub mod store;
 pub mod style;

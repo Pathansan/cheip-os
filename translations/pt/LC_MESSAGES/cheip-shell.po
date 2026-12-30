@@ -814,59 +814,59 @@ msgstr "Cheip OS"
 msgid "Write an answer"
 msgstr "Escreva uma resposta"
 
-#: shell/ui/main.slint:1031
+#: shell/ui/main.slint:1022
 msgid "Power off"
 msgstr "Desligar"
 
-#: shell/ui/main.slint:1032 shell/ui/screens.slint:2366
+#: shell/ui/main.slint:1023 shell/ui/screens.slint:2366
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: shell/ui/main.slint:1033
+#: shell/ui/main.slint:1024
 msgid "Lock"
 msgstr "Bloquear"
 
-#: shell/ui/main.slint:1034
+#: shell/ui/main.slint:1025
 msgid "Screenshot"
 msgstr "Captura de tela"
 
-#: shell/ui/main.slint:1061
+#: shell/ui/main.slint:1052
 msgid "Restarting"
 msgstr "Reiniciando"
 
-#: shell/ui/main.slint:1061
+#: shell/ui/main.slint:1052
 msgid "Powering off"
 msgstr "Desligando"
 
-#: shell/ui/main.slint:1080 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
+#: shell/ui/main.slint:1071 shell/ui/screens.slint:2356 shell/ui/settings.slint:376
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1080
+#: shell/ui/main.slint:1071
 msgid " is ready"
 msgstr " está pronto"
 
-#: shell/ui/main.slint:1085
+#: shell/ui/main.slint:1076
 msgid "Restart the tablet to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o tablet para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1085
+#: shell/ui/main.slint:1076
 msgid "Restart the phone to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o phone para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1090
+#: shell/ui/main.slint:1081
 msgid "Later"
 msgstr "Depois"
 
-#: shell/ui/main.slint:1091 shell/ui/settings.slint:857
+#: shell/ui/main.slint:1082 shell/ui/settings.slint:857
 msgid "Restart now"
 msgstr "Reiniciar agora"
 
-#: shell/ui/main.slint:1113 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1104 shell/ui/screens.slint:964
 msgid "Charging · "
 msgstr "Carregando · "
 
-#: shell/ui/main.slint:1113 shell/ui/screens.slint:703 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1104 shell/ui/screens.slint:703 shell/ui/screens.slint:964
 msgid "Charging"
 msgstr "Carregando"
 
@@ -5155,8 +5155,8 @@ msgid "Developer options"
 msgstr "Opções do desenvolvedor"
 
 #: shell/src/ctl_settings.rs:907
-msgid "Frame rate, test updates"
-msgstr "Taxa de quadros, atualizações de teste"
+msgid "Performance overlay, test updates"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:911 shell/src/system.rs:1753
 msgid "Restart into Windows Phone"
@@ -5211,12 +5211,12 @@ msgid "Settings go back to their defaults, some after a restart. The screen lock
 msgstr "As configurações voltam ao padrão, algumas após reiniciar. O bloqueio de tela continua"
 
 #: shell/src/ctl_settings.rs:950
-msgid "Show frame rate"
-msgstr "Mostrar taxa de quadros"
+msgid "Performance overlay"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:950
-msgid "Frames per second and renderer, in a corner"
-msgstr "Quadros por segundo e renderizador, num canto"
+msgid "FPS, frame time, processor, graphics and battery, on top of every app"
+msgstr ""
 
 #: shell/src/ctl_settings.rs:951
 msgid "Test updates"
@@ -5466,11 +5466,11 @@ msgstr "Sem conexão com o serviço de clima. Mostrando a última previsão"
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Ainda sem sinal de GPS. Tente ao ar livre ou perto de uma janela e toque de novo"
 
-#: shell/src/lib.rs:149
+#: shell/src/lib.rs:150
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:150
+#: shell/src/lib.rs:151
 msgid "Mostly sunny"
 msgstr "Sol com poucas nuvens"
 

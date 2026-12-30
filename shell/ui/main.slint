@@ -1003,15 +1003,6 @@ export component AppWindow inherits Window {
         visible: self.y < root.height - 0.5px;
     }
 
-    // Beside the gesture bar: up under the clock it covered every app's back
-    // arrow
-    if Sys.show-fps: Rectangle {
-        x: 6px; y: root.height - root.nav-h - self.height - 2px;
-        width: fpst.width + 10px; height: 14px; border-radius: 7px;
-        background: #000000c0;
-        fpst := Text { width: min(self.preferred-width, root.width / 2 - 86px); text: Sys.fps-text; color: #7dff9a; font-size: 9px; font-weight: 700; overflow: elide; }
-    }
-
     // No backlight control (UEFI framebuffer): dim with black on top. AMOLED: darker pixels are dimmer
     if !Sys.has-backlight && Sys.brightness < 0.98 && !Shell.capturing: Rectangle {
         background: #000000.with-alpha((1 - max(0.08, Sys.brightness)) * 0.9);
@@ -1137,6 +1128,15 @@ export component AppWindow inherits Window {
     if Shell.screen-off || Phone.at-ear: Rectangle {
         background: black;
         TouchArea { }
+    }
+
+    // Developer options > Performance overlay. Under the status bar, on top of
+    // apps and games; touches go through
+    if Sys.show-fps && Sys.fps-text != "" && !Shell.capturing: Rectangle {
+        x: 6px; y: 34px;
+        width: perf.preferred-width + 14px; height: perf.preferred-height + 10px; border-radius: 8px;
+        background: #000000b0;
+        perf := Text { x: 7px; y: 5px; text: Sys.fps-text; color: #7dff9a; font-size: 11px; font-weight: 700; }
     }
 
     // Boot animation on top of everything, removes itself when done
