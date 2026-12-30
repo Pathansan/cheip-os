@@ -1,0 +1,36 @@
+# A Debian root folder with the Adreno 4xx Vulkan driver, for trying ARMSX2 on the Lumia 950 XL.
+name: ARMSX2 root folder (trial)
+
+on:
+  push:
+    branches: ["gpu/adreno4xx-mesa"]
+    paths: ["devices/microsoft-cityman/armsx2/**", ".github/workflows/armsx2-root.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COMMIT: 73138a76a63b4b73fd787f43ce2bbb6dc1815a65
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mesa source
+        run: |
+          mkdir src out && cd src && git init -q . && git fetch -q --depth 1 https://github.com/msm8994-mainline/android_external_mesa "$COMMIT"
+          git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = "$COMMIT"
+          git apply "$GITHUB_WORKSPACE"/devices/microsoft-cityman/mesa/*.patch
+      - name: Build
+        run: |
+          docker run --name r -v "$PWD/src:/src:ro" -v "$PWD/devices/microsoft-cityman/armsx2:/k:ro" docker.io/library/debian:trixie-slim sh /k/build.sh
+          docker export r | gzip -9 > out/armsx2-root.tar.gz
+          ls -l out; sha256sum out/armsx2-root.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armsx2-root
+          path: out/
+          retention-days: 30
