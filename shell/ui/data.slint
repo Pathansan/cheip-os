@@ -197,6 +197,8 @@ export global Sys {
     // Developer options > Performance overlay: its lines, in a corner
     in property <bool> show-fps: false;
     in property <string> fps-text: "";
+    // its graph: the last frame times, 0..1 (a full bar is 50 ms)
+    in property <[float]> fps-graph;
     // Android images downloaded (Settings shows "Set up" until then)
     in property <bool> android-ready: true;
     in property <bool> eco-on: false;

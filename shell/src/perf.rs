@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 
 static ON: AtomicBool = AtomicBool::new(false);
 static FRAMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+/// Frames shown in the graph, and kept for the 1% low
+const GRAPH: usize = 60;
+const KEPT: usize = 600;
 /// A longer pause than this is a still picture, not a slow frame
 const STILL: Duration = Duration::from_millis(250);
 
@@ -22,9 +25,14 @@ pub fn frame() {
     }
 }
 
+/// The time between frames in ms, pauses left out
+fn frame_gaps(f: &[Instant]) -> Vec<f32> {
+    f.windows(2).map(|w| w[1] - w[0]).filter(|g| *g < STILL).map(|g| g.as_secs_f32() * 1000.0).collect()
+}
+
 /// (frames per second, mean ms between frames, longest ms)
 fn frame_figures(f: &[Instant], seconds: f32) -> (f32, Option<(f32, f32)>) {
-    let gaps: Vec<f32> = f.windows(2).map(|w| w[1] - w[0]).filter(|g| *g < STILL).map(|g| g.as_secs_f32() * 1000.0).collect();
+    let gaps = frame_gaps(f);
     let fps = if seconds > 0.0 { f.len() as f32 / seconds } else { 0.0 };
     let times = (!gaps.is_empty()).then(|| (gaps.iter().sum::<f32>() / gaps.len() as f32, gaps.iter().fold(0.0, |a: f32, b| a.max(*b))));
     (fps, times)
@@ -87,49 +95,113 @@ fn gpu_percent(before: &HashMap<String, u64>, now: &HashMap<String, u64>, second
     Some((ran as f32 / 1e9 / seconds * 100.0).min(100.0))
 }
 
-/// The graphics chip's clock in MHz: shown where the driver counts no busy
-/// time (msm on Adreno 4xx reports 0 ns even while it draws)
+/// The frame rate the slowest 1% of frames would give
+fn low_fps(gaps: &[f32]) -> Option<f32> {
+    let mut v = gaps.to_vec();
+    v.sort_by(f32::total_cmp);
+    let worst = *v.get((v.len() * 99 / 100).min(v.len().checked_sub(1)?))?;
+    (worst > 0.0).then(|| 1000.0 / worst)
+}
+
+/// The graph's bars, 0..1: a full one is a frame of 50 ms or more
+fn bars(gaps: &[f32]) -> Vec<f32> {
+    gaps[gaps.len().saturating_sub(GRAPH)..].iter().map(|g| (g / 50.0).clamp(0.04, 1.0)).collect()
+}
+
+fn read_num(p: impl AsRef<std::path::Path>) -> Option<i64> {
+    std::fs::read_to_string(p).ok()?.trim().parse().ok()
+}
+
+fn dirs(path: &str) -> Vec<std::path::PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(path).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    v.sort();
+    v
+}
+
+/// The clock of each group of processor cores now, in MHz
+fn cpu_mhz() -> Vec<u32> {
+    dirs("/sys/devices/system/cpu/cpufreq").iter().filter_map(|p| read_num(p.join("scaling_cur_freq")).map(|khz| (khz / 1000) as u32)).collect()
+}
+
+/// The graphics chip's clock in MHz
 fn gpu_mhz() -> Option<u32> {
-    std::fs::read_dir("/sys/class/devfreq").ok()?.flatten().find_map(|d| {
-        d.file_name().to_string_lossy().contains("gpu").then_some(())?;
-        std::fs::read_to_string(d.path().join("cur_freq")).ok()?.trim().parse::<u64>().ok().map(|hz| (hz / 1_000_000) as u32)
-    })
+    dirs("/sys/class/devfreq").iter().find(|d| d.file_name().is_some_and(|n| n.to_string_lossy().contains("gpu"))).and_then(|d| read_num(d.join("cur_freq"))).map(|hz| (hz / 1_000_000) as u32)
 }
 
-/// "GPU 40%" where the driver counts its time, else its clock
-fn gpu_text(percent: Option<f32>, counts: bool, mhz: Option<u32>) -> String {
-    match (percent, mhz) {
-        (Some(p), _) if counts => format!("GPU {p:.0}%"),
-        (_, Some(m)) => format!("GPU {m} MHz"),
-        _ => "GPU -".into(),
+/// Memory in use and in all, GB
+fn memory_gb(meminfo: &str) -> Option<(f32, f32)> {
+    let kb = |k: &str| meminfo.lines().find_map(|l| l.strip_prefix(k))?.split_whitespace().next()?.parse::<f32>().ok();
+    let (all, free) = (kb("MemTotal:")?, kb("MemAvailable:")?);
+    Some(((all - free) / 1048576.0, all / 1048576.0))
+}
+
+/// The hottest sensor whose name starts with `what`, °C
+fn temp_of(what: &str) -> Option<f32> {
+    dirs("/sys/class/thermal")
+        .iter()
+        .filter(|z| std::fs::read_to_string(z.join("type")).is_ok_and(|t| t.starts_with(what)))
+        .filter_map(|z| read_num(z.join("temp")))
+        .max()
+        .map(|t| t as f32 / 1000.0)
+}
+
+/// The battery: temperature (°C, the kernel gives tenths), and the power
+/// going in (charging) or out, in watts
+fn battery_figures() -> (Option<f32>, Option<(f32, bool)>) {
+    let Some(b) = dirs("/sys/class/power_supply").into_iter().find(|p| std::fs::read_to_string(p.join("type")).is_ok_and(|t| t.trim() == "Battery") && p.join("temp").exists()) else {
+        return (None, None);
+    };
+    let watts = read_num(b.join("current_now")).zip(read_num(b.join("voltage_now"))).map(|(ua, uv)| (ua.unsigned_abs() as f32 * uv as f32 / 1e12, std::fs::read_to_string(b.join("status")).is_ok_and(|s| s.trim() == "Charging")));
+    (read_num(b.join("temp")).map(|t| t as f32 / 10.0), watts)
+}
+
+/// What one second showed
+#[derive(Default)]
+struct Figures {
+    fps: f32,
+    low: Option<f32>,
+    times: Option<(f32, f32)>,
+    cpu: Option<f32>,
+    cpu_mhz: Vec<u32>,
+    gpu: Option<f32>,
+    gpu_mhz: Option<u32>,
+    memory: Option<(f32, f32)>,
+    cpu_temp: Option<f32>,
+    gpu_temp: Option<f32>,
+    battery: Option<i32>,
+    battery_temp: Option<f32>,
+    power: Option<(f32, bool)>,
+}
+
+fn text(f: &Figures) -> String {
+    let dash = || "-".to_string();
+    let pc = |v: Option<f32>| v.map(|v| format!("{v:.0}%")).unwrap_or_else(dash);
+    let degrees = |v: Option<f32>| v.map(|v| format!("{v:.0}°")).unwrap_or_else(dash);
+    let low = f.low.map(|l| format!("  1% low {l:.0}")).unwrap_or_default();
+    let frame = f.times.map(|(mean, worst)| format!("{mean:.1} ms (max {worst:.0})")).unwrap_or_else(dash);
+    let mut cpu = format!("CPU {}", pc(f.cpu));
+    if !f.cpu_mhz.is_empty() {
+        cpu += &format!("  {} MHz", f.cpu_mhz.iter().map(u32::to_string).collect::<Vec<_>>().join("/"));
     }
-}
-
-/// Battery temperature in °C (the kernel gives tenths)
-fn battery_temp() -> Option<f32> {
-    std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().find_map(|d| {
-        let p = d.path();
-        if std::fs::read_to_string(p.join("type")).ok()?.trim() != "Battery" {
-            return None;
-        }
-        std::fs::read_to_string(p.join("temp")).ok()?.trim().parse::<f32>().ok().map(|t| t / 10.0)
-    })
-}
-
-fn line(fps: f32, times: Option<(f32, f32)>, cpu: Option<f32>, gpu: &str, battery: Option<i32>, temp: Option<f32>) -> String {
-    let pc = |v: Option<f32>| v.map(|v| format!("{v:.0}%")).unwrap_or_else(|| "-".into());
-    let frame = times.map(|(mean, worst)| format!("{mean:.1} ms (max {worst:.0})")).unwrap_or_else(|| "-".into());
+    let mut gpu = format!("GPU {}", pc(f.gpu));
+    if let Some(m) = f.gpu_mhz {
+        gpu += &format!("  {m} MHz");
+    }
+    let ram = f.memory.map(|(used, all)| format!("{used:.1} / {all:.1} GB")).unwrap_or_else(dash);
+    let battery = f.battery.filter(|b| *b >= 0).map(|b| format!("{b}%")).unwrap_or_else(dash);
+    let power = f.power.map(|(w, charging)| format!("  {w:.1} W {}", if charging { "in" } else { "used" })).unwrap_or_default();
     format!(
-        "FPS {fps:.0}\nFrame {frame}\nCPU {}  {gpu}\nBattery {}  {}",
-        pc(cpu),
-        battery.filter(|b| *b >= 0).map(|b| format!("{b}%")).unwrap_or_else(|| "-".into()),
-        temp.map(|t| format!("{t:.1} °C")).unwrap_or_else(|| "-".into()),
+        "FPS {:.0}{low}\nFrame {frame}\n{cpu}\n{gpu}\nRAM {ram}\nTemp CPU {}  GPU {}  batt {}\nBattery {battery}{power}",
+        f.fps,
+        degrees(f.cpu_temp),
+        degrees(f.gpu_temp),
+        degrees(f.battery_temp),
     )
 }
 
 /// The switch, and the thread that writes the figures once a second while it
 /// is on. `show` puts them on the screen
-pub fn set(on: bool, show: fn(String)) {
+pub fn set(on: bool, show: fn(String, Vec<f32>)) {
     if ON.swap(on, Ordering::Relaxed) == on || !on {
         return;
     }
@@ -142,10 +214,12 @@ pub fn set(on: bool, show: fn(String)) {
         std::thread::spawn(move || {
             let read_cpu = || std::fs::read_to_string("/proc/stat").ok().and_then(|t| cpu_times(&t));
             let (mut at, mut cpu, mut gpu) = (Instant::now(), read_cpu(), gpu_clients());
+            let mut recent: Vec<f32> = Vec::new();
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 if !ON.load(Ordering::Relaxed) {
                     FRAMES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    recent.clear();
                     continue;
                 }
                 #[cfg(feature = "native")]
@@ -160,11 +234,28 @@ pub fn set(on: bool, show: fn(String)) {
                     (Some((b0, a0)), Some((b1, a1))) if a1 > a0 => Some(b1.saturating_sub(b0) as f32 / (a1 - a0) as f32 * 100.0),
                     _ => None,
                 };
+                recent.extend(frame_gaps(&frames));
+                recent.drain(..recent.len().saturating_sub(KEPT));
                 let (fps, times) = frame_figures(&frames, seconds);
-                // a driver that counts has a time above zero for someone
+                // a driver that counts no time for anyone (all 0) gives a dash
                 let counts = gpu_now.values().any(|ns| *ns > 0);
-                let chip = gpu_text(gpu_percent(&gpu, &gpu_now, seconds), counts, gpu_mhz());
-                show(line(fps, times, busy, &chip, crate::system::battery().map(|b| b.0), battery_temp()));
+                let (battery_temp, power) = battery_figures();
+                let figures = Figures {
+                    fps,
+                    low: low_fps(&recent),
+                    times,
+                    cpu: busy,
+                    cpu_mhz: cpu_mhz(),
+                    gpu: gpu_percent(&gpu, &gpu_now, seconds).filter(|_| counts),
+                    gpu_mhz: gpu_mhz(),
+                    memory: std::fs::read_to_string("/proc/meminfo").ok().and_then(|m| memory_gb(&m)),
+                    cpu_temp: temp_of("cpu"),
+                    gpu_temp: temp_of("gpu"),
+                    battery: crate::system::battery().map(|b| b.0),
+                    battery_temp,
+                    power,
+                };
+                show(text(&figures), bars(&recent));
                 (cpu, gpu) = (cpu_now, gpu_now);
             }
         });
@@ -200,9 +291,16 @@ mod tests {
 
     #[test]
     fn unknown_figures_are_a_dash() {
-        assert_eq!(line(60.0, None, Some(12.4), "GPU -", Some(-1), Some(31.25)), "FPS 60\nFrame -\nCPU 12%  GPU -\nBattery -  31.2 °C");
-        assert_eq!(gpu_text(Some(40.0), true, Some(630)), "GPU 40%");
-        assert_eq!(gpu_text(Some(0.0), false, Some(630)), "GPU 630 MHz");
-        assert_eq!(gpu_text(None, false, None), "GPU -");
+        let f = Figures { fps: 60.0, cpu: Some(12.4), cpu_mhz: vec![960, 1824], gpu_mhz: Some(630), power: Some((3.14, false)), ..Default::default() };
+        assert_eq!(text(&f), "FPS 60\nFrame -\nCPU 12%  960/1824 MHz\nGPU -  630 MHz\nRAM -\nTemp CPU -  GPU -  batt -\nBattery -  3.1 W used");
+    }
+
+    #[test]
+    fn lows_bars_and_memory() {
+        assert_eq!(low_fps(&[10.0, 40.0, 20.0]), Some(25.0));
+        assert_eq!(low_fps(&[]), None);
+        assert_eq!(bars(&[25.0, 100.0]), vec![0.5, 1.0]);
+        assert_eq!(bars(&vec![10.0; 100]).len(), GRAPH);
+        assert_eq!(memory_gb("MemTotal: 2097152 kB\nMemAvailable: 1048576 kB\n"), Some((1.0, 2.0)));
     }
 }

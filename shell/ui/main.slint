@@ -1174,9 +1174,15 @@ export component AppWindow inherits Window {
     // apps and games; touches go through
     if Sys.show-fps && Sys.fps-text != "" && !Shell.capturing: Rectangle {
         x: 6px; y: 34px;
-        width: perf.preferred-width + 14px; height: perf.preferred-height + 10px; border-radius: 8px;
+        width: max(perf.preferred-width, 120px) + 14px; height: perf.preferred-height + 40px; border-radius: 8px;
         background: #000000b0;
         perf := Text { x: 7px; y: 5px; text: Sys.fps-text; color: #7dff9a; font-size: 11px; font-weight: 700; }
+        // frame times: one bar per frame, red when it took over two at 60 Hz
+        for v[i] in Sys.fps-graph: Rectangle {
+            x: 7px + i * 2px; width: 1.5px;
+            height: 24px * v; y: parent.height - 6px - self.height;
+            background: v > 0.67 ? #ff6b5e : #7dff9a;
+        }
     }
 
     // Boot animation on top of everything, removes itself when done

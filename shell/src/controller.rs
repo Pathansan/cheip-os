@@ -4785,9 +4785,10 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             sys.set_show_fps(on);
             sys.set_back_arrow(shared().map(|st| st.borrow().store.data.prefs.get("back_arrow").map(|v| v == "1").unwrap_or(false)).unwrap_or(false));
             if live_t {
-                crate::perf::set(on, |text| {
+                crate::perf::set(on, |text, graph| {
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_handle() {
+                            ui.global::<Sys>().set_fps_graph(slint::ModelRc::new(slint::VecModel::from(graph)));
                             ui.global::<Sys>().set_fps_text(text.into());
                         }
                     });
