@@ -199,6 +199,11 @@ export global Sys {
     in property <string> fps-text: "";
     // its graph: the last frame times, 0..1 (a full bar is 50 ms)
     in property <[float]> fps-graph;
+    // size (1 = medium), side by side or stacked, and where it was dragged to
+    in property <float> fps-scale: 1;
+    in property <bool> fps-row;
+    in-out property <float> fps-x: 6;
+    in-out property <float> fps-y: 34;
     // Android images downloaded (Settings shows "Set up" until then)
     in property <bool> android-ready: true;
     in property <bool> eco-on: false;

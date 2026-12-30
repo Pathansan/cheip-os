@@ -4793,6 +4793,23 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                 sys.set_fps_text(Default::default());
             }
             sys.set_show_fps(on);
+            if let Some(st) = shared() {
+                let s = st.borrow();
+                let prefs = &s.store.data.prefs;
+                let across = prefs.get("fps_row").is_some_and(|v| v == "1");
+                crate::perf::choose(|k| prefs.get(k).map_or(true, |v| v == "1"), across);
+                sys.set_fps_row(across);
+                sys.set_fps_scale(match prefs.get("fps_size").map(String::as_str) { Some("0") => 0.8, Some("2") => 1.4, _ => 1.0 });
+                // where it was dragged to, read once: later the screen knows best
+                thread_local!(static PLACED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+                if !PLACED.with(|p| p.replace(true)) {
+                    let at = |k: &str| prefs.get(k).and_then(|v| v.parse::<f32>().ok());
+                    if let (Some(x), Some(y)) = (at("p_fps_x"), at("p_fps_y")) {
+                        sys.set_fps_x(x);
+                        sys.set_fps_y(y);
+                    }
+                }
+            }
             sys.set_back_arrow(shared().map(|st| st.borrow().store.data.prefs.get("back_arrow").map(|v| v == "1").unwrap_or(false)).unwrap_or(false));
             if live_t {
                 crate::perf::set(on, |text, graph| {

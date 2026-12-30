@@ -1171,18 +1171,48 @@ export component AppWindow inherits Window {
         TouchArea { }
     }
 
-    // Developer options > Performance overlay. Under the status bar, on top of
-    // apps and games; touches go through
-    if Sys.show-fps && Sys.fps-text != "" && !Shell.capturing: Rectangle {
-        x: 6px; y: 34px;
-        width: max(perf.preferred-width, 120px) + 14px; height: perf.preferred-height + 40px; border-radius: 8px;
+    // Developer options > Performance overlay, on top of apps and games.
+    // It is dragged where it is wanted; touches outside it go through
+    if Sys.show-fps && (Sys.fps-text != "" || Sys.fps-graph.length > 0) && !Shell.capturing: ov := Rectangle {
+        property <float> k: Sys.fps-scale;
+        property <length> graph-w: Sys.fps-graph.length > 0 ? 120px * self.k : 0px;
+        x: clamp(Sys.fps-x * 1px, 0px, max(0px, root.width - self.width));
+        y: clamp(Sys.fps-y * 1px, 0px, max(0px, root.height - self.height));
+        width: min(max(perf.preferred-width, self.graph-w) + 14px, root.width - 8px);
+        height: lines.preferred-height;
+        border-radius: 8px;
         background: #000000b0;
-        perf := Text { x: 7px; y: 5px; text: Sys.fps-text; color: #7dff9a; font-size: 11px; font-weight: 700; }
-        // frame times: one bar per frame, red when it took over two at 60 Hz
-        for v[i] in Sys.fps-graph: Rectangle {
-            x: 7px + i * 2px; width: 1.5px;
-            height: 24px * v; y: parent.height - 6px - self.height;
-            background: v > 0.67 ? #ff6b5e : #7dff9a;
+        lines := VerticalLayout {
+            padding: 6px; padding-left: 7px; padding-right: 7px;
+            spacing: 4px;
+            perf := Text {
+                visible: Sys.fps-text != "";
+                text: Sys.fps-text; color: #7dff9a; font-size: 11px * ov.k; font-weight: 700;
+                wrap: word-wrap;
+            }
+            // frame times: one bar per frame, red when it took over two at 60 Hz
+            if Sys.fps-graph.length > 0: Rectangle {
+                height: 24px * ov.k;
+                for v[i] in Sys.fps-graph: Rectangle {
+                    x: i * 2px * ov.k; width: 1.5px * ov.k;
+                    height: parent.height * v; y: parent.height - self.height;
+                    background: v > 0.67 ? #ff6b5e : #7dff9a;
+                }
+            }
+        }
+        TouchArea {
+            moved => {
+                if (self.pressed) {
+                    Sys.fps-x = clamp((ov.x + self.mouse-x - self.pressed-x) / 1px, 0, max(0, (root.width - ov.width) / 1px));
+                    Sys.fps-y = clamp((ov.y + self.mouse-y - self.pressed-y) / 1px, 0, max(0, (root.height - ov.height) / 1px));
+                }
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up) {
+                    Sys.pref("fps_x", Math.round(Sys.fps-x));
+                    Sys.pref("fps_y", Math.round(Sys.fps-y));
+                }
+            }
         }
     }
 

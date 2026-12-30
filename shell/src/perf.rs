@@ -3,7 +3,7 @@
 //! processor, the graphics chip, the battery and its temperature.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -173,30 +173,95 @@ struct Figures {
     power: Option<(f32, bool)>,
 }
 
-fn text(f: &Figures) -> String {
+/// What the overlay can show: the settings key, its name, and its bit
+pub const ITEMS: [(&str, &str); 10] = [
+    ("fps_fps", "Frames per second"),
+    ("fps_low", "1% low"),
+    ("fps_frame", "Frame time"),
+    ("fps_graph", "Frame time graph"),
+    ("fps_cpu", "Processor use"),
+    ("fps_clock", "Processor and graphics clocks"),
+    ("fps_gpu", "Graphics use"),
+    ("fps_ram", "Memory"),
+    ("fps_temp", "Temperatures"),
+    ("fps_batt", "Battery and power"),
+];
+const FPS: u32 = 1 << 0;
+const LOW: u32 = 1 << 1;
+const FRAME: u32 = 1 << 2;
+const GRAPHED: u32 = 1 << 3;
+const CPU: u32 = 1 << 4;
+const CLOCK: u32 = 1 << 5;
+const GPU: u32 = 1 << 6;
+const RAM: u32 = 1 << 7;
+const TEMP: u32 = 1 << 8;
+const BATTERY: u32 = 1 << 9;
+
+/// The chosen items (a bit each) and whether they sit side by side
+static SHOWN: AtomicU32 = AtomicU32::new(u32::MAX);
+static ROW: AtomicBool = AtomicBool::new(false);
+
+/// `on` says whether the settings key of an item is switched on
+pub fn choose(on: impl Fn(&str) -> bool, row: bool) {
+    let bits = ITEMS.iter().enumerate().filter(|(_, (k, _))| on(k)).fold(0, |a, (i, _)| a | 1 << i);
+    SHOWN.store(bits, Ordering::Relaxed);
+    ROW.store(row, Ordering::Relaxed);
+}
+
+fn text(f: &Figures, shown: u32, row: bool) -> String {
     let dash = || "-".to_string();
     let pc = |v: Option<f32>| v.map(|v| format!("{v:.0}%")).unwrap_or_else(dash);
     let degrees = |v: Option<f32>| v.map(|v| format!("{v:.0}°")).unwrap_or_else(dash);
-    let low = f.low.map(|l| format!("  1% low {l:.0}")).unwrap_or_default();
-    let frame = f.times.map(|(mean, worst)| format!("{mean:.1} ms (max {worst:.0})")).unwrap_or_else(dash);
-    let mut cpu = format!("CPU {}", pc(f.cpu));
-    if !f.cpu_mhz.is_empty() {
-        cpu += &format!("  {} MHz", f.cpu_mhz.iter().map(u32::to_string).collect::<Vec<_>>().join("/"));
+    let has = |b: u32| shown & b != 0;
+    // side by side the parts are kept short
+    let gap = if row { " " } else { "  " };
+    let mut out: Vec<String> = Vec::new();
+    let mut first = Vec::new();
+    if has(FPS) {
+        first.push(format!("FPS {:.0}", f.fps));
     }
-    let mut gpu = format!("GPU {}", pc(f.gpu));
-    if let Some(m) = f.gpu_mhz {
-        gpu += &format!("  {m} MHz");
+    if let (true, Some(l)) = (has(LOW), f.low) {
+        first.push(format!("1% low {l:.0}"));
     }
-    let ram = f.memory.map(|(used, all)| format!("{used:.1} / {all:.1} GB")).unwrap_or_else(dash);
-    let battery = f.battery.filter(|b| *b >= 0).map(|b| format!("{b}%")).unwrap_or_else(dash);
-    let power = f.power.map(|(w, charging)| format!("  {w:.1} W {}", if charging { "in" } else { "used" })).unwrap_or_default();
-    format!(
-        "FPS {:.0}{low}\nFrame {frame}\n{cpu}\n{gpu}\nRAM {ram}\nTemp CPU {}  GPU {}  batt {}\nBattery {battery}{power}",
-        f.fps,
-        degrees(f.cpu_temp),
-        degrees(f.gpu_temp),
-        degrees(f.battery_temp),
-    )
+    if !first.is_empty() {
+        out.push(first.join(gap));
+    }
+    if has(FRAME) {
+        out.push(format!("Frame {}", f.times.map(|(mean, worst)| format!("{mean:.1} ms (max {worst:.0})")).unwrap_or_else(dash)));
+    }
+    let clocks = f.cpu_mhz.iter().map(u32::to_string).collect::<Vec<_>>().join("/");
+    let mut cpu = Vec::new();
+    if has(CPU) {
+        cpu.push(pc(f.cpu));
+    }
+    if has(CLOCK) && !clocks.is_empty() {
+        cpu.push(format!("{clocks} MHz"));
+    }
+    if !cpu.is_empty() {
+        out.push(format!("CPU {}", cpu.join(gap)));
+    }
+    let mut gpu = Vec::new();
+    if has(GPU) {
+        gpu.push(pc(f.gpu));
+    }
+    if let (true, Some(m)) = (has(CLOCK), f.gpu_mhz) {
+        gpu.push(format!("{m} MHz"));
+    }
+    if !gpu.is_empty() {
+        out.push(format!("GPU {}", gpu.join(gap)));
+    }
+    if has(RAM) {
+        out.push(format!("RAM {}", f.memory.map(|(used, all)| format!("{used:.1} / {all:.1} GB")).unwrap_or_else(dash)));
+    }
+    if has(TEMP) {
+        out.push(format!("Temp CPU {}{gap}GPU {}{gap}batt {}", degrees(f.cpu_temp), degrees(f.gpu_temp), degrees(f.battery_temp)));
+    }
+    if has(BATTERY) {
+        let battery = f.battery.filter(|b| *b >= 0).map(|b| format!("{b}%")).unwrap_or_else(dash);
+        let power = f.power.map(|(w, charging)| format!("{gap}{w:.1} W {}", if charging { "in" } else { "used" })).unwrap_or_default();
+        out.push(format!("Battery {battery}{power}"));
+    }
+    out.join(if row { "  ·  " } else { "\n" })
 }
 
 /// The switch, and the thread that writes the figures once a second while it
@@ -255,7 +320,9 @@ pub fn set(on: bool, show: fn(String, Vec<f32>)) {
                     battery_temp,
                     power,
                 };
-                show(text(&figures), bars(&recent));
+                let shown = SHOWN.load(Ordering::Relaxed);
+                let graph = if shown & GRAPHED != 0 { bars(&recent) } else { Vec::new() };
+                show(text(&figures, shown, ROW.load(Ordering::Relaxed)), graph);
                 (cpu, gpu) = (cpu_now, gpu_now);
             }
         });
@@ -292,7 +359,10 @@ mod tests {
     #[test]
     fn unknown_figures_are_a_dash() {
         let f = Figures { fps: 60.0, cpu: Some(12.4), cpu_mhz: vec![960, 1824], gpu_mhz: Some(630), power: Some((3.14, false)), ..Default::default() };
-        assert_eq!(text(&f), "FPS 60\nFrame -\nCPU 12%  960/1824 MHz\nGPU -  630 MHz\nRAM -\nTemp CPU -  GPU -  batt -\nBattery -  3.1 W used");
+        assert_eq!(text(&f, u32::MAX, false), "FPS 60\nFrame -\nCPU 12%  960/1824 MHz\nGPU -  630 MHz\nRAM -\nTemp CPU -  GPU -  batt -\nBattery -  3.1 W used");
+        assert_eq!(text(&f, FPS | GPU, true), "FPS 60  ·  GPU -");
+        assert_eq!(text(&f, CLOCK, false), "CPU 960/1824 MHz\nGPU 630 MHz");
+        assert_eq!(text(&f, 0, false), "");
     }
 
     #[test]

@@ -948,11 +948,25 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         ]),
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Performance overlay", "FPS, frame time, processor, graphics and battery, on top of every app", pb(st, "fps", false)),
+            nav("nav:perfoverlay", "Overlay options", "What it shows, its size and layout. Drag it to move it", i.get_tune()),
             sw("p:back_arrow", "Back gesture arrow", "An arrow follows your finger when you swipe back from the edge", pb(st, "back_arrow", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
             sw("p:term_admin", "Administrator access in terminals", "sudo works in terminal apps, with your password. They run outside the app sandbox and can also read your mail and messages", pb(st, "term_admin", false)),
             sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),
+        "perfoverlay" => {
+            let size = st.store.data.prefs.get("fps_size").and_then(|v| v.parse::<i32>().ok()).unwrap_or(1);
+            let across = pb(st, "fps_row", false);
+            let mut v = vec![h("Show")];
+            v.extend(crate::perf::ITEMS.iter().map(|(k, name)| sw(&format!("p:{k}"), name, "", pb(st, k, true))));
+            v.push(h("Size"));
+            v.extend(["Small", "Medium", "Large"].iter().enumerate().map(|(n, t)| radio(&format!("perfsize:{n}"), t, size == n as i32)));
+            v.push(h("Layout"));
+            v.push(radio("perfrow:0", "Vertical", !across));
+            v.push(radio("perfrow:1", "Horizontal", across));
+            v.push(act("act:perfreset", "Move back to the corner", "", i.get_tune()));
+            ("Overlay options".into(), v)
+        }
         "about" => {
             let sysg = ui.global::<Sys>();
             let cores = std::fs::read_dir("/sys/devices/system/cpu").map(|d| d.flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_string(); n.starts_with("cpu") && n[3..].chars().all(|c| c.is_ascii_digit()) && n.len() > 3 }).count()).unwrap_or(0);
@@ -1196,7 +1210,7 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 }
 
 /// Pages made of generated rows: their rows are searched one by one
-const GEN_PAGES: [&str; 16] = ["network", "hotspot", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
+const GEN_PAGES: [&str; 17] = ["network", "hotspot", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about", "perfoverlay"];
 /// Hand-made pages: searched by title and these words
 const CUSTOM_INDEX: [(&str, &str, &str); 10] = [
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
@@ -1563,6 +1577,17 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         let key = key.to_string();
         if let Some(p) = key.strip_prefix("nav:") {
             push_page(&ui, &s, p);
+        } else if let Some((k, v)) = key.strip_prefix("perfsize:").map(|v| ("fps_size", v)).or_else(|| key.strip_prefix("perfrow:").map(|v| ("fps_row", v))) {
+            s.store.data.prefs.insert(k.into(), v.to_string());
+            s.store.save();
+            show(&ui, &s);
+        } else if key == "act:perfreset" {
+            drop(s);
+            let sys = ui.global::<Sys>();
+            sys.set_fps_x(6.0);
+            sys.set_fps_y(34.0);
+            sys.invoke_pref("fps_x".into(), 6);
+            sys.invoke_pref("fps_y".into(), 34);
         } else if let Some(i) = key.strip_prefix("fps:") {
             // Settings > Display > Frame rate (index into the choices shown)
             if let Some(f) = i.parse::<usize>().ok().and_then(|i| fps_options().get(i).copied()) {
