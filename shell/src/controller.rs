@@ -3401,6 +3401,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         });
         let w = ui.as_weak();
         ui.global::<Sys>().on_try_tick(|| crate::feedback::vibrate(7));
+        crate::emoji::wire(ui);
         ui.global::<Kbd>().on_click(move || {
             if let Some(ui) = w.upgrade() {
                 if ui.global::<Sys>().get_kbd_vibrate() {

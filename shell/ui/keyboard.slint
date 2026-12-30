@@ -1,6 +1,7 @@
 // On-screen keyboard. Shows up by itself when a text field has focus
 // (TextInputInterface.text-input-focused) and sends key presses to the
 // window through Kbd.key, handled in Rust with dispatch_event.
+import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "components.slint";
 
@@ -30,6 +31,14 @@ export global Kbd {
     in-out property <bool> clip-open: false;
     // a copied text tapped in the list: typed into the field
     callback paste-clip(string);
+    // the emoji in place of the keys (emoji.rs): group 0 is the last used,
+    // then Unicode's nine; in rows, so only the ones in view exist
+    in-out property <bool> emoji-open: false;
+    in-out property <int> emoji-group: 0;
+    in-out property <int> emoji-cols: 8;
+    in property <[[string]]> emoji-rows;
+    callback emoji-show(int, int);
+    callback emoji-tap(string);
     // A Linux app is on the screen: the keys of a computer that this keyboard
     // does not have (Esc, Tab, Ctrl, Alt, the arrows) can take the place of
     // the edit bar
@@ -232,12 +241,42 @@ component Row inherits HorizontalLayout {
     }
 }
 
+component EmojiKey inherits Rectangle {
+    in property <string> emoji;
+    border-radius: 12px;
+    background: kt.pressed ? Theme.primary-container : transparent;
+    Text { text: root.emoji; font-family: "Noto Color Emoji"; font-size: 26px; color: Theme.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+    // the tick comes with the emoji, not with a finger that scrolls
+    kt := TouchArea { clicked => { Kbd.click(); Kbd.emoji-tap(root.emoji); Kbd.selecting = false; } }
+}
+
+// One group of emoji, in the place of the edit bar
+component EmojiTab inherits Rectangle {
+    in property <int> group;
+    in property <string> emoji;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    border-radius: min(self.width, self.height) / 2;
+    background: tt.pressed || Kbd.emoji-group == root.group ? Theme.primary-container : transparent;
+    if root.emoji == "": Icon { d: Icons.history; size: 20px; tint: Kbd.emoji-group == root.group ? Theme.on-primary-container : Theme.on-surface; }
+    if root.emoji != "": Text { text: root.emoji; font-family: "Noto Color Emoji"; font-size: 18px; color: Theme.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+    tt := TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
+        clicked => { Kbd.emoji-show(root.group, Kbd.emoji-cols); }
+    }
+}
+
 export component Keyboard inherits Rectangle {
     // The check key: confirm and close the keyboard
     callback done();
     // a turned phone (360 px tall): shorter keys so the field and the page
     // above stay in view
     in property <bool> compact: false;
+    // on the screen: the next time it opens with the letters
+    in property <bool> open: true;
+    changed open => { if (!self.open) { Kbd.emoji-open = false; } }
+    property <int> cols: max(6, floor(root.width / 46px));
+    changed cols => { if (Kbd.emoji-open) { Kbd.emoji-show(Kbd.emoji-group, self.cols); } }
     property <length> bar-h: root.compact ? 32px : 40px;
     // the chosen height; sideways there is room for a little more only
     property <length> key-h: root.compact ? 34px * min(Kbd.size, 115) / 100 : 50px * Kbd.size / 100;
@@ -254,7 +293,7 @@ export component Keyboard inherits Rectangle {
 
         // Edit bar, like Gboard's: icons only when they can act. Select all,
         // then Cut and Copy; Paste and the clipboard once something is copied
-        HorizontalLayout {
+        if !Kbd.emoji-open: HorizontalLayout {
             height: root.bar-h;
             spacing: 4px;
             property <bool> pc: Kbd.pc && Kbd.pc-able;
@@ -275,8 +314,31 @@ export component Keyboard inherits Rectangle {
             if !self.pc && Kbd.clips.length > 0: EditKey { icon: Icons.history; label: Kbd.selecting || Kbd.pc-able ? "" : @tr("Clipboard"); on: Kbd.clip-open; tap => { Kbd.clip-open = !Kbd.clip-open; Kbd.selecting = false; } }
         }
 
+        // The emoji: the groups, three rows of keys' height to scroll, and the
+        // way back to the letters
+        if Kbd.emoji-open: HorizontalLayout {
+            height: root.bar-h;
+            for e[i] in ["", "😀", "👋", "🐻", "🍔", "🚗", "⚽", "💡", "❤️", "🏁"]: EmojiTab { group: i; emoji: e; }
+        }
+        if Kbd.emoji-open: ListView {
+            height: 3 * root.key-h + 2 * root.gap;
+            mouse-drag-pan-enabled: true;
+            property <int> group: Kbd.emoji-group;
+            changed group => { self.viewport-y = 0; }
+            for r in Kbd.emoji-rows: Rectangle {
+                height: 46px;
+                for e[i] in r: EmojiKey { x: i * self.width; width: parent.width / Kbd.emoji-cols; height: parent.height; emoji: e; }
+            }
+        }
+        if Kbd.emoji-open: HorizontalLayout {
+            spacing: 5px;
+            KeyCap { horizontal-stretch: 1.5; label: @tr("ABC"); accent: true; tap => { Kbd.emoji-open = false; } }
+            KeyCap { horizontal-stretch: 5; label: @tr("space"); tap => { Kbd.key(" "); } }
+            KeyCap { horizontal-stretch: 1.5; icon: Icons.backspace; accent: true; repeat: true; tap => { Kbd.key(Key.Backspace); Kbd.selecting = false; } }
+        }
+
         // The clipboard: the last copied texts, tap one to type it
-        if Kbd.clip-open: Rectangle {
+        if Kbd.clip-open && !Kbd.emoji-open: Rectangle {
             height: 4 * root.key-h + 3 * root.gap;
             VerticalLayout {
                 spacing: 6px; alignment: start;
@@ -295,9 +357,9 @@ export component Keyboard inherits Rectangle {
             }
         }
 
-        if !Kbd.clip-open: Row { keys: Kbd.symbols ? (Kbd.sym2 ? ["~","`","|","\\","^","%","$","£","¥","°"] : ["1","2","3","4","5","6","7","8","9","0"]) : ["q","w","e","r","t","y","u","i","o","p"]; }
-        if !Kbd.clip-open: Row { inset: Kbd.symbols ? 0px : 16px; keys: Kbd.symbols ? (Kbd.sym2 ? ["<",">","[","]","{","}","¢","§","©","¶"] : ["@","#","€","_","&","-","+","(",")","/"]) : ["a","s","d","f","g","h","j","k","l"]; }
-        if !Kbd.clip-open: HorizontalLayout {
+        if !Kbd.clip-open && !Kbd.emoji-open: Row { keys: Kbd.symbols ? (Kbd.sym2 ? ["~","`","|","\\","^","%","$","£","¥","°"] : ["1","2","3","4","5","6","7","8","9","0"]) : ["q","w","e","r","t","y","u","i","o","p"]; }
+        if !Kbd.clip-open && !Kbd.emoji-open: Row { inset: Kbd.symbols ? 0px : 16px; keys: Kbd.symbols ? (Kbd.sym2 ? ["<",">","[","]","{","}","¢","§","©","¶"] : ["@","#","€","_","&","-","+","(",")","/"]) : ["a","s","d","f","g","h","j","k","l"]; }
+        if !Kbd.clip-open && !Kbd.emoji-open: HorizontalLayout {
             spacing: 5px;
             KeyCap {
                 horizontal-stretch: 1.5;
@@ -313,11 +375,13 @@ export component Keyboard inherits Rectangle {
             Row { horizontal-stretch: 7; keys: Kbd.symbols ? (Kbd.sym2 ? ["=","÷","×","«","»","•","…"] : ["*","\"","'",":",";","!","?"]) : ["z","x","c","v","b","n","m"]; }
             KeyCap { horizontal-stretch: 1.5; icon: Icons.backspace; accent: true; repeat: true; tap => { Kbd.key(Key.Backspace); Kbd.selecting = false; } }
         }
-        if !Kbd.clip-open: HorizontalLayout {
+        if !Kbd.clip-open && !Kbd.emoji-open: HorizontalLayout {
             spacing: 5px;
             KeyCap { horizontal-stretch: 1.5; label: Kbd.symbols ? @tr("ABC") : "?123"; accent: true; tap => { Kbd.symbols = !Kbd.symbols; Kbd.sym2 = false; Kbd.shift = false; } }
             KeyCap { horizontal-stretch: 1; label: ","; tap => { Kbd.key(","); } }
-            KeyCap { horizontal-stretch: 5; label: @tr("space"); tap => { Kbd.key(" "); } }
+            // (not among the keys of a computer: a terminal has no use for it)
+            if !(Kbd.pc && Kbd.pc-able): KeyCap { horizontal-stretch: 1; icon: Icons.mood; tap => { Kbd.emoji-show(0, root.cols); Kbd.emoji-open = true; Kbd.shift = false; } }
+            KeyCap { horizontal-stretch: 4; label: @tr("space"); tap => { Kbd.key(" "); } }
             KeyCap { horizontal-stretch: 1; label: "."; tap => { Kbd.key("."); } }
             KeyCap { horizontal-stretch: 1.5; icon: Icons.check; accent: true; tap => {
                 Kbd.key(Key.Return);
