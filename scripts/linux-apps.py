@@ -22,6 +22,8 @@ TESTED = os.path.join(ROOT, "scripts", "linux-apps-tested.tsv")
 BASE = os.path.join(ROOT, "scripts", "linux-apps-base.txt")
 OUT = os.path.join(ROOT, "system", "linux-apps.tsv")
 OWN = os.path.join(ROOT, "scripts", "linux-apps-own.tsv")
+# games that take the whole screen, their bars out of the way
+FULL = {"supertuxkart"}
 REPOS = ("main", "community", "testing")
 ARCHES = {"aarch64": "a", "armv7": "7", "x86": "8", "x86_64": "6"}
 CATALOG = "https://appstream.alpinelinux.org/data/edge/%s/Components-x86_64.xml.gz"
@@ -239,7 +241,7 @@ def main():
         need = phone if "a" in arches else worlds[next(a for a, l in ARCHES.items() if l in arches)]
         r.update(
             package=pkg, app=app, desktop=t["desktop"], component=c.findtext("id"), name=t["name"] or name, category=t["category"] or group(cats),
-            fit=t["fit"], kind="terminal" if "TerminalEmulator" in cats else "", mb=str(max(1, round(need.size(need.closure([pkg] + t["extra"].split(), base)) / 1e6))), mem=t["mem"], arches=arches, extra=t["extra"],
+            fit=t["fit"], kind="terminal" if "TerminalEmulator" in cats else "full" if pkg in FULL else "", mb=str(max(1, round(need.size(need.closure([pkg] + t["extra"].split(), base)) / 1e6))), mem=t["mem"], arches=arches, extra=t["extra"],
             icon=icon, shots=" ".join([p for p in map(picture, c.iter("screenshot")) if p][:4]), license=clean(c.findtext("project_license")), summary=line, about=words or line + ".",
         )
         rows.append(r)

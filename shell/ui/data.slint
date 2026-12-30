@@ -308,6 +308,8 @@ export global Shell {
     // Outside app (Wayland: the browser, later Android) in the app window:
     // its latest picture, drawn by the compositor thread
     in-out property <bool> wl-app: false;
+    // the app in front is a game or emulator that takes the whole screen
+    in-out property <bool> wl-full: false;
     in-out property <bool> wl-has-frame: false;
     // under the icon while an outside app opens
     in-out property <string> wl-status: "Opening…";

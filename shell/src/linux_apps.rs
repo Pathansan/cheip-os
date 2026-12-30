@@ -32,6 +32,8 @@ pub struct App {
     pub hidden: bool,
     /// a terminal: Esc, Tab and Ctrl are half of its keyboard
     pub terminal: bool,
+    /// a game or emulator: the whole screen, its bars out of the way
+    pub full: bool,
     /// to download, MB, on a phone with none of its libraries
     pub mb: u32,
     /// memory it takes when it has just opened, MB
@@ -84,6 +86,7 @@ fn parse(list: &'static str, arch: char) -> Vec<App> {
                 phone: at(fit) == "2",
                 hidden: at(fit) == "0",
                 terminal: at(kind) == "terminal",
+                full: at(kind) == "full",
                 mb: at(mb).parse().unwrap_or(0),
                 mem: at(mem).parse().unwrap_or(0),
                 icon: at(icon),

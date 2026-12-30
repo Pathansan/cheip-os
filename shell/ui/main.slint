@@ -202,8 +202,16 @@ export component AppWindow inherits Window {
     // the browser's page in full screen (a video): no bars, no status bar
     property <bool> pipe-full: Shell.app-open && Shell.app-id == "pipe" && PipeG.covers;
     property <bool> web-full: Shell.app-open && Shell.wl-app && Shell.app-id == "browser" && WebG.full;
-    property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open ? 48px : 0px;
-    property <length> nav-h: Sys.nav-buttons && root.side-w == 0px ? 40px : 0px;
+    // A game or emulator fills the screen: no status bar, no navigation, no
+    // edge swipes. A swipe up from the very bottom brings the bar back for a
+    // few seconds; swiping it then goes home, as on Android
+    property <bool> game-full: Shell.app-open && Shell.wl-app && Shell.wl-full;
+    property <bool> bar-shown;
+    property <bool> immersive: root.game-full && !root.bar-shown;
+    changed game-full => { self.bar-shown = false; }
+    Timer { interval: 3s; running: root.bar-shown; triggered => { root.bar-shown = false; } }
+    property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open && !root.game-full ? 48px : 0px;
+    property <length> nav-h: Sys.nav-buttons && root.side-w == 0px && !root.game-full ? 40px : 0px;
     // navigation on the phone's own keys (Settings > System navigation): no
     // gesture bar and no edge swipes, the whole screen for the apps
     property <bool> hw-nav: Sys.nav-keys && Sys.has-nav-keys;
@@ -372,7 +380,7 @@ export component AppWindow inherits Window {
             }
             if Shell.wl-app: WlView {
                 width: parent.width; height: parent.height;
-                full: root.web-full;
+                full: root.web-full || root.game-full;
                 bottom: Shell.app-id == "browser" && !root.web-desk && !root.web-full ? 64px : 0px;
                 top-extra: Shell.app-id == "browser" && root.web-desk ? 92px : 0px;
             }
@@ -444,7 +452,7 @@ export component AppWindow inherits Window {
     // redraws when an app opens or closes, only its colour follows what is
     // under it (the wallpaper or the app)
     // (not over Detox: its home draws its own, and none at night)
-    if root.awake && Shell.screen == ScreenId.home && !Shell.controls-open && !root.web-full && !root.pipe-full && !(DetoxG.active && !Shell.app-open): StatusBar {
+    if root.awake && Shell.screen == ScreenId.home && !Shell.controls-open && !root.web-full && !root.pipe-full && !root.immersive && !(DetoxG.active && !Shell.app-open): StatusBar {
         // (beside the three buttons of a turned phone: the battery was under them)
         system: true; y: 0; x: 0; width: root.width - (Shell.app-open ? root.side-w : 0px);
         // Maps draws the map edge to edge in its own colours (light or dark,
@@ -560,7 +568,7 @@ export component AppWindow inherits Window {
     // far enough: letting go now goes back
     property <bool> back-ready: rotwrap.back-pull > 70px;
     changed back-ready => { if (self.back-ready && Sys.back-arrow) { Shell.haptic(); } }
-    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
+    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav && !root.immersive: TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
         moved => { rotwrap.back-right = false; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.mouse-x - self.pressed-x); }
         pointer-event(ev) => {
@@ -568,7 +576,7 @@ export component AppWindow inherits Window {
             if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.back-held = false; rotwrap.back-pull = 0px; }
         }
     }
-    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
+    if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav && !root.immersive: TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
         moved => { rotwrap.back-right = true; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.pressed-x - self.mouse-x); }
         pointer-event(ev) => {
@@ -595,13 +603,13 @@ export component AppWindow inherits Window {
 
     // Gesture navigation (chosen in Settings): short swipe up = home, long = recents.
     // Lite: the app does not follow the finger, the gesture is judged on release
-    if root.unlocked && !Sys.nav-buttons && !root.hw-nav: gbar := Rectangle {
+    if root.unlocked && (!Sys.nav-buttons || root.game-full) && !root.hw-nav: gbar := Rectangle {
         // a turned phone is only 360 px tall: a slightly taller strip than
         // upright and a shorter swipe for the recent apps (170 px was half
         // the screen). Not more: at 84 px it took every scroll that began in
         // the lower quarter of an app. What made the bar itself deaf there
         // was the touch mapping (a press on the edge fell outside the window)
-        y: root.height - self.height; height: root.width > root.height ? 40px : 28px;
+        y: root.height - self.height; height: root.immersive ? 14px : root.width > root.height ? 40px : 28px;
         // landscape: the recent apps further up (a home swipe went there)
         property <length> recents-d: root.width > root.height ? min(170px, root.height * 0.45) : min(170px, root.height * 0.3);
         property <length> d: 0px;
@@ -611,7 +619,7 @@ export component AppWindow inherits Window {
         property <duration> last-t: 0ms;
         Rectangle {
             // no fixed white line over Detox's black (burn-in): the gesture still works
-            visible: !(DetoxG.active && !Shell.app-open);
+            visible: !(DetoxG.active && !Shell.app-open) && !root.immersive;
             y: parent.height - 10px; width: 108px + 24px * min(1, gbar.d / gbar.recents-d); height: 5px; border-radius: 2.5px;
             background: (Shell.app-open || Shell.controls-open) ? Theme.on-surface.with-alpha(0.6) : Style.wp-ink.with-alpha(0.75);
         }
@@ -629,7 +637,7 @@ export component AppWindow inherits Window {
                     parent.vy = parent.vy * 0.5 + ((parent.d - parent.last-d) / 1px) / dt * 0.5;
                 }
                 parent.last-d = parent.d; parent.last-t = animation-tick();
-                if (!Theme.lite) { Shell.close-drag = parent.d; }
+                if (!Theme.lite && !root.immersive) { Shell.close-drag = parent.d; }
             }
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
@@ -648,6 +656,9 @@ export component AppWindow inherits Window {
                         Shell.tap-through(self.mouse-x, gbar.y + self.mouse-y);
                     } else if (ev.kind == PointerEventKind.cancel || back) {
                         // nothing: the window glides back to full screen
+                    } else if (root.immersive) {
+                        // a game: the first swipe only shows the bar
+                        if (d > 14px) { root.bar-shown = true; }
                     } else if (d > parent.recents-d && parent.vy < 1.2) {
                         Shell.controls-open = false;
                         rotwrap.into-switcher();

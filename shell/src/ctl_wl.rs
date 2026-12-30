@@ -930,6 +930,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
         }
     }
     g.set_wl_app(true);
+    g.set_wl_full(crate::linux_apps::by_id(app).is_some_and(|a| a.full));
     g.set_wl_has_frame(false);
     g.set_wl_status(if android && !android_session() { "Starting Android. The first time today takes a minute or two".into() } else { "Opening…".into() });
     WL.with(|w| w.borrow_mut().android_shown = android);
