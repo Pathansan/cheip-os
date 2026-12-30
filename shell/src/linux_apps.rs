@@ -123,6 +123,13 @@ pub fn shell_id(a: &App) -> String {
     format!("linux.{}", a.id)
 }
 
+/// Terminals to type commands in: the ones Developer options > Administrator
+/// access in terminals is about. Not CuteCom, which Alpine files under
+/// terminals but talks to serial ports; Black Box is one and is not filed so
+pub fn command_line(id: &str) -> bool {
+    by_id(id).is_some_and(|a| a.pkg == "blackbox-terminal" || (a.terminal && a.pkg != "cutecom"))
+}
+
 pub fn by_id(id: &str) -> Option<&'static App> {
     let id = id.strip_prefix("linux.")?;
     apps().iter().find(|a| a.id == id)
@@ -396,6 +403,16 @@ mod tests {
         // the ones offered before the big list are still known
         for old in ["amberol", "foliate", "tuba", "dialect", "gnome-console", "gnome-chess", "gnome-text-editor", "loupe", "gnome-weather", "gnome-sudoku", "warp", "flare", "dino", "komikku", "solanum", "gnome-mines"] {
             assert!(ids.contains(old), "{old} is gone");
+        }
+    }
+
+    #[test]
+    fn only_command_lines_get_out_of_the_sandbox() {
+        for id in ["linux.gnome-console", "linux.blackbox-terminal", "linux.foot"] {
+            assert!(command_line(id), "{id}");
+        }
+        for id in ["linux.cutecom", "linux.gnome-chess", "linux.nothing", "gnome-console", "browser", ""] {
+            assert!(!command_line(id), "{id}");
         }
     }
 

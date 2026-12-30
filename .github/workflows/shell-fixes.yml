@@ -4,14 +4,14 @@ name: Shell fixes (aarch64 build, tests, pictures)
 # Artifacts only: nothing is released.
 on:
   push:
-    branches: [shell-fixes, align/upstream-main]
+    branches: [shell-fixes, align/upstream-main, feature/admin-terminal]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: shell-fixes
+  group: shell-fixes-${{ github.ref }}
   cancel-in-progress: true
 
 env:
