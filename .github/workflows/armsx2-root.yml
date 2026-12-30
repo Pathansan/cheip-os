@@ -26,8 +26,8 @@ jobs:
           git apply "$GITHUB_WORKSPACE"/devices/microsoft-cityman/mesa/*.patch
       - name: Build
         run: |
-          docker run --name r -v "$PWD/src:/src:ro" -v "$PWD/devices/microsoft-cityman/armsx2:/k:ro" docker.io/library/debian:trixie-slim sh /k/build.sh
-          docker export r | gzip -9 > out/armsx2-root.tar.gz
+          docker run --name armroot -v "$PWD/src:/src:ro" -v "$PWD/devices/microsoft-cityman/armsx2:/k:ro" docker.io/library/debian:trixie-slim sh /k/build.sh
+          docker export armroot | gzip -9 > out/armsx2-root.tar.gz
           ls -l out; sha256sum out/armsx2-root.tar.gz
       - uses: actions/upload-artifact@v4
         with:
