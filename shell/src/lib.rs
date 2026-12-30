@@ -90,6 +90,7 @@ pub mod linux_apps;
 #[cfg(feature = "native")]
 pub mod linux_pics;
 pub mod games;
+pub mod gamepad;
 pub mod ctl_games;
 /// The hotspot and USB tethering (Settings > Network)
 #[cfg(feature = "native")]

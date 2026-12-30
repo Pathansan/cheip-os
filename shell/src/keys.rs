@@ -169,7 +169,7 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     let Ok(events) = dev.read_events() else { return };
                     touch_activity();
                     for ev in &events {
-                        if swipe.feed(ev.kind, ev.code, ev.value, mono_ms()) {
+                        if swipe.feed(ev.kind, ev.code, ev.value, mono_ms()) && !crate::gamepad::live() {
                             on_touch(Key::Screenshot);
                         }
                     }

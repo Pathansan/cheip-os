@@ -42,7 +42,7 @@ pub fn set_clipboard_hook(f: fn(&str)) {
     feature = "libinput",
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 )))]
-pub fn set_touch_hook(_f: fn(i32, i32, f32, f32, u32)) {}
+pub fn set_touch_hook(_f: fn(i32, i32, f32, f32, u32) -> bool) {}
 #[cfg(not(all(
     feature = "libinput",
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))

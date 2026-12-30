@@ -1,3 +1,4 @@
+import { GamePad, PadSwitch } from "gamepad.slint";
 import { Theme } from "theme.slint";
 import { Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
 import { LockScreen, HomeScreen, ControlsPanel, SwitcherScreen } from "screens.slint";
@@ -33,7 +34,7 @@ import { PickSheet } from "picker.slint";
 import { ShareSheet } from "share.slint";
 import { SimPinScreen } from "sim.slint";
 
-export { ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, WlLayer, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
+export { ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, WlLayer, PadKey, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
 export { Setup, Calc, Kbd, Theme, Icons, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch }
 
 // System log: what the phone is doing (cores, clock, charger, USB, network, input)
@@ -207,6 +208,13 @@ export component AppWindow inherits Window {
     // few seconds; swiping it then goes home, as on Android
     property <bool> game-full: Shell.app-open && Shell.wl-app && Shell.wl-full;
     property <bool> bar-shown;
+    property <bool> pad-room: root.unlocked && root.awake && root.game-full && Shell.wl-has-frame && !root.kb-open && Shell.screen == ScreenId.home && !Shell.controls-open;
+    property <bool> pad-live: root.pad-room && Shell.pad-on;
+    property <length> pad-w: root.width;
+    property <length> pad-h: root.height;
+    changed pad-live => { Shell.pad-area(root.pad-live, root.width / 1px, root.height / 1px); }
+    changed pad-w => { if (root.pad-live) { Shell.pad-area(true, root.width / 1px, root.height / 1px); } }
+    changed pad-h => { if (root.pad-live) { Shell.pad-area(true, root.width / 1px, root.height / 1px); } }
     property <bool> immersive: root.game-full && !root.bar-shown;
     changed game-full => { self.bar-shown = false; }
     Timer { interval: 3s; running: root.bar-shown; triggered => { root.bar-shown = false; } }
@@ -758,6 +766,10 @@ export component AppWindow inherits Window {
             }
         }
     }
+
+    // The touch controller over a full-screen game, and its switch
+    if root.pad-room && Shell.pad-on: GamePad { width: root.width; height: root.height; }
+    if root.pad-room && Shell.pad-able: PadSwitch { x: (root.width - self.width) / 2; y: 0px; }
 
     // An outside app that never asks for the keyboard (games, older programs)
     // or lives by it (terminals): a key that opens and closes it, in the corner

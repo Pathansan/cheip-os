@@ -293,6 +293,10 @@ export global Sys {
     callback android-warm-set(bool);
 }
 
+// one part of the touch controller (gamepad.rs): kind 0 a button, 1 the
+// D-pad, 2 a stick; kx, ky where its knob is, -1..1
+export struct PadKey { x: float, y: float, w: float, h: float, label: string, kind: int, on: bool, kx: float, ky: float }
+
 export struct WlLayer { x: length, y: length, w: length, h: length, img: image }
 
 export global Shell {
@@ -318,6 +322,13 @@ export global Shell {
     // the app in front is a game or emulator that takes the whole screen
     in-out property <bool> wl-full: false;
     in-out property <bool> wl-has-frame: false;
+    // the touch controller: possible for this app, on, and its parts
+    in-out property <bool> pad-able: false;
+    in-out property <bool> pad-on: false;
+    in-out property <[PadKey]> pad-keys;
+    callback pad-toggle();
+    // it is on the screen now, and the size of the window
+    callback pad-area(bool, float, float);
     // under the icon while an outside app opens
     in-out property <string> wl-status: "Opening…";
     in-out property <image> wl-frame;

@@ -102,6 +102,8 @@ jobs:
           run apps-wide CHEIP_APPS=1 CHEIP_W=1280 CHEIP_H=720
           run contacts CHEIP_ONLY=contacts
           run contacts-wide CHEIP_ONLY=contacts CHEIP_W=1280 CHEIP_H=720
+          run gamepad CHEIP_ONLY=gamepad
+          run gamepad-wide CHEIP_ONLY=gamepad CHEIP_W=1280 CHEIP_H=720
           run pipe CHEIP_ONLY=pipe
           run pipe-wide CHEIP_ONLY=pipe CHEIP_W=1280 CHEIP_H=720
           ls ../pictures/*/ | wc -l

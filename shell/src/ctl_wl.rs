@@ -494,7 +494,13 @@ pub fn start(ui: &AppWindow) {
     prewarm_android();
     let g = ui.global::<Shell>();
     #[cfg(feature = "device")]
-    i_slint_backend_linuxkms::set_touch_hook(touch_hook);
+    i_slint_backend_linuxkms::set_touch_hook(|kind, slot, x, y, time| {
+        if kind != 3 && crate::gamepad::touch(kind, slot, x, y) {
+            return true;
+        }
+        touch_hook(kind, slot, x, y, time);
+        false
+    });
     g.on_wl_touch(|kind, slot, x, y| {
         if kind == 0 {
             TOUCHED_AT.with(|t| t.set((x, y)));
@@ -960,6 +966,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
     }
     g.set_wl_app(true);
     g.set_wl_full(crate::linux_apps::by_id(app).is_some_and(|a| a.full));
+    crate::gamepad::app_opened(&g, app);
     g.set_wl_has_frame(false);
     g.set_wl_status(if android && !android_session() { "Starting Android. The first time today takes a minute or two".into() } else { "Opening…".into() });
     WL.with(|w| w.borrow_mut().android_shown = android);
@@ -1355,6 +1362,10 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
     // (plain apps work, an app with a sandbox of its own inside works)
     static OK: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
     let mut a: Vec<String> = vec!["--die-with-parent".into(), "--dev-bind".into(), "/".into(), "/".into()];
+    // the shell makes its touch controller there; an app could type anywhere
+    if std::path::Path::new("/dev/uinput").exists() {
+        a.extend(hide_device(std::path::Path::new("/dev/uinput")));
+    }
     for d in private_dirs() {
         if !keep.is_empty() && d.to_string_lossy().contains(keep) {
             continue;

@@ -132,6 +132,8 @@ pub struct LibInputHandler<'a> {
     /// Cheip OS: touch slots (one bit each) of fingers past the edge of the
     /// panel, which the window does not get until they lift
     off_panel: u32,
+    /// Cheip OS: fingers the shell keeps for itself (its touch controller)
+    kept: u32,
     window: &'a RefCell<Option<Rc<FullscreenWindowAdapter>>>,
     keystate: Option<xkb::State>,
     libinput_event_hook: &'a Option<Box<dyn Fn(&::input::Event) -> bool>>,
@@ -159,6 +161,7 @@ impl<'a> LibInputHandler<'a> {
             mouse_pos: None,
             last_touch_positions: Default::default(),
             off_panel: 0,
+            kept: 0,
             window,
             keystate: Default::default(),
             libinput_event_hook,
@@ -402,8 +405,13 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             self.off_panel &= !bit;
                             let (tx, ty) = rot.screen_to_window(px, py, pw, ph);
                             let pos = LogicalPosition::new(tx, ty);
+                            self.kept &= !bit;
+                            if touch_hook(0, slot, tx, ty, touch_down_event.time()) {
+                                self.kept |= bit;
+                                set_touch_pos(&mut self.last_touch_positions, slot, pos);
+                                continue;
+                            }
                             note_kb_dismiss_down(&mut self.kb_dismiss, window, pos);
-                            touch_hook(0, slot, tx, ty, touch_down_event.time());
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                                 id: slot,
@@ -424,6 +432,10 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         } else {
                             let pos = take_touch_pos(&mut self.last_touch_positions, slot);
                             touch_hook(2, slot, pos.x, pos.y, touch_up_event.time());
+                            if self.kept & bit != 0 {
+                                self.kept &= !bit;
+                                continue;
+                            }
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                                 id: slot,
                                 position: logical_point_from_api(pos),
@@ -456,6 +468,10 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             take_touch_pos(&mut self.last_touch_positions, slot);
                             let away = LogicalPosition::new(-10000., -10000.);
                             touch_hook(2, slot, away.x, away.y, touch_motion_event.time());
+                            if self.kept & bit != 0 {
+                                self.kept &= !bit;
+                                continue;
+                            }
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                                 id: slot,
                                 position: logical_point_from_api(away),
@@ -467,9 +483,12 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         } else {
                             let (tx, ty) = rot.screen_to_window(px, py, pw, ph);
                             let pos = LogicalPosition::new(tx, ty);
-                            check_kb_dismiss_move(&mut self.kb_dismiss, window, pos);
                             touch_hook(1, slot, tx, ty, touch_motion_event.time());
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
+                            if self.kept & bit != 0 {
+                                continue;
+                            }
+                            check_kb_dismiss_move(&mut self.kb_dismiss, window, pos);
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                                 id: slot,
                                 position: logical_point_from_api(pos),
@@ -487,6 +506,10 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         } else {
                             let pos = take_touch_pos(&mut self.last_touch_positions, slot);
                             touch_hook(2, slot, pos.x, pos.y, touch_cancel_event.time());
+                            if self.kept & bit != 0 {
+                                self.kept &= !bit;
+                                continue;
+                            }
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                                 id: slot,
                                 position: logical_point_from_api(pos),
@@ -498,7 +521,9 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         }
                     }
                     // Cheip OS: every finger of this moment has been told
-                    input::event::TouchEvent::Frame(f) => touch_hook(3, 0, 0., 0., f.time()),
+                    input::event::TouchEvent::Frame(f) => {
+                        touch_hook(3, 0, 0., 0., f.time());
+                    }
                     _ => {}
                 },
                 input::Event::Keyboard(input::event::KeyboardEvent::Key(key_event)) => {
@@ -676,17 +701,16 @@ fn portrait(rot: crate::display::RenderingRotation, w: f32, h: f32) -> (f32, f32
 /// Cheip OS: every finger, in window coordinates, before Slint sees it
 /// (kind 0 down, 1 move, 2 up or cancel, 3 the end of one moment) with the
 /// time of the event in ms. Slint's TouchArea follows only the
-/// first finger; the shell forwards the others to Wayland apps (pinch zoom)
-static TOUCH_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32, u32)> = std::sync::OnceLock::new();
+/// first finger; the shell forwards the others to Wayland apps (pinch zoom).
+/// True for a finger that lands: the shell keeps it, Slint never hears of it
+static TOUCH_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32, u32) -> bool> = std::sync::OnceLock::new();
 
-pub fn set_touch_hook(f: fn(i32, i32, f32, f32, u32)) {
+pub fn set_touch_hook(f: fn(i32, i32, f32, f32, u32) -> bool) {
     let _ = TOUCH_HOOK.set(f);
 }
 
-fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) {
-    if let Some(f) = TOUCH_HOOK.get() {
-        f(kind, slot, x, y, time);
-    }
+fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) -> bool {
+    TOUCH_HOOK.get().is_some_and(|f| f(kind, slot, x, y, time))
 }
 
 /// Cheip OS: logical Y coordinate of the top edge of the on-screen keyboard

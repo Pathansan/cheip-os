@@ -357,6 +357,34 @@ fn main() {
         ctx.shot("contacts-message-pick");
         return;
     }
+    // CHEIP_ONLY=gamepad: the touch controller over a full-screen game, at
+    // rest and with a stick, a button and the D-pad held
+    if std::env::var("CHEIP_ONLY").map(|v| v == "gamepad").unwrap_or(false) {
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        open("2048");
+        ctx.advance(1200);
+        shell.set_wl_app(true);
+        shell.set_wl_full(true);
+        shell.set_wl_has_frame(true);
+        shell.set_pad_able(true);
+        ctx.advance(400);
+        ctx.shot("gamepad-off");
+        shell.set_pad_on(true);
+        ctx.advance(400);
+        ctx.shot("gamepad");
+        let sz = ui.window().size().to_logical(ui.window().scale_factor());
+        let v = cheip_shell::gamepad::layout(sz.width, sz.height);
+        for (slot, n) in [(0, 9), (1, 7), (2, 4)] {
+            let i = &v[n];
+            cheip_shell::gamepad::touch(0, slot, i.x + i.w * 0.8, i.y + i.h / 2.0);
+        }
+        ctx.advance(200);
+        ctx.shot("gamepad-held");
+        return;
+    }
+
     // CHEIP_ONLY=detoxpick: the Detox app list dragged to its end
     if std::env::var("CHEIP_ONLY").map(|v| v == "detoxpick").unwrap_or(false) {
         use slint::platform::{PointerEventButton, WindowEvent};

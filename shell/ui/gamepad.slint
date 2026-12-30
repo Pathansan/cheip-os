@@ -1,0 +1,65 @@
+import { Shell } from "data.slint";
+
+// The touch controller over a game. It only draws: the fingers go to
+// gamepad.rs before Slint sees them. White on a dark shade in every theme:
+// what is under it is the game's picture, not a page
+component PadPart inherits Rectangle {
+    in property <{x: float, y: float, w: float, h: float, label: string, kind: int, on: bool, kx: float, ky: float}> k;
+    property <color> ink: #ffffff;
+    x: k.x * 1px; y: k.y * 1px; width: k.w * 1px; height: k.h * 1px;
+    border-radius: min(self.width, self.height) / 2;
+    background: k.on && k.kind == 0 ? ink.with-alpha(0.45) : #000000.with-alpha(0.28);
+    border-width: 1.5px;
+    border-color: ink.with-alpha(0.45);
+    property <bool> shape: k.label == "cross" || k.label == "circle" || k.label == "square" || k.label == "triangle";
+    if k.kind == 0 && !root.shape: Text {
+        text: k.label; color: ink.with-alpha(0.85);
+        font-size: k.label.character-count > 2 ? parent.height * 0.42 : parent.height * 0.4; font-weight: 600;
+    }
+    if root.shape: Path {
+        width: parent.width * 0.42; height: self.width;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: ink.with-alpha(0.9); stroke-width: 2.2px;
+        commands: k.label == "cross" ? "M 3 3 L 21 21 M 21 3 L 3 21"
+            : k.label == "circle" ? "M 12 2 A 10 10 0 1 1 11.99 2 Z"
+            : k.label == "square" ? "M 3 3 L 21 3 L 21 21 L 3 21 Z"
+            : "M 12 3 L 22 20 L 2 20 Z";
+    }
+    // the D-pad's four arrows
+    if k.kind == 1: Rectangle {
+        for d in [{ x: 0, y: -1, c: "M 12 6 L 20 18 L 4 18 Z" }, { x: 0, y: 1, c: "M 12 18 L 20 6 L 4 6 Z" }, { x: -1, y: 0, c: "M 6 12 L 18 4 L 18 20 Z" }, { x: 1, y: 0, c: "M 18 12 L 6 4 L 6 20 Z" }]: Path {
+            property <bool> on: k.on && ((d.x != 0 && k.kx == d.x) || (d.y != 0 && k.ky == d.y));
+            width: parent.width * 0.26; height: self.width;
+            x: (parent.width - self.width) / 2 + d.x * parent.width * 0.31;
+            y: (parent.height - self.height) / 2 + d.y * parent.height * 0.31;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: d.c;
+            fill: ink.with-alpha(self.on ? 1.0 : 0.55);
+        }
+    }
+    if k.kind == 2: Rectangle {
+        width: parent.width * 0.5; height: self.width; border-radius: self.width / 2;
+        x: (parent.width - self.width) / 2 + k.kx * parent.width * 0.3;
+        y: (parent.height - self.height) / 2 + k.ky * parent.height * 0.3;
+        background: ink.with-alpha(k.on ? 0.6 : 0.35);
+    }
+}
+
+export component GamePad inherits Rectangle {
+    for k in Shell.pad-keys: PadPart { k: k; }
+}
+
+// Shows and hides the controller: small, in the middle of the top edge
+export component PadSwitch inherits Rectangle {
+    width: 56px; height: 34px;
+    Rectangle {
+        width: 44px; height: 24px; border-radius: 12px;
+        background: ta.pressed ? #ffffff.with-alpha(0.4) : #000000.with-alpha(0.35);
+        Path {
+            width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24;
+            stroke: #ffffff.with-alpha(Shell.pad-on ? 1.0 : 0.55); stroke-width: 1.6px;
+            commands: "M 7 7 L 17 7 A 5 5 0 0 1 22 12 L 22 15 A 2.5 2.5 0 0 1 17.5 16.5 L 16 15 L 8 15 L 6.5 16.5 A 2.5 2.5 0 0 1 2 15 L 2 12 A 5 5 0 0 1 7 7 Z M 8 9.5 L 8 12.5 M 6.5 11 L 9.5 11 M 15 11 L 17 11";
+        }
+    }
+    ta := TouchArea { clicked => { Shell.pad-toggle(); } }
+}
