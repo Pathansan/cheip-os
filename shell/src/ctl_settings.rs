@@ -1720,6 +1720,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 .collect();
             #[cfg(feature = "native")]
             if pb(&s, "term_admin", false) {
+                crate::ctl_wl::set_term_admin(false);
                 crate::ctl_wl::close_terminals();
             }
             s.store.data.prefs.clear();
@@ -1903,6 +1904,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 }
                 #[cfg(feature = "native")]
                 if k == "term_admin" {
+                    crate::ctl_wl::set_term_admin(on);
                     crate::ctl_wl::close_terminals();
                 }
                 if k == "labels" {

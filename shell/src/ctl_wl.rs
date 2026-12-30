@@ -1469,11 +1469,17 @@ mod sandbox_tests {
 
 /// Developer options > Administrator access in terminals. bubblewrap sets "no
 /// new privileges" for good, so sudo and doas never work inside it: with this
-/// on the terminals start without it. Read at every start of an app; when it
-/// can't be read the answer is no
+/// on the terminals start without it. A flag of its own: the store is already
+/// borrowed while an app opens, so it can't be asked then
+static TERM_ADMIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// At start, and when the switch changes
+pub fn set_term_admin(on: bool) {
+    TERM_ADMIN.store(on, Ordering::Relaxed);
+}
+
 fn admin_terminal(app: &str) -> bool {
-    crate::linux_apps::command_line(app)
-        && crate::controller::shared().is_some_and(|st| st.try_borrow().is_ok_and(|s| s.store.data.prefs.get("term_admin").is_some_and(|v| v == "1")))
+    TERM_ADMIN.load(Ordering::Relaxed) && crate::linux_apps::command_line(app)
 }
 
 /// The switch changed: a terminal keeps the rights it started with, so the
