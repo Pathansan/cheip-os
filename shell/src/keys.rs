@@ -18,11 +18,9 @@ pub enum Key {
     /// Hardware Menu / recent apps key (KEY_MENU, KEY_APPSELECT): the app
     /// switcher, as the recents button
     Recents,
-    /// Camera button (KEY_CAMERA): the camera, and the shutter inside it
+    /// Camera button (KEY_CAMERA): twice for the camera, once for the shutter
+    /// inside it
     Camera,
-    /// The camera button still down half a second later: on a dark or locked
-    /// screen only this counts, a pocket presses it too
-    CameraHeld,
     /// Camera button pressed halfway (KEY_CAMERA_FOCUS)
     CameraFocus,
 }
@@ -65,9 +63,6 @@ static NAV_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 /// A camera button was found when the shell started
 static CAMERA_KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Changes with every press and release of the camera button
-#[cfg(feature = "native")]
-static CAMERA_PRESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn has_camera_key() -> bool {
     CAMERA_KEY.load(std::sync::atomic::Ordering::Relaxed)
@@ -271,19 +266,6 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                                 touch_activity();
                                 on_key(key);
                             })
-                        });
-                    }
-                }
-                if ev.code == KEY_CAMERA && ev.value != 2 {
-                    use std::sync::atomic::Ordering::SeqCst;
-                    let id = CAMERA_PRESS.fetch_add(1, SeqCst).wrapping_add(1);
-                    if ev.value == 1 {
-                        let on_key = on_key.clone();
-                        std::thread::spawn(move || {
-                            std::thread::sleep(std::time::Duration::from_millis(450));
-                            if CAMERA_PRESS.load(SeqCst) == id {
-                                on_key(Key::CameraHeld);
-                            }
                         });
                     }
                 }

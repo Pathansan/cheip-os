@@ -566,7 +566,7 @@ msgstr "Abrir"
 msgid "Updating…"
 msgstr "Atualizando…"
 
-#: shell/ui/files.slint:738 shell/src/controller.rs:3047
+#: shell/ui/files.slint:738 shell/src/controller.rs:3059
 msgid "Installing…"
 msgstr "Instalando…"
 
@@ -4350,7 +4350,7 @@ msgstr "Segure o microfone para gravar, solte para enviar"
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3024 shell/src/ctl_store.rs:1072
+#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3036 shell/src/ctl_store.rs:1072
 msgid "Downloading…"
 msgstr "Baixando…"
 
@@ -4386,35 +4386,35 @@ msgstr ""
 msgid "Saved in Videos"
 msgstr ""
 
-#: shell/src/controller.rs:1562
+#: shell/src/controller.rs:1574
 msgid "%1 of %2 MB"
 msgstr ""
 
-#: shell/src/controller.rs:2672
+#: shell/src/controller.rs:2684
 msgid "All day"
 msgstr ""
 
-#: shell/src/controller.rs:2928 shell/src/controller.rs:2956 shell/src/controller.rs:2995
+#: shell/src/controller.rs:2940 shell/src/controller.rs:2968 shell/src/controller.rs:3007
 msgid "You're up to date"
 msgstr "Tudo atualizado"
 
-#: shell/src/controller.rs:2937
+#: shell/src/controller.rs:2949
 msgid "Online updates are off on this phone"
 msgstr ""
 
-#: shell/src/controller.rs:2997
+#: shell/src/controller.rs:3009
 msgid "Server unreachable"
 msgstr "Servidor inacessível"
 
-#: shell/src/controller.rs:3021 shell/src/controller.rs:3088
+#: shell/src/controller.rs:3033 shell/src/controller.rs:3100
 msgid "Installed, restart to finish"
 msgstr "Instalado, reinicie para concluir"
 
-#: shell/src/controller.rs:3090
+#: shell/src/controller.rs:3102
 msgid "Install failed, try again"
 msgstr "A instalação falhou, tente de novo"
 
-#: shell/src/controller.rs:3588
+#: shell/src/controller.rs:3600
 msgid "Tap Check to look for updates"
 msgstr "Toque em Verificar para buscar atualizações"
 
@@ -4426,55 +4426,55 @@ msgstr "Não foi possível fazer a captura de tela"
 msgid "Couldn't save the screenshot"
 msgstr "Não foi possível salvar a captura de tela"
 
-#: shell/src/controller.rs:2009
+#: shell/src/controller.rs:2021
 msgid "Charging: Battery Saver off"
 msgstr "Carregando: Economia de bateria desativada"
 
-#: shell/src/controller.rs:3075
+#: shell/src/controller.rs:3087
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Apps atualizados. A tela volta em um instante"
 
-#: shell/src/controller.rs:3235 shell/src/controller.rs:3263
+#: shell/src/controller.rs:3247 shell/src/controller.rs:3275
 msgid "The screen comes back in a moment with the new size"
 msgstr "A tela volta em um instante com o novo tamanho"
 
-#: shell/src/controller.rs:3785
+#: shell/src/controller.rs:3797
 msgid "Could not change it"
 msgstr "Não foi possível alterar"
 
-#: shell/src/controller.rs:3793
+#: shell/src/controller.rs:3805
 msgid "Android is not part of this system image"
 msgstr "O Android não faz parte desta imagem do sistema"
 
-#: shell/src/controller.rs:3798
+#: shell/src/controller.rs:3810
 msgid "Android is busy, wait a moment"
 msgstr "O Android está ocupado, aguarde um instante"
 
-#: shell/src/controller.rs:3804
+#: shell/src/controller.rs:3816
 msgid "Downloading Android, about 1.1 GB. Follow it in the notifications"
 msgstr ""
 
-#: shell/src/controller.rs:3806
+#: shell/src/controller.rs:3818
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Baixando o Android, cerca de 600 MB. Acompanhe nas notificações"
 
-#: shell/src/controller.rs:3817
+#: shell/src/controller.rs:3829
 msgid "Starting Android"
 msgstr "Iniciando o Android"
 
-#: shell/src/controller.rs:4095
+#: shell/src/controller.rs:4107
 msgid "Three at most: take one off first"
 msgstr "No máximo três: tire um primeiro"
 
-#: shell/src/controller.rs:4147
+#: shell/src/controller.rs:4159
 msgid "Add the app from the Store first"
 msgstr "Adicione o app pela Loja primeiro"
 
-#: shell/src/controller.rs:4482
+#: shell/src/controller.rs:4494
 msgid "Give the event a title"
 msgstr "Dê um título ao evento"
 
-#: shell/src/controller.rs:4506
+#: shell/src/controller.rs:4518
 msgid "Event deleted"
 msgstr "Evento excluído"
 
@@ -5323,7 +5323,7 @@ msgid "Camera button"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:930
-msgid "Opens the camera from anywhere and takes the photo. Hold it when the screen is dark or locked"
+msgid "Press twice to open the camera from anywhere, once in the camera to take the photo"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:938

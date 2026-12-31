@@ -927,7 +927,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             v.push(h("Quick actions"));
             v.push(val("opt:powerapp", "Press power twice", &if opt(st, "powerapp") == "Off" { "Off".to_string() } else { trf("Opens: %1", &[&tr(&opt(st, "powerapp"))]) }));
             if crate::keys::has_camera_key() || !st.live {
-                v.push(sw("p:camkey", "Camera button", "Opens the camera from anywhere and takes the photo. Hold it when the screen is dark or locked", pb(st, "camkey", true)));
+                v.push(sw("p:camkey", "Camera button", "Press twice to open the camera from anywhere, once in the camera to take the photo", pb(st, "camkey", true)));
             }
             ("Gestures".into(), v)
         }

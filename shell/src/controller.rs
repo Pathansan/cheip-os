@@ -993,15 +993,27 @@ pub fn on_key(k: crate::keys::Key) {
             drop(s);
             if k == crate::keys::Key::Back { ui.invoke_hw_back() } else { ui.invoke_hw_recents() }
         }
-        // The camera button (Settings > Gestures): the camera from anywhere, and
-        // the shutter once it is open
-        crate::keys::Key::Camera | crate::keys::Key::CameraHeld => {
+        // The camera button (Settings > Gestures): pressed twice the camera from
+        // anywhere, once the shutter when it is open
+        crate::keys::Key::Camera => {
+            thread_local! { static LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
             let g = ui.global::<Shell>();
             let dark = s.screen_off || g.get_screen() == ScreenId::Lock;
-            let held = k == crate::keys::Key::CameraHeld;
-            // a dark or locked screen wants it held, a lit one takes the press
-            if held != dark || s.call.is_some() || s.ring_timer.is_some() || g.get_power_menu() || s.store.data.prefs.get("camkey").is_some_and(|v| v == "0") {
+            if s.call.is_some() || s.ring_timer.is_some() || g.get_power_menu() || s.store.data.prefs.get("camkey").is_some_and(|v| v == "0") {
                 return;
+            }
+            let inside = !dark && !g.get_controls_open() && g.get_app_open() && g.get_app_id() == "camera";
+            if !inside {
+                let now = crate::keys::mono_ms();
+                // as with power: faster than 90 ms is one press bouncing
+                let gap = LAST.with(|l| if l.get() == 0 { u64::MAX } else { now.saturating_sub(l.get()) });
+                if gap < 90 {
+                    return;
+                }
+                LAST.with(|l| l.set(if gap < 650 { 0 } else { now }));
+                if gap >= 650 {
+                    return;
+                }
             }
             if dark && crate::ctl_near::covered_now() {
                 return;
@@ -1024,7 +1036,7 @@ pub fn on_key(k: crate::keys::Key) {
                 stay_lit(&ui);
             }
             drop(s);
-            if !dark && !g.get_controls_open() && g.get_app_open() && g.get_app_id() == "camera" {
+            if inside {
                 let c = ui.global::<crate::Cam>();
                 if c.get_review() {
                     c.set_review(false);
