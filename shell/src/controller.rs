@@ -1204,7 +1204,9 @@ fn standby_keep(st: &State) -> Vec<String> {
 fn standby_clean() {
     let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
     let Ok(mut s) = st.try_borrow_mut() else { return };
-    if !s.screen_off || s.call.is_some() || s.store.data.prefs.get("p_standby_clean").map(|v| v == "0").unwrap_or(false) {
+    // (where there is room for them they stay, paused since the screen went
+    // off, as on Android: ctl_mem closes the oldest when memory is short)
+    if !s.screen_off || s.call.is_some() || s.store.data.prefs.get("p_standby_clean").map(|v| v == "0").unwrap_or_else(crate::ctl_mem::roomy) {
         return;
     }
     let keep = standby_keep(&s);

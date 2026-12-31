@@ -41,6 +41,25 @@ pub fn revived(id: &str) {
     KILLED.with(|k| k.borrow_mut().remove(id));
 }
 
+/// A phone with room for more than the app in front (2 GB and up): its apps
+/// stay as Android's do, paused, until the memory is needed
+pub fn roomy() -> bool {
+    static ROOMY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ROOMY.get_or_init(|| is_roomy(meminfo_kb("MemTotal:")))
+}
+
+fn is_roomy(total_kb: i64) -> bool {
+    total_kb >= 2_000_000
+}
+
+/// Is it time to close an app? All in kB. A small phone holds on to the very
+/// last (its memory is always nearly full); one with room closes the oldest
+/// app before everything slows down
+fn short(total: i64, avail: i64, swap_free: i64, swap_total: i64) -> bool {
+    let (least, swap_pct) = if is_roomy(total) { (total / 12, 50) } else { (40 * 1024, 15) };
+    avail <= least && (swap_total <= 0 || swap_free * 100 / swap_total <= swap_pct)
+}
+
 /// Memory really short: the least recent app with memory of its own is
 /// closed (never the one in front, nor the player). One per call, called by
 /// the hardware poll.
@@ -49,11 +68,11 @@ pub fn revived(id: &str) {
 /// Aurora while the swap was empty). Now only when the kernel has little
 /// left to give: under 40 MB available and the swap almost full
 pub fn pressure(used: i32, total: i32) {
-    if total <= 0 || used * 100 / total < 90 {
+    if total <= 0 || (!roomy() && used * 100 / total < 90) {
         return;
     }
     let (swap_free, swap_total) = swap_kb();
-    if avail_kb() > 40 * 1024 || (swap_total > 0 && swap_free * 100 / swap_total > 15) {
+    if !short(meminfo_kb("MemTotal:"), avail_kb(), swap_free, swap_total) {
         return;
     }
     let Some(st) = shared() else { return };
@@ -120,9 +139,13 @@ fn swap_kb() -> (i64, i64) {
 
 /// MemAvailable in kB
 fn avail_kb() -> i64 {
+    meminfo_kb("MemAvailable:")
+}
+
+fn meminfo_kb(key: &str) -> i64 {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     info.lines()
-        .find(|l| l.starts_with("MemAvailable:"))
+        .find(|l| l.starts_with(key))
         .and_then(|l| l.split_whitespace().nth(1))
         .and_then(|v| v.parse().ok())
         .unwrap_or(0)
@@ -303,4 +326,26 @@ fn show_freed(mb: i32) {
         }
     });
     FREED_TIMER.with(|f| *f.borrow_mut() = Some(t));
+}
+
+#[cfg(test)]
+mod short_tests {
+    use super::*;
+
+    #[test]
+    fn an_app_is_closed_when_the_memory_is_needed() {
+        // 2.8 GB (Lumia 950 XL): apps stay with 400 MB left, or with swap to
+        // spare; the oldest goes at 200 MB with half of the swap in use
+        let (t, sw) = (2_873_000, 3_145_000);
+        assert!(!short(t, 400_000, 100_000, sw));
+        assert!(!short(t, 200_000, 2_500_000, sw));
+        assert!(short(t, 200_000, 1_400_000, sw));
+        assert!(short(t, 200_000, 0, 0));
+        // 738 MB (Lumia 735): as before, only at the very end
+        let (t, sw) = (755_000, 1_000_000);
+        assert!(!short(t, 60_000, 100_000, sw));
+        assert!(!short(t, 30_000, 400_000, sw));
+        assert!(short(t, 30_000, 100_000, sw));
+        assert!(!is_roomy(755_000) && is_roomy(2_873_000));
+    }
 }

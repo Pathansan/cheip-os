@@ -2065,7 +2065,8 @@ fn pause_in_background(app: String) {
     let gen = BG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(180));
-        while mem_available_mb() > 700 && BG_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen {
+        let plenty = if crate::ctl_mem::roomy() { 300 } else { 700 };
+        while mem_available_mb() > plenty && BG_GEN.load(std::sync::atomic::Ordering::Relaxed) == gen {
             std::thread::sleep(std::time::Duration::from_secs(60));
         }
         let _ = slint::invoke_from_event_loop(move || {
