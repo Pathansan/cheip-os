@@ -1844,8 +1844,10 @@ fn plug_changed(ui: &AppWindow, ch: bool) {
     {
         // Charger plugged in: short rising sound
         let prev = PREV_CHARGING.with(|p| p.get());
+        if prev.is_some_and(|p| p != ch) {
+            crate::ctl_battery::cable();
+        }
         if prev == Some(true) && !ch {
-            crate::ctl_battery::unplugged();
             if s.get_snd_charge() && s.get_ringer() == 0 && HAS_AUDIO.with(|a| a.get()) {
                 play_system(crate::feedback::Sound::Unplug, s.get_volume().max(0.3));
             }

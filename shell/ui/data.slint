@@ -2,8 +2,6 @@
 
 export struct PickEntry { name: string, path: string, dir: bool, glyph: string, detail: string, on: bool }
 export struct DetoxItem { id: string, name: string, glyph: string, on: bool }
-// an app in the battery use list
-export struct BatApp { name: string, glyph: string, share: float, detail: string }
 // a small app icon inside a folder tile
 export struct MiniIcon { glyph: string, picture: image, has-picture: bool, tone: color, tone-on: color }
 export struct AppEntry { id: string, name: string, initial: string, android: bool, glyph: string, picture: image, has-picture: bool, badge: int, tone: color, tone-on: color, removable: bool, running: bool, folder: bool, kids: [MiniIcon] }
@@ -119,8 +117,6 @@ export global Sys {
     // Standby: apps closed a minute after the screen goes off, but two kept
     in-out property <bool> standby-clean: true;
     in property <[DetoxItem]> standby-apps;
-    in property <string> screen-on-time: "";
-    in property <[BatApp]> bat-apps;
     in-out property <bool> standby-sheet: false;
     in property <string> standby-kept: "Phone, Messages";
     callback standby-pick(string);

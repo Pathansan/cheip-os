@@ -146,7 +146,7 @@ fn bt_tap(ui: &AppWindow, mac: &str) {
 }
 
 /// Pagine disegnate a mano nello .slint
-const CUSTOM: [&str; 10] = ["wifi", "sound", "battery", "storage", "android", "update", "appinfo", "style", "display", "keyboard"];
+const CUSTOM: [&str; 11] = ["wifi", "datause", "sound", "battery", "storage", "android", "update", "appinfo", "style", "display", "keyboard"];
 
 fn row(kind: i32, key: &str, title: &str, sub: &str, glyph: SharedString, on: bool, value: f32) -> SRow {
     SRow { kind, key: key.into(), title: crate::i18n::tr(title).into(), subtitle: crate::i18n::tr(sub).into(), glyph, on, value }
@@ -663,6 +663,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 sw("t:airplane", "Airplane mode", "Turns off all radios", t("airplane")),
                 #[cfg(feature = "native")]
                 nav("nav:hotspot", "Hotspot & tethering", if t("hotspot") { "Hotspot on" } else if crate::ctl_hotspot::usb_on() { "USB tethering on" } else { "Off" }, i.get_hotspot_f()),
+                nav("nav:datause", "Data use", "Wi-Fi and mobile data of each app", i.get_data_f()),
                 h("SIM"),
                 val("", "Carrier", if carrier.is_empty() { "No SIM card found" } else { &carrier }),
                 val("", "Signal", if signal.is_empty() { "No signal" } else { &signal }),
@@ -1167,6 +1168,9 @@ fn show(ui: &AppWindow, st: &State) {
         None => g.set_page("".into()),
         Some(p) if CUSTOM.contains(&p.as_str()) => {
             g.set_page(p.clone().into());
+            if p == "datause" {
+                crate::ctl_usage::opened(ui);
+            }
             if !st.live && p == "storage" {
                 storage_scan(ui, st);
             }
@@ -1215,7 +1219,8 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 /// Pages made of generated rows: their rows are searched one by one
 const GEN_PAGES: [&str; 17] = ["network", "hotspot", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about", "perfoverlay"];
 /// Hand-made pages: searched by title and these words
-const CUSTOM_INDEX: [(&str, &str, &str); 10] = [
+const CUSTOM_INDEX: [(&str, &str, &str); 11] = [
+    ("datause", "Data use", "traffic mobile data usage limit warning internet megabytes gigabytes per app"),
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
     ("sound", "Sound & vibration", "volume ringtone ringer vibrate vibration silent mute sounds"),
     ("battery", "Battery", "charge charging level power percentage saver"),
