@@ -113,6 +113,9 @@ MODULE_PARM_DESC(lamp_channel, "the channel of steps 1 and 2: 0 or 1");
 static int lamp_ms = 500;
 module_param(lamp_ms, int, 0600);
 MODULE_PARM_DESC(lamp_ms, "how long, 1000 ms at most");
+static bool lamp_chip_test;
+module_param(lamp_chip_test, bool, 0600);
+MODULE_PARM_DESC(lamp_chip_test, "let the chip's timer end the light once, the driver only after 1000 ms");
 
 static struct {
 	struct mutex lock;
@@ -190,6 +193,8 @@ static void lamp_on_work(struct work_struct *work)
 		code = step == 1 ? 0 : LAMP_CODE_MAX;
 		strobe = step == 3 ? 0xc0 : lamp_channel ? 0x40 : 0x80;
 		ms = clamp(lamp_ms, 10, LAMP_MS_MAX);
+		if (lamp_chip_test)
+			ms = min(ms, 500);
 		hw = min(ms + 100, LAMP_HW_MS_MAX);
 
 		ret = lamp_set_checked(LAMP_TIMER_CTRL, 0x03, 0);
@@ -209,11 +214,12 @@ static void lamp_on_work(struct work_struct *work)
 			dev_err(iris_lamp.dev, "not lit: %d\n", ret);
 			return;
 		}
-		schedule_delayed_work(&lamp_end, msecs_to_jiffies(ms));
+		schedule_delayed_work(&lamp_end, msecs_to_jiffies(lamp_chip_test ? LAMP_MS_MAX : ms));
 		usleep_range(5000, 6000);
 		regmap_read(iris_lamp.map, iris_lamp.base + LAMP_STATUS, &status);
 		dev_info(iris_lamp.dev, "lit: step %u, strobe %#x, %u ms, chip's timer %u ms, status %#x\n",
-			 step, strobe, ms, hw, status);
+			 step, strobe, lamp_chip_test ? LAMP_MS_MAX : ms, hw, status);
+		lamp_chip_test = false;
 	}
 }
 static DECLARE_DELAYED_WORK(lamp_begin, lamp_on_work);
