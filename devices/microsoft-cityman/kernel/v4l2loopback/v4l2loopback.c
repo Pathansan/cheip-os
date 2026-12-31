@@ -359,6 +359,7 @@ struct v4l2_loopback_device {
 	/* pixel and stream format */
 	struct v4l2_pix_format pix_format;
 	bool pix_format_has_valid_sizeimage;
+	u32 reader_step; /* size the CAPTURE side asked for, see reader_size() */
 	struct v4l2_captureparm capture_param;
 	unsigned long frame_jiffies;
 
@@ -671,6 +672,54 @@ static struct v4l2_loopback_device *v4l2loopback_cd2dev(struct device *cd);
 /* device attributes */
 /* available via sysfs: /sys/devices/virtual/video4linux/video* */
 
+/* cityman: a writer of compressed pictures can offer its reader smaller ones
+ * too. Android's CameraX takes no preview larger than the screen, and with one
+ * size only found none. Step 0 is the writer's own format, then 3/4 and 1/2 of
+ * it (1280x960: 960x720, 640x480). The buffers stay as they are, the writer
+ * reads the size to deliver in the attribute "reader_size" once the reader
+ * streams. */
+#define READER_STEPS 3
+static bool reader_size(const struct v4l2_loopback_device *dev, u32 step,
+			u32 *width, u32 *height)
+{
+	static const u32 quarters[READER_STEPS] = { 4, 3, 2 };
+	const struct v4l2l_format *fmt =
+		format_by_fourcc(dev->pix_format.pixelformat);
+
+	if (step >= READER_STEPS)
+		return false;
+	if (step && !(fmt && (fmt->flags & FORMAT_FLAGS_COMPRESSED)))
+		return false;
+	*width = dev->pix_format.width * quarters[step] / 4;
+	*height = dev->pix_format.height * quarters[step] / 4;
+	return true;
+}
+
+/* the step with exactly this size, else 0: the writer's */
+static u32 reader_step(const struct v4l2_loopback_device *dev, u32 width,
+		       u32 height)
+{
+	u32 step, w, h;
+
+	for (step = 0; reader_size(dev, step, &w, &h); step++)
+		if (w == width && h == height)
+			return step;
+	return 0;
+}
+
+static ssize_t attr_show_reader_size(struct device *cd,
+				     struct device_attribute *attr, char *buf)
+{
+	struct v4l2_loopback_device *dev = v4l2loopback_cd2dev(cd);
+	u32 w, h;
+
+	if (!dev || !reader_size(dev, READ_ONCE(dev->reader_step), &w, &h))
+		return 0;
+	return sprintf(buf, "%ux%u\n", w, h);
+}
+
+static DEVICE_ATTR(reader_size, S_IRUGO, attr_show_reader_size, NULL);
+
 static ssize_t attr_show_format(struct device *cd,
 				struct device_attribute *attr, char *buf)
 {
@@ -797,6 +846,7 @@ static void v4l2loopback_remove_sysfs(struct video_device *vdev)
 		V4L2_SYSFS_DESTROY(buffers);
 		V4L2_SYSFS_DESTROY(max_openers);
 		V4L2_SYSFS_DESTROY(state);
+		V4L2_SYSFS_DESTROY(reader_size);
 		/* ... */
 	}
 }
@@ -816,6 +866,7 @@ static void v4l2loopback_create_sysfs(struct video_device *vdev)
 		V4L2_SYSFS_CREATE(buffers);
 		V4L2_SYSFS_CREATE(max_openers);
 		V4L2_SYSFS_CREATE(state);
+		V4L2_SYSFS_CREATE(reader_size);
 		/* ... */
 	} while (0);
 
@@ -950,20 +1001,19 @@ static int vidioc_enum_framesizes(struct file *file, void *fh,
 	struct v4l2_loopback_device *dev = v4l2loopback_getdevice(file);
 	struct v4l2_loopback_opener *opener = v4l2l_f_to_opener(file, fh);
 
-	/* there can be only one... */
-	if (argp->index)
-		return -EINVAL;
-
 	if (dev->keep_format || has_other_owners(opener, dev)) {
-		/* only current frame size supported */
-		if (argp->pixel_format != dev->pix_format.pixelformat)
+		/* only current frame size supported, and its smaller steps */
+		if (argp->pixel_format != dev->pix_format.pixelformat ||
+		    !reader_size(dev, argp->index, &argp->discrete.width,
+				 &argp->discrete.height))
 			return -EINVAL;
 
 		argp->type = V4L2_FRMSIZE_TYPE_DISCRETE;
-
-		argp->discrete.width = dev->pix_format.width;
-		argp->discrete.height = dev->pix_format.height;
 	} else {
+		/* there can be only one... */
+		if (argp->index)
+			return -EINVAL;
+
 		/* return continuous sizes if pixel format is supported */
 		if (NULL == format_by_fourcc(argp->pixel_format))
 			return -EINVAL;
@@ -1038,8 +1088,11 @@ static int vidioc_enum_frameintervals(struct file *file, void *fh,
 
 	if (dev->keep_format || has_other_owners(opener, dev)) {
 		/* keep_format also locks the frame rate */
-		if (argp->width != dev->pix_format.width ||
-		    argp->height != dev->pix_format.height ||
+		u32 w, h;
+
+		if (!reader_size(dev, reader_step(dev, argp->width, argp->height),
+				 &w, &h) ||
+		    argp->width != w || argp->height != h ||
 		    argp->pixel_format != dev->pix_format.pixelformat)
 			return -EINVAL;
 
@@ -1108,15 +1161,21 @@ static int vidioc_try_fmt_vid(struct file *file, void *fh,
 {
 	struct v4l2_loopback_device *dev = v4l2loopback_getdevice(file);
 	struct v4l2_loopback_opener *opener = v4l2l_f_to_opener(file, fh);
+	u32 step = V4L2_TYPE_IS_CAPTURE(f->type) ?
+			   reader_step(dev, f->fmt.pix.width,
+				       f->fmt.pix.height) :
+			   0;
 
 	if (check_buffer_capability(dev, opener, f->type) < 0)
 		return -EINVAL;
 	if (v4l2l_fill_format(f, dev->min_width, dev->max_width,
 			      dev->min_height, dev->max_height) != 0)
 		return -EINVAL;
-	if (dev->keep_format || has_other_owners(opener, dev))
+	if (dev->keep_format || has_other_owners(opener, dev)) {
 		/* use existing format - including colorspace info */
 		f->fmt.pix = dev->pix_format;
+		reader_size(dev, step, &f->fmt.pix.width, &f->fmt.pix.height);
+	}
 
 	return 0;
 }
@@ -1136,6 +1195,7 @@ static int vidioc_s_fmt_vid(struct file *file, void *fh, struct v4l2_format *f)
 			    V4L2L_TOKEN_TIMEOUT :
 			    token_from_type(f->type);
 	int changed, result;
+	u32 step = 0;
 	char buf[5];
 
 	result = vidioc_try_fmt_vid(file, fh, f);
@@ -1161,7 +1221,11 @@ static int vidioc_s_fmt_vid(struct file *file, void *fh, struct v4l2_format *f)
 		V4L2_TYPE_IS_CAPTURE(f->type) ? "CAPTURE" : "OUTPUT",
 		fourcc2str(f->fmt.pix.pixelformat, buf), f->fmt.pix.width,
 		f->fmt.pix.height, f->fmt.pix.sizeimage);
-	changed = !pix_format_eq(&dev->pix_format, &f->fmt.pix, 0);
+	/* a smaller step for the reader is no change of the format */
+	if (V4L2_TYPE_IS_CAPTURE(f->type) &&
+	    (dev->keep_format || has_other_owners(opener, dev)))
+		step = reader_step(dev, f->fmt.pix.width, f->fmt.pix.height);
+	changed = !step && !pix_format_eq(&dev->pix_format, &f->fmt.pix, 0);
 	if (changed || has_no_owners(dev)) {
 		result = allocate_buffers(dev, &f->fmt.pix);
 		if (result < 0)
@@ -1179,6 +1243,8 @@ static int vidioc_s_fmt_vid(struct file *file, void *fh, struct v4l2_format *f)
 			v4l2l_pix_format_has_valid_sizeimage(f);
 	}
 	acquire_token(dev, opener, format, token);
+	if (V4L2_TYPE_IS_CAPTURE(f->type))
+		WRITE_ONCE(dev->reader_step, step);
 	if (opener->io_method == V4L2L_IO_TIMEOUT)
 		dev->timeout_image_io = 0;
 	goto exit_s_fmt_unlock;
@@ -1206,6 +1272,10 @@ static int vidioc_g_fmt_cap(struct file *file, void *fh, struct v4l2_format *f)
 	if (check_buffer_capability(dev, opener, f->type) < 0)
 		return -EINVAL;
 	f->fmt.pix = dev->pix_format;
+	/* the owner of the CAPTURE format sees the size it chose */
+	if (has_capture_token(opener->format_token))
+		reader_size(dev, dev->reader_step, &f->fmt.pix.width,
+			    &f->fmt.pix.height);
 	return 0;
 }
 
@@ -2420,6 +2490,9 @@ static int v4l2_loopback_close(struct file *file)
 				" returned %d\n",
 				result);
 		mutex_lock(&dev->image_mutex);
+		/* the next reader starts from the writer's size */
+		if (has_capture_token(opener->format_token))
+			WRITE_ONCE(dev->reader_step, 0);
 		release_token(dev, opener, format);
 		mutex_unlock(&dev->image_mutex);
 	}

@@ -55,6 +55,32 @@ camera_files() {
 		cp /usr/share/cheip/cityman-android-cameras.xml $O/etc/external_camera_config.xml
 }
 
+# A photo's buffer, opened the way it was made (cityman-android-photo-patch),
+# in the same way: made here from the image, another image gets none
+photo_files() {
+	I=/var/lib/waydroid/images/vendor.img
+	[ -f $I ] || I=/etc/waydroid-extra/images/vendor.img
+	[ -f $I ] || return 1
+	W=libgbm_mesa_wrapper.so
+	id=$(stat -c '%s %Y' $I; sha256sum < /usr/libexec/cheip/cityman-android-photo-patch)
+	[ -s $O/lib/$W ] && [ -s $O/lib64/$W ] && [ "$(cat /var/lib/cheip/android-photo-for 2>/dev/null)" = "$id" ] && return 0
+	T=$(mktemp -d /var/lib/cheip/photo.XXXXXX) || return 1
+	rm -f $O/lib/$W $O/lib64/$W /var/lib/cheip/android-photo-for
+	ok=1
+	for l in lib lib64; do
+		debugfs -R "dump /$l/$W $T/$l.in" $I >/dev/null 2>&1
+		/usr/libexec/cheip/cityman-android-photo-patch $T/$l.in $T/$l.out || ok=
+	done
+	# both or none: a camera service and its apps must agree
+	if [ -n "$ok" ]; then
+		mkdir -p $O/lib $O/lib64
+		chmod 644 $T/*.out
+		mv $T/lib.out $O/lib/$W && mv $T/lib64.out $O/lib64/$W && echo "$id" > /var/lib/cheip/android-photo-for
+	fi
+	rm -rf "$T"
+	[ -n "$ok" ]
+}
+
 cameras() {
 	[ ! -e /var/lib/cheip/no-android-camera ] && camera_files || return 1
 	[ -e /sys/module/v4l2loopback ] ||
@@ -73,6 +99,16 @@ stop)
 	exit 0 ;;
 esac
 
+# Android's shared storage (pictures, downloads) goes through /dev/fuse.
+# Waydroid lists the devices of the container only when its settings change, and
+# leaves out what is not there at that moment: the driver is a module, and
+# without the entry no app could save a file
+[ -e /dev/fuse ] || modprobe -q fuse
+N=/var/lib/waydroid/lxc/waydroid/config_nodes
+if [ -e /dev/fuse ] && [ -f $N ] && ! grep -q '/dev/fuse' $N; then
+	waydroid upgrade --offline >/dev/null 2>&1
+fi
+
 # Android starts on UTC: its apps showed every time hours off. It gets the
 # phone's time zone once it is up, waited for in the background
 tz=$(readlink /etc/localtime | sed -n 's,.*/zoneinfo/\([A-Za-z0-9_+/-]*\)$,\1,p')
@@ -86,6 +122,7 @@ for i in $(seq 96); do
 done' "$tz" </dev/null >/dev/null 2>&1 &
 
 [ -e /var/lib/cheip/no-android-sound ] || rc-service -q cityman-android-sound start
+photo_files || true
 if ! cameras; then
 	rc-service -q cityman-android-camera stop
 	rm -f "$O/$LIB" $O/etc/external_camera_config.xml $O/etc/media_profiles_V1_0.xml /var/lib/cheip/android-camera-for

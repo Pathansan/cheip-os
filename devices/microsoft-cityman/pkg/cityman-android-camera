@@ -29,6 +29,11 @@ class Cam:
             self.turn = parts.pop()
         self.id, size = ':'.join(parts).rsplit(':', 1)
         self.w, self.h = map(int, size.split('x'))
+        # an app may take a smaller picture than the full one: the driver has
+        # the size its reader chose here
+        self.size_file = '/sys/class/video4linux/%s/reader_size' % os.path.basename(self.node)
+        self.full = self.size = (self.w, self.h)
+        self.blacks = {}
         self.pipe = None
         self.frames = 0
         self.retry = 0
@@ -43,18 +48,25 @@ class Cam:
         struct.pack_into('5I', par, 0, 2, 0, 0, 1, FPS)
         fcntl.ioctl(self.fd, S_PARM, par)
         fcntl.ioctl(self.fd, SUB, struct.pack('8I', USAGE, 0, 1, 0, 0, 0, 0, 0))
-        self.blank()
-
-    def blank(self):
         # one black picture: the node is a camera only once something was
         # written, and an app must not meet the last picture of the one before
-        p = Gst.parse_launch(f'videotestsrc pattern=black num-buffers=1 ! video/x-raw,format=I420,width={self.w},height={self.h} ! jpegenc ! appsink name=s sync=false')
-        p.set_state(Gst.State.PLAYING)
-        smp = p.get_by_name('s').emit('pull-sample')
-        buf = smp.get_buffer()
-        self.black = buf.extract_dup(0, buf.get_size())
-        p.set_state(Gst.State.NULL)
-        self.put(self.black)
+        self.put(self.black(self.full))
+
+    def black(self, size):
+        if size not in self.blacks:
+            p = Gst.parse_launch('videotestsrc pattern=black num-buffers=1 ! video/x-raw,format=I420,width=%d,height=%d ! jpegenc ! appsink name=s sync=false' % size)
+            p.set_state(Gst.State.PLAYING)
+            buf = p.get_by_name('s').emit('pull-sample').get_buffer()
+            self.blacks[size] = buf.extract_dup(0, buf.get_size())
+            p.set_state(Gst.State.NULL)
+        return self.blacks[size]
+
+    def chosen(self):
+        try:
+            w, h = open(self.size_file).read().split('x')
+            return int(w), int(h)
+        except (OSError, ValueError):  # a driver without sizes
+            return self.full
 
     def put(self, data):
         try:
@@ -76,9 +88,12 @@ class Cam:
                 break
 
     def start(self):
+        self.size = self.chosen()
+        if self.size != self.full:
+            self.put(self.black(self.size))
         flip = '' if self.turn == 'none' else f'videoflip method={self.turn} ! '
         self.pipe = Gst.parse_launch(
-            f'libcamerasrc name=c ! video/x-raw,format=NV12,width={self.w},height={self.h} ! '
+            f'libcamerasrc name=c ! video/x-raw,format=NV12,width={self.size[0]},height={self.size[1]} ! '
             f'queue leaky=downstream max-size-buffers=2 ! {flip}jpegenc quality=88 ! '
             'appsink name=s emit-signals=true sync=false max-buffers=2 drop=true')
         self.pipe.get_by_name('c').set_property('camera-name', self.id)
@@ -86,7 +101,7 @@ class Cam:
         self.frames = 0
         self.t = time.monotonic()
         self.pipe.set_state(Gst.State.PLAYING)
-        say(self.node, 'on')
+        say(self.node, 'on, %dx%d' % self.size)
 
     def sample(self, sink):
         buf = sink.emit('pull-sample').get_buffer()
@@ -107,7 +122,7 @@ class Cam:
         p.set_state(Gst.State.NULL)
         s = time.monotonic() - self.t
         for _ in range(4):  # over every place of the queue
-            self.put(self.black)
+            self.put(self.black(self.full))
         say(self.node, 'off, %d pictures in %.1f s' % (self.frames, s))
 
     def tend(self, may):
@@ -121,6 +136,10 @@ class Cam:
             self.start()
         elif self.pipe and not (self.wanted and may):
             self.stop()
+        elif self.pipe and self.size != self.chosen():
+            # closed and opened again with another size between two looks
+            self.stop()
+            self.start()
 
 
 def main():

@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -I
+# cityman-android-photo-patch IN OUT: Waydroid's libgbm_mesa_wrapper.so (32 or
+# 64 bit) made to open the buffer of a photo.
+# A JPEG goes into a buffer of so many bytes by 1 line. minigbm makes it as
+# 4096 bytes by N lines, as no GPU has pictures that wide, but opened it as
+# bytes by 1: refused, and every photo of an Android app failed. gbm_import()
+# and gbm_map() are written anew here, in their own place (source:
+# cityman-android-photo-patch.S), and open it the way it was made.
+# Another build of the file: nothing is written (exit 1)
+import hashlib, sys
+FILES = {
+    # 32 bit
+    '49616dce003cee38c3d0ad51dacc70c5ecb76313a2951ed250592365d7ae6b3c': (
+        (0x2b98,
+         'f0b593b004460d4616461f46012f07d1b6f5805f04d906f6ff773f0b4ff480561c98fff7d1fc694600224423'
+         'ca50043bfcd5cde900670122cde902020495189a0892dde91a23cde9102320466a4645f20451002301f058e9'
+         '13b0f0bd'),
+        (0x2c2c,
+         '10b586b01c460b46012a07d1b3f5805f04d903f6ff72120b4ff480530321cde9002104a9089acde902120021'
+         '0022049101f028e908b94ff0ff30206006b010bd'),
+    ),
+    # 64 bit
+    '629bb1f1369a8ceb714fd521ada0d6d55c8163d92b5ac4d3e9c41ed45a44add0': (
+        (0x3e20,
+         'ff0302d1fd7b05a9f35306a9f53b00f9fd4301917f040071e10000545f044071a9000054e8ff81524300080b'
+         '637c0c5302008252f30300aaff7f00a9ff7f01a9ff7f02a9ff7f03a9e20f0029e11300b9e42300b9e52300f9'
+         'e003062a82fcff9721008052e0070129e00313aa81a08a52e2030091e3031f2a2a060094f53b40f9f35346a9'
+         'fd7b45a9ff030291c0035fd6'),
+        (0x4078,
+         'ffc300d1fd7b01a9f31300f9fd430091f30303aae70304aae303012ae403022a9f040071e10000547f044071'
+         'a9000054e8ff81526400080b847c0c5303008252e1031f2ae2031f2a65008052ff0300b9e6030091a1050094'
+         '1f0000f100109fda600200f9f31340f9fd7b41a9ffc30091c0035fd6'),
+    ),
+}
+data = bytearray(open(sys.argv[1], 'rb').read())
+sha = hashlib.sha256(data).hexdigest()
+if sha not in FILES:
+    sys.exit('another build: ' + sha)
+for at, new in FILES[sha]:
+    new = bytes.fromhex(new)
+    data[at:at + len(new)] = new
+open(sys.argv[2], 'wb').write(data)

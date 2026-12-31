@@ -4,7 +4,7 @@
 _flavor="microsoft-cityman"
 pkgname=linux-$_flavor
 pkgver=7.3_rc2
-pkgrel=1
+pkgrel=2
 pkgdesc="Linux of the LineageOS port to the Lumia 950 XL, for Cheip OS"
 arch="aarch64"
 _carch="arm64"
