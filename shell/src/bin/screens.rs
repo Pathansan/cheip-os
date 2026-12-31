@@ -2729,6 +2729,85 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     after.sort();
     assert_eq!(mine, after, "the layout is not the one that was left");
 
+    // Fingers as the phone reports them. A flick shorter than the 100 ms the
+    // toolkit holds a press back, and a slow one: both scroll, none opens
+    let finger = |phase: i_slint_core::input::TouchPhase, x: f32, y: f32| {
+        window.dispatch_event(WindowEvent::internal(i_slint_core::platform::InternalEvent::Touch {
+            id: 0,
+            position: i_slint_core::lengths::LogicalPoint::new(x, y),
+            phase,
+            event_time: None,
+            history: Default::default(),
+        }))
+    };
+    use i_slint_core::input::TouchPhase as P;
+    let flick = |ctx: &Ctx, (x, y): (f32, f32), (dx, dy): (f32, f32), steps: u32| {
+        finger(P::Started, x, y);
+        for k in 1..=steps {
+            ctx.advance(16);
+            let f = k as f32 / steps as f32;
+            finger(P::Moved, x + dx * f, y + dy * f);
+        }
+        finger(P::Ended, x + dx, y + dy);
+    };
+    // more tiles than fit, whatever the screen
+    for a in ["notes", "clock", "calculator", "files", "camera", "photos", "maps", "store", "browser", "settings", "mail"] {
+        tiles.invoke_pin(a.into());
+    }
+    for _ in 0..3 {
+        for i in 0..tiles.get_items().row_count() {
+            if tiles.get_items().row_data(i).unwrap().size != 3 { tiles.invoke_resize(i as i32); }
+        }
+    }
+    ctx.advance(900);
+    for steps in [2u32, 4, 12, 24] {
+        let from = tiles.get_scrolled();
+        flick(ctx, (w * 0.5, h * 0.7), (6.0, -h * 0.35), steps);
+        ctx.advance(48);
+        let end = tiles.get_scrolled();
+        println!("TILES flick of {} ms: {from} to {end}", steps * 16);
+        assert!(!shell.get_app_open(), "a flick of {} ms opens an app", steps * 16);
+        assert!(end > from + 40.0, "a flick of {} ms does not scroll: {from} {end}", steps * 16);
+        ctx.advance(2500);
+        flick(ctx, (w * 0.5, h * 0.3), (-6.0, h * 0.6), 4);
+        ctx.advance(2500);
+        flick(ctx, (w * 0.5, h * 0.3), (-6.0, h * 0.6), 4);
+        ctx.advance(2500);
+        assert!(!shell.get_app_open());
+    }
+    // a finger that stops the page while it runs opens nothing
+    flick(ctx, (w * 0.5, h * 0.8), (0.0, -h * 0.3), 3);
+    ctx.advance(96);
+    flick(ctx, (w * 0.5, h * 0.5), (0.0, 0.0), 3);
+    ctx.advance(600);
+    assert!(!shell.get_app_open(), "stopping the page opens an app");
+    ctx.advance(1500);
+    // sideways, quick and slow, there and back
+    for steps in [3u32, 14] {
+        flick(ctx, (w * 0.8, h * 0.5), (-w * 0.5, 8.0), steps);
+        ctx.advance(900);
+        assert!(tiles.get_list_open(), "a swipe of {} ms does not open the list", steps * 16);
+        assert!(!shell.get_app_open());
+        // the list scrolls and opens nothing
+        flick(ctx, (w * 0.5, h * 0.8), (4.0, -h * 0.4), 4);
+        ctx.advance(1500);
+        assert!(!shell.get_app_open() && tiles.get_list_open() && !tiles.get_letters_open(), "a flick on the list of apps is a tap");
+        flick(ctx, (w * 0.3, h * 0.5), (w * 0.5, 8.0), steps);
+        ctx.advance(900);
+        assert!(!tiles.get_list_open(), "a swipe of {} ms does not close the list", steps * 16);
+        assert!(!shell.get_app_open());
+    }
+    // and a tap still opens, away from the app's sign too: the corner of a tile
+    for _ in 0..4 {
+        flick(ctx, (w * 0.5, h * 0.3), (0.0, h * 0.6), 4);
+        ctx.advance(1500);
+    }
+    flick(ctx, (16.0, 48.0), (2.0, 1.0), 3);
+    ctx.advance(700);
+    assert!(shell.get_app_open(), "a tap in the corner of a tile opens nothing");
+    shell.invoke_close_app();
+    ctx.advance(900);
+
     // scrolled to the end: the arrow to the list
     for _ in 0..4 {
         press(w / 2.0, h * 0.8);
