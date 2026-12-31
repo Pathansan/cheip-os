@@ -1233,7 +1233,7 @@ export component AppWindow inherits Window {
     // Screen off: everything black, swallows touches until the power key is pressed again
     if Shell.screen-off || Phone.at-ear: Rectangle {
         background: black;
-        TouchArea { double-clicked => { if (Shell.aod) { Shell.aod-wake(); } } }
+        TouchArea { }
         // the always-on clock: thin grey strokes, no surfaces, a little
         // elsewhere every minute
         if Shell.aod && !Phone.at-ear: Rectangle {

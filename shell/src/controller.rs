@@ -4408,9 +4408,6 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             _ => on_key(crate::keys::Key::Power),
         }
     });
-    shell.on_aod_wake(|| {
-        let _ = slint::invoke_from_event_loop(|| on_key(crate::keys::Key::Wake));
-    });
     shell.on_unlock(with!(ui, st, |ui, _s| {
         ui.global::<Shell>().set_camera_only(false);
         ui.global::<Shell>().set_screen(ScreenId::Home);

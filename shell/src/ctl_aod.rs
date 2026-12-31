@@ -21,6 +21,13 @@ thread_local! {
     static BEFORE: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
+/// The clock is on the screen (asked by the thread that reads the touches)
+static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn shown() -> bool {
+    SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn wanted(mode: i32, charging: bool, battery: Option<i32>) -> bool {
     match mode {
         1 => charging,
@@ -45,7 +52,9 @@ pub fn begin(ui: &AppWindow) -> bool {
         }
     });
     ui.global::<Shell>().set_aod(true);
-    sys::set_brightness(LIGHT);
+    SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
+    // never brighter than the screen was
+    sys::set_brightness(BEFORE.with(|b| b.get()).map_or(LIGHT, |b| b.min(LIGHT)));
     sys::set_key_lights(false);
     true
 }
@@ -53,6 +62,7 @@ pub fn begin(ui: &AppWindow) -> bool {
 /// The screen comes on, or goes dark for real
 pub fn end(ui: &AppWindow) {
     ui.global::<Shell>().set_aod(false);
+    SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
     if let Some(b) = BEFORE.with(|b| b.take()) {
         sys::set_brightness(b);
     }

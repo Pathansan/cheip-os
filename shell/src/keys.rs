@@ -89,6 +89,36 @@ pub fn touch_activity() {
     LAST_ACTIVITY.store(mono_secs(), std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Two short taps, one soon after the other
+#[derive(Default)]
+struct DoubleTap {
+    down: u64,
+    /// when the first of the two ended
+    first: Option<u64>,
+}
+
+const BTN_TOUCH: u16 = 0x14a;
+
+impl DoubleTap {
+    /// The finger comes (true) or goes, at this time in ms: the second tap is over
+    fn feed(&mut self, down: bool, ms: u64) -> bool {
+        if down {
+            self.down = ms;
+            self.first = self.first.filter(|f| ms.saturating_sub(*f) < 400);
+            return false;
+        }
+        if ms.saturating_sub(self.down) > 350 {
+            self.first = None;
+            return false;
+        }
+        if self.first.take().is_some() {
+            return true;
+        }
+        self.first = Some(ms);
+        false
+    }
+}
+
 /// Tracks multi-touch slots across an evdev stream to detect a 3-finger downward
 /// swipe (`dy >= 180` across 3 active slots, 1.5s debounce).
 pub struct ThreeFingerSwipe {
@@ -180,6 +210,7 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
             let on_touch = on_key.clone();
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || {
                 let mut swipe = ThreeFingerSwipe::new();
+                let mut taps = DoubleTap::default();
                 loop {
                     let Ok(events) = dev.read_events() else { return };
                     touch_activity();
@@ -187,6 +218,15 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                         if swipe.feed(ev.kind, ev.code, ev.value, mono_ms()) && !crate::gamepad::live() {
                             on_touch(Key::Screenshot);
                         }
+                    }
+                    // the always-on clock: the panel is lit, so the controller
+                    // does not look for the two taps itself
+                    let mut woke = false;
+                    for e in events.iter().filter(|e| e.kind == EV_KEY && e.code == BTN_TOUCH) {
+                        woke |= taps.feed(e.value == 1, mono_ms()) && crate::ctl_aod::shown();
+                    }
+                    if woke && !crate::ctl_near::covered_now() {
+                        on_touch(Key::Wake);
                     }
                     // in a pocket the cloth taps too: not with something before
                     // the glass
@@ -385,5 +425,30 @@ mod tests {
         let mut s = ThreeFingerSwipe::new();
         assert!(!touch_down(&mut s, &[(1, 300), (2, 300)], 2000));
         assert!(!touch_move(&mut s, &[800, 800], 2100));
+    }
+}
+
+#[cfg(test)]
+mod double_tap {
+    use super::DoubleTap;
+
+    fn taps(l: &[(u64, u64)]) -> bool {
+        let mut d = DoubleTap::default();
+        l.iter().any(|(from, to)| {
+            d.feed(true, *from);
+            d.feed(false, *to)
+        })
+    }
+
+    #[test]
+    fn two_short_taps_wake() {
+        assert!(taps(&[(1000, 1080), (1250, 1330)]));
+        assert!(!taps(&[(1000, 1080)]));
+        // too far apart; then the third is the second of a pair
+        assert!(!taps(&[(1000, 1080), (1700, 1780)]));
+        assert!(taps(&[(1000, 1080), (1700, 1780), (1900, 1980)]));
+        // a finger that rests is no tap
+        assert!(!taps(&[(1000, 1600), (1700, 1780)]));
+        assert!(!taps(&[(1000, 1080), (1200, 1900)]));
     }
 }
