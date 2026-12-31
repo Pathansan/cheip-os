@@ -2863,7 +2863,10 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     }
     ctx.advance(700);
     ctx.shot("tiles-app-open");
-    assert_eq!(frames(ctx, 1000), 0, "an open app draws while nothing changes");
+    // (one picture at most: what waited for the end of the movement)
+    let after = frames(ctx, 1000);
+    assert!(after <= 1, "an open app draws while nothing changes: {after}");
+    assert_eq!(frames(ctx, 1000), 0, "an open app goes on drawing");
     shell.invoke_close_app();
     for ms in [120, 130, 100] {
         frames(ctx, ms);
