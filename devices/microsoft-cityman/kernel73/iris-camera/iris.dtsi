@@ -64,3 +64,12 @@
 		};
 	};
 };
+
+&spmi_bus {
+	pmic@3 {
+		led-controller@d300 {
+			compatible = "msft,cityman-iris-lamp";
+			status = "okay";
+		};
+	};
+};

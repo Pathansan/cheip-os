@@ -3,12 +3,19 @@
  * The iris camera of the Microsoft Lumia 950 XL: a grey 1920x1088 sensor
  * behind an infrared filter, RAW10 over one lane of CSIPHY2, whose other half
  * belongs to the front camera. The register values are those of the module's
- * calibration file. The infrared lamp is not driven here.
+ * calibration file.
+ *
+ * The infrared lamp hangs on the flash block of the PMI8994. It shines into
+ * somebody's eyes, so it is lit only while the camera runs, once per request,
+ * with at most 50 mA in total, and the PMIC's own timer ends it after 1.28 s
+ * at the latest, whatever happens to this driver.
  */
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
+#include <linux/platform_device.h>
+#include <linux/workqueue.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
@@ -79,6 +86,224 @@ static const char * const iris_patterns[] = {
 };
 static const char * const iris_supply_names[] = { "vana", "vio" };
 
+/* ---- the lamp ---- */
+#define LAMP_TYPE		0x04	/* 0x18, subtype 0x01 */
+#define LAMP_STATUS		0x10
+#define LAMP_SAFETY_TIMER	0x40	/* (n + 1) * 10 ms */
+#define LAMP_MAX_CURRENT	0x41	/* currents: (n + 1) * 12.5 mA */
+#define LAMP_CURRENT1		0x42
+#define LAMP_CURRENT2		0x43
+#define LAMP_CLAMP_CURRENT	0x44
+#define LAMP_MODULE		0x46
+#define LAMP_STROBE		0x47
+#define LAMP_TIMER_CTRL		0x48
+#define LAMP_UNLOCK		0xd0
+#define LAMP_TORCH		0xe4
+
+#define LAMP_CODE_MAX		1	/* 25 mA a channel, 50 mA in total */
+#define LAMP_MS_MAX		1000
+#define LAMP_HW_MS_MAX		1280
+
+static int lamp;
+module_param(lamp, int, 0600);
+MODULE_PARM_DESC(lamp, "light the lamp once at the next start of the camera: 1 = 12.5 mA, 2 = 25 mA, 3 = 2 x 25 mA");
+static int lamp_channel;
+module_param(lamp_channel, int, 0600);
+MODULE_PARM_DESC(lamp_channel, "the channel of steps 1 and 2: 0 or 1");
+static int lamp_ms = 500;
+module_param(lamp_ms, int, 0600);
+MODULE_PARM_DESC(lamp_ms, "how long, 1000 ms at most");
+
+static struct {
+	struct mutex lock;
+	struct regmap *map;
+	struct device *dev;
+	u32 base;
+	bool lit;
+} iris_lamp = { .lock = __MUTEX_INITIALIZER(iris_lamp.lock) };
+
+static int lamp_write(u32 reg, u32 mask, u32 val)
+{
+	return regmap_update_bits(iris_lamp.map, iris_lamp.base + reg, mask, val);
+}
+
+/* All of it, even when one write fails */
+static int lamp_dark(void)
+{
+	int ret, err;
+
+	ret = lamp_write(LAMP_STROBE, 0xc0, 0);
+	err = lamp_write(LAMP_MODULE, 0xe0, 0x60);
+	ret = ret ?: err;
+	err = lamp_write(LAMP_CURRENT1, 0x7f, 0);
+	ret = ret ?: err;
+	err = lamp_write(LAMP_CURRENT2, 0x7f, 0);
+	ret = ret ?: err;
+	iris_lamp.lit = false;
+	return ret;
+}
+
+static void lamp_off(void)
+{
+	unsigned int strobe = 0xff;
+
+	guard(mutex)(&iris_lamp.lock);
+	if (!iris_lamp.map || !iris_lamp.lit)
+		return;
+	if (lamp_dark() || regmap_read(iris_lamp.map, iris_lamp.base + LAMP_STROBE, &strobe) || strobe & 0xc0)
+		dev_err(iris_lamp.dev, "switching off failed, the chip's timer ends it\n");
+	else
+		dev_info(iris_lamp.dev, "off\n");
+}
+
+static void lamp_off_work(struct work_struct *work)
+{
+	lamp_off();
+}
+static DECLARE_DELAYED_WORK(lamp_end, lamp_off_work);
+
+/* What limits the light must read back as written, or it stays dark */
+static int lamp_set_checked(u32 reg, u32 mask, u32 val)
+{
+	unsigned int got;
+	int ret = lamp_write(reg, mask, val);
+
+	if (!ret)
+		ret = regmap_read(iris_lamp.map, iris_lamp.base + reg, &got);
+	if (!ret && (got & mask) != val)
+		ret = -EIO;
+	if (ret)
+		dev_err(iris_lamp.dev, "register %#x: %d, stays dark\n", reg, ret);
+	return ret;
+}
+
+static void lamp_on_work(struct work_struct *work)
+{
+	unsigned int step, strobe, code, ms, hw, status = 0;
+	int ret;
+
+	scoped_guard(mutex, &iris_lamp.lock) {
+		step = lamp;
+		lamp = 0;	/* one request, one light */
+		if (!iris_lamp.map || step < 1 || step > 3)
+			return;
+		code = step == 1 ? 0 : LAMP_CODE_MAX;
+		strobe = step == 3 ? 0xc0 : lamp_channel ? 0x40 : 0x80;
+		ms = clamp(lamp_ms, 10, LAMP_MS_MAX);
+		hw = min(ms + 100, LAMP_HW_MS_MAX);
+
+		ret = lamp_set_checked(LAMP_TIMER_CTRL, 0x03, 0);
+		ret = ret ?: lamp_set_checked(LAMP_SAFETY_TIMER, 0x7f, hw / 10 - 1);
+		ret = ret ?: lamp_set_checked(LAMP_CLAMP_CURRENT, 0x7f, code);
+		ret = ret ?: lamp_set_checked(LAMP_MAX_CURRENT, 0x7f, code);
+		ret = ret ?: lamp_set_checked(LAMP_CURRENT1, 0x7f, code);
+		ret = ret ?: lamp_set_checked(LAMP_CURRENT2, 0x7f, code);
+		if (ret)
+			return;
+		iris_lamp.lit = true;
+		ret = lamp_write(LAMP_MODULE, 0x80, 0x80);
+		usleep_range(1000, 1200);
+		ret = ret ?: lamp_write(LAMP_STROBE, 0xc0, strobe);
+		if (ret) {
+			lamp_dark();
+			dev_err(iris_lamp.dev, "not lit: %d\n", ret);
+			return;
+		}
+		schedule_delayed_work(&lamp_end, msecs_to_jiffies(ms));
+		usleep_range(5000, 6000);
+		regmap_read(iris_lamp.map, iris_lamp.base + LAMP_STATUS, &status);
+		dev_info(iris_lamp.dev, "lit: step %u, strobe %#x, %u ms, chip's timer %u ms, status %#x\n",
+			 step, strobe, ms, hw, status);
+	}
+}
+static DECLARE_DELAYED_WORK(lamp_begin, lamp_on_work);
+
+/* A few dark pictures first, to compare with */
+static void lamp_camera_started(void)
+{
+	if (lamp > 0)
+		schedule_delayed_work(&lamp_begin, msecs_to_jiffies(400));
+}
+
+static void lamp_camera_stopped(void)
+{
+	cancel_delayed_work_sync(&lamp_begin);
+	lamp_off();
+	cancel_delayed_work_sync(&lamp_end);
+}
+
+static int lamp_probe(struct platform_device *pdev)
+{
+	static const struct { u8 reg, mask, val; } setup[] = {
+		{ LAMP_TIMER_CTRL, 0x03, 0 },	/* the safety timer counts */
+		{ LAMP_SAFETY_TIMER, 0x7f, 0 },
+		{ LAMP_CLAMP_CURRENT, 0x7f, 0 },
+		{ LAMP_MAX_CURRENT, 0x7f, 0 },
+		{ 0x4a, 0x03, 3 },	/* headroom 500 mV */
+		{ 0x4b, 0x03, 3 },	/* start after 128 us */
+		{ 0x4f, 0xc0, 0x40 },	/* the charger tells when its voltage is there */
+		{ 0x51, 0x80, 0x80 },	/* fault detection */
+		{ 0x4c, 0xe0, 0x20 },
+		{ 0x52, 0xbf, 0x80 | 4 << 3 | 2 },	/* less when hot */
+	};
+	struct device *dev = &pdev->dev;
+	struct regmap *map = dev_get_regmap(dev->parent, NULL);
+	unsigned int type, subtype;
+	u32 base;
+	int ret, i;
+
+	if (!map)
+		return dev_err_probe(dev, -ENODEV, "no registers\n");
+	ret = device_property_read_u32(dev, "reg", &base);
+	if (!ret)
+		ret = regmap_read(map, base + LAMP_TYPE, &type);
+	if (!ret)
+		ret = regmap_read(map, base + LAMP_TYPE + 1, &subtype);
+	if (ret || type != 0x18 || subtype != 0x01)
+		return dev_err_probe(dev, ret ?: -ENODEV, "not the flash block\n");
+
+	guard(mutex)(&iris_lamp.lock);
+	iris_lamp.dev = dev;
+	iris_lamp.base = base;
+	iris_lamp.map = map;
+	ret = lamp_dark();
+	for (i = 0; !ret && i < ARRAY_SIZE(setup); i++)
+		ret = lamp_write(setup[i].reg, setup[i].mask, setup[i].val);
+	/* never the mode without a timer; the unlock counts for one write */
+	if (!ret)
+		ret = regmap_write(map, base + LAMP_UNLOCK, 0xa5);
+	if (!ret)
+		ret = regmap_write(map, base + LAMP_TORCH, 3);
+	if (ret) {
+		iris_lamp.map = NULL;
+		return dev_err_probe(dev, ret, "cannot set up\n");
+	}
+	dev_info(dev, "infrared lamp ready, dark\n");
+	return 0;
+}
+
+static void lamp_remove(struct platform_device *pdev)
+{
+	lamp_camera_stopped();
+	guard(mutex)(&iris_lamp.lock);
+	lamp_dark();
+	iris_lamp.map = NULL;
+}
+
+static const struct of_device_id lamp_match[] = {
+	{ .compatible = "msft,cityman-iris-lamp" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, lamp_match);
+
+static struct platform_driver lamp_driver = {
+	.driver = { .name = "cityman-iris-lamp", .of_match_table = lamp_match },
+	.probe = lamp_probe,
+	.remove = lamp_remove,
+	.shutdown = lamp_remove,
+};
+
+/* ---- the camera ---- */
 struct iris {
 	struct device *dev;
 	struct regmap *regmap;
@@ -221,6 +446,7 @@ static int iris_enable_streams(struct v4l2_subdev *sd, struct v4l2_subdev_state 
 		return ret;
 	}
 	dev_info(s->dev, "streaming, %llu lines\n", vts);
+	lamp_camera_started();
 	return 0;
 }
 
@@ -229,6 +455,7 @@ static int iris_disable_streams(struct v4l2_subdev *sd, struct v4l2_subdev_state
 	struct iris *s = to_iris(sd);
 	int ret = 0;
 
+	lamp_camera_stopped();
 	cci_write(s->regmap, IRIS_REG_MODE_SELECT, 0, &ret);
 	pm_runtime_put(s->dev);
 	return ret;
@@ -408,6 +635,25 @@ static struct i2c_driver iris_driver = {
 	.probe = iris_probe,
 	.remove = iris_remove,
 };
-module_i2c_driver(iris_driver);
+
+static int __init iris_module_init(void)
+{
+	int ret = platform_driver_register(&lamp_driver);
+
+	if (ret)
+		return ret;
+	ret = i2c_add_driver(&iris_driver);
+	if (ret)
+		platform_driver_unregister(&lamp_driver);
+	return ret;
+}
+module_init(iris_module_init);
+
+static void __exit iris_module_exit(void)
+{
+	i2c_del_driver(&iris_driver);
+	platform_driver_unregister(&lamp_driver);
+}
+module_exit(iris_module_exit);
 MODULE_DESCRIPTION("Iris camera of the Lumia 950 XL");
 MODULE_LICENSE("GPL");
