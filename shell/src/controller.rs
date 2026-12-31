@@ -3987,6 +3987,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         g.set_controls_open(false);
         g.set_searching(false);
         g.set_screen(ScreenId::Home);
+        crate::ctl_tiles::opening(&ui);
         g.set_app_open(true);
         push_recents(&ui, &s);
         // the open-app line on the home, after the opening animation

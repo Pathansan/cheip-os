@@ -2854,10 +2854,40 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
         ctx.advance(1500);
     }
     flick(ctx, (16.0, 48.0), (2.0, 1.0), 3);
-    ctx.advance(700);
     assert!(shell.get_app_open(), "a tap in the corner of a tile opens nothing");
+    // the tiles turn away, then the app turns in; and back
+    assert!(tiles.get_turning(), "an app opens from its tile as from an icon");
+    for ms in [130, 80, 110, 80] {
+        frames(ctx, ms);
+        ctx.shot("tiles-app-opening");
+    }
+    ctx.advance(700);
+    ctx.shot("tiles-app-open");
+    assert_eq!(frames(ctx, 1000), 0, "an open app draws while nothing changes");
+    shell.invoke_close_app();
+    for ms in [120, 130, 100] {
+        frames(ctx, ms);
+        ctx.shot("tiles-app-closing");
+    }
+    ctx.advance(900);
+    ctx.shot("tiles-app-closed");
+    // not from anywhere else, and never on the home of icons
+    shell.invoke_open_app("notes".into(), 152.0, 300.0, 56.0);
+    assert!(!tiles.get_turning(), "an app not opened from a tile turns");
+    ctx.advance(900);
+    assert!(tiles.get_turning(), "over the tiles it does not close their way");
     shell.invoke_close_app();
     ctx.advance(900);
+    sys.invoke_pref("tiles".into(), 0);
+    ctx.advance(600);
+    shell.invoke_open_app("notes".into(), 152.0, 300.0, 56.0);
+    ctx.advance(900);
+    assert!(!tiles.get_turning(), "the home of icons turns");
+    shell.invoke_close_app();
+    ctx.advance(900);
+    assert!(!tiles.get_turning());
+    sys.invoke_pref("tiles".into(), 1);
+    ctx.advance(600);
 
     // scrolled to the end: the arrow to the list
     for _ in 0..4 {

@@ -31,6 +31,7 @@ struct Board {
 }
 
 thread_local! {
+    static FROM_TILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BOARD: RefCell<Board> = RefCell::new(Board::default());
     static ITEMS: Rc<VecModel<TileItem>> = Rc::new(VecModel::default());
 }
@@ -413,12 +414,24 @@ fn recent_photos() -> Vec<slint::SharedPixelBuffer<slint::Rgb8Pixel>> {
         .collect()
 }
 
+/// An app is about to open: from a tile (or the list of apps beside them) it
+/// comes the tiles' way, from anywhere else as always
+pub fn opening(ui: &AppWindow) {
+    let g = ui.global::<Tiles>();
+    g.set_turning(FROM_TILE.get() && g.get_on() && !ui.global::<Theme>().get_lite());
+}
+
 fn open(id: &str, x: f32, y: f32, size: f32) {
     let Some(ui) = ui_handle() else { return };
     let sh = ui.global::<Shell>();
     match id {
         "tile:battery" => sh.invoke_widget_open("bat".into()),
-        _ => sh.invoke_open_app(id.into(), x, y, size),
+        _ => {
+            // the tiles turn away, the app turns in (tiles.slint)
+            FROM_TILE.set(true);
+            sh.invoke_open_app(id.into(), x, y, size);
+            FROM_TILE.set(false);
+        }
     }
 }
 
