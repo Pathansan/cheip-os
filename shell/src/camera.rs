@@ -322,6 +322,43 @@ pub fn turn(w: u32, h: u32, rgba: Vec<u8>, deg: u32, mirror: bool) -> (u32, u32,
     (dw as u32, dh as u32, out)
 }
 
+/// Where a point of the picture on the screen lies in the sensor's own frame.
+/// Both count 0 to 1 across and down; the picture was turned `deg` clockwise,
+/// mirrored and then zoomed (see `turn` and `apply_zoom_rgba`).
+pub fn on_sensor(x: f32, y: f32, deg: u32, mirror: bool, zoom_pct: u32) -> (f32, f32) {
+    let z = 100.0 / zoom_pct.max(100) as f32;
+    let (x, y) = (0.5 + (x - 0.5) * z, 0.5 + (y - 0.5) * z);
+    let x = if mirror { 1.0 - x } else { x };
+    let (u, v) = match deg % 360 {
+        90 => (y, 1.0 - x),
+        180 => (1.0 - x, 1.0 - y),
+        270 => (1.0 - y, x),
+        _ => (x, y),
+    };
+    (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0))
+}
+
+/// The part of a `w` x `h` sensor to focus on around a point of it: a fifth of
+/// the picture each way, less when zoomed in. `odd` makes it a little wider: the
+/// camera looks again only when the area changes, and a second tap on the same
+/// place asks for just that.
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn focus_area(at: (f32, f32), w: u32, h: u32, zoom_pct: u32, odd: bool) -> [i32; 4] {
+    let z = 5.0 * zoom_pct.clamp(100, 200) as f32 / 100.0;
+    let aw = (w as f32 / z) as i32 + if odd { 64 } else { 0 };
+    let ah = (h as f32 / z) as i32;
+    let x = ((at.0 * w as f32) as i32 - aw / 2).clamp(0, (w as i32 - aw).max(0));
+    let y = ((at.1 * h as f32) as i32 - ah / 2).clamp(0, (h as i32 - ah).max(0));
+    [x, y, aw, ah]
+}
+
+/// What a digital zoom leaves out of a frame: left and right, above and below
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn zoom_cut(w: u32, h: u32, zoom_pct: u32) -> (u32, u32) {
+    let z = zoom_pct.max(100);
+    ((w - w * 100 / z) / 2 & !1, (h - h * 100 / z) / 2 & !1)
+}
+
 /// ~/Pictures/IMG_20261207_153012.jpg (a _2, _3... when taken in the same second)
 pub fn new_path(dir: &str, prefix: &str, ext: &str) -> PathBuf {
     let d = crate::files::home().join(dir);
@@ -402,17 +439,19 @@ fn cut_16_9(w: u32, h: u32) -> u32 {
 }
 
 /// A small RGBA copy, 160 pixels wide, of a full range NV12 frame less `top`
-/// lines above and below
+/// lines above and below and `left` columns on each side
 #[cfg_attr(not(feature = "native"), allow(dead_code))]
-fn small_nv12(w: usize, h: usize, top: usize, y: &[u8], sy: usize, uv: &[u8], suv: usize) -> Option<(u32, u32, Vec<u8>)> {
+#[allow(clippy::too_many_arguments)]
+fn small_nv12(w: usize, h: usize, left: usize, top: usize, y: &[u8], sy: usize, uv: &[u8], suv: usize) -> Option<(u32, u32, Vec<u8>)> {
     let h = h.checked_sub(2 * top).filter(|h| *h > 0)?;
+    let w = w.checked_sub(2 * left).filter(|w| *w > 0)?;
     let tw = w.min(160);
     let th = (h * tw / w.max(1)).max(1);
     let mut out = Vec::with_capacity(tw * th * 4);
     for j in 0..th {
         let line = top + (2 * j + 1) * h / (2 * th);
         for i in 0..tw {
-            let x = (2 * i + 1) * w / (2 * tw);
+            let x = left + (2 * i + 1) * w / (2 * tw);
             let l = *y.get(line * sy + x)? as f32;
             let c = line / 2 * suv + (x & !1);
             let (u, v) = (*uv.get(c)? as f32 - 128.0, *uv.get(c + 1)? as f32 - 128.0);
@@ -457,7 +496,7 @@ mod real {
     use gstreamer::prelude::*;
     use gstreamer_app as gst_app;
     use std::path::Path;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -503,8 +542,7 @@ mod real {
             let desc = format!("v4l2src device={dev} ! videoscale n-threads=4 ! videoconvert n-threads=4");
             return gst::parse::bin_from_description(&desc, true).map(|b| b.upcast()).map_err(|e| format!("camera {dev}: {e}"));
         }
-        let src = make("libcamerasrc")?;
-        src.set_property("camera-name", &cam.id);
+        let src = camera(cam)?;
         if cam.isp() {
             // NV12 in, RGBA out: the size asked for goes through to the camera
             says_full_range(&src);
@@ -558,8 +596,11 @@ mod real {
         Ok((bin.upcast(), Some(sink)))
     }
 
+    /// The name of the camera in its pipeline
+    const CAMERA: &str = "camera";
+
     fn camera(cam: &CamInfo) -> Result<gst::Element, String> {
-        let src = make("libcamerasrc")?;
+        let src = gst::ElementFactory::make("libcamerasrc").name(CAMERA).build().map_err(|_| "GStreamer element libcamerasrc missing".to_string())?;
         src.set_property("camera-name", &cam.id);
         Ok(src)
     }
@@ -665,6 +706,8 @@ mod real {
         still: Option<gst_app::AppSink>,
         /// A picture came
         seen: Arc<AtomicBool>,
+        /// Areas to focus on asked for so far
+        areas: AtomicU32,
     }
 
     /// The camera would not give two sizes at once: the preview alone from then on
@@ -769,7 +812,23 @@ mod real {
                 let _ = pipe.set_state(gst::State::Null);
                 return Err(format!("camera did not start: {e} {}", why.unwrap_or_default()));
             }
-            Ok(Preview { pipe, recording, started: Instant::now(), still, seen })
+            Ok(Preview { pipe, recording, started: Instant::now(), still, seen, areas: AtomicU32::new(0) })
+        }
+
+        /// Focus on the part of the scene around `at` (0 to 1 across and down the
+        /// sensor's frame), or on its middle again. The lens moves at once.
+        pub fn focus_on(&self, cam: &CamInfo, at: Option<(f32, f32)>) {
+            let Some(src) = self.pipe.by_name(CAMERA) else { return };
+            if src.find_property("af-windows").is_none() || cam.max.0 == 0 {
+                return;
+            }
+            let odd = self.areas.fetch_add(1, Ordering::Relaxed) % 2 == 1;
+            let area = match at {
+                Some(at) => super::focus_area(at, cam.max.0, cam.max.1, super::zoom(), odd),
+                // the middle half, as the camera does by itself
+                None => [cam.max.0 as i32 / 4, cam.max.1 as i32 / 4, cam.max.0 as i32 / 2, cam.max.1 as i32 / 2],
+            };
+            src.set_property("af-windows", gst::Array::new([gst::Array::new(area)]));
         }
 
         pub fn elapsed(&self) -> Duration {
@@ -868,18 +927,21 @@ mod real {
 
         /// Upright into a JPEG file, straight from the camera's own format;
         /// gives back a small RGBA picture of it
-        pub fn save(&self, rot: u32, wide: bool, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+        pub fn save(&self, rot: u32, wide: bool, zoom_pct: u32, dst: &Path) -> Result<(u32, u32, Vec<u8>), String> {
             let caps = self.0.caps().ok_or("no format")?;
             let info = gstreamer_video::VideoInfo::from_caps(caps).map_err(|e| e.to_string())?;
             let (w, h) = (info.width(), info.height());
-            // the middle at 16:9
-            let top = if wide { super::cut_16_9(w, h) } else { 0 };
+            // the middle that the zoom shows, and of that the middle at 16:9
+            let (left, over) = super::zoom_cut(w, h, zoom_pct);
+            let top = over + if wide { super::cut_16_9(w - 2 * left, h - 2 * over) } else { 0 };
             let tmp = dst.with_extension("part");
             let pipe = gst::Pipeline::new();
             let src = gst_app::AppSrc::builder().caps(&caps.to_owned()).format(gst::Format::Time).build();
             let crop = make("videocrop")?;
             crop.set_property("top", top as i32);
             crop.set_property("bottom", top as i32);
+            crop.set_property("left", left as i32);
+            crop.set_property("right", left as i32);
             let flip = make("videoflip")?;
             flip.set_property_from_str("method", flip_method(rot, false));
             let enc = make("jpegenc")?;
@@ -912,17 +974,17 @@ mod real {
                 }
             }
             std::fs::rename(&tmp, dst).map_err(|e| e.to_string())?;
-            let (tw, th, small) = self.small(&info, top).ok_or("bad frame")?;
+            let (tw, th, small) = self.small(&info, left, top).ok_or("bad frame")?;
             Ok(turn(tw, th, small, rot, false))
         }
 
         /// About 160 pixels wide, every one the pixel of the frame at its place
-        fn small(&self, info: &gstreamer_video::VideoInfo, top: u32) -> Option<(u32, u32, Vec<u8>)> {
+        fn small(&self, info: &gstreamer_video::VideoInfo, left: u32, top: u32) -> Option<(u32, u32, Vec<u8>)> {
             use gstreamer_video::VideoFrameExt;
             let frame = gstreamer_video::VideoFrameRef::from_buffer_ref_readable(self.0.buffer()?, info).ok()?;
             let (y, uv) = (frame.plane_data(0).ok()?, frame.plane_data(1).ok()?);
             let (sy, suv) = (frame.plane_stride()[0] as usize, frame.plane_stride()[1] as usize);
-            super::small_nv12(info.width() as usize, info.height() as usize, top as usize, y, sy, uv, suv)
+            super::small_nv12(info.width() as usize, info.height() as usize, left as usize, top as usize, y, sy, uv, suv)
         }
     }
 
@@ -1091,12 +1153,54 @@ mod tests {
         let uv: Vec<u8> = (0..h / 2 * stride).map(|i| if i % stride >= w / 2 { 128 } else if i % 2 == 0 { 85 } else { 255 }).collect();
         let top = super::cut_16_9(w as u32, h as u32);
         assert_eq!(top, 30);
-        let (tw, th, px) = super::small_nv12(w, h, top as usize, &y, stride, &uv, stride).unwrap();
+        let (tw, th, px) = super::small_nv12(w, h, 0, top as usize, &y, stride, &uv, stride).unwrap();
         assert_eq!((tw, th, px.len()), (160, 90, 160 * 90 * 4));
         assert!(px[0] > 250 && px[1] < 5 && px[2] < 5, "red: {:?}", &px[..4]);
         assert_eq!(&px[px.len() - 4..], &[100, 100, 100, 255]);
         // a buffer that is too short is no picture
-        assert!(super::small_nv12(w, h, 0, &y[..1000], stride, &uv, stride).is_none());
+        assert!(super::small_nv12(w, h, 0, 0, &y[..1000], stride, &uv, stride).is_none());
+        // zoomed in twice: the middle half, still red beside grey
+        let (left, top) = super::zoom_cut(w as u32, h as u32, 200);
+        assert_eq!((left, top), (80, 60));
+        let (tw, th, px) = super::small_nv12(w, h, left as usize, top as usize, &y, stride, &uv, stride).unwrap();
+        assert_eq!((tw, th), (160, 120));
+        assert!(px[79 * 4] > 250 && px[80 * 4] == 100, "{:?}", &px[79 * 4..81 * 4]);
+    }
+
+    #[test]
+    fn a_tap_finds_its_place_on_the_sensor() {
+        // each corner of a picture turned by `turn` comes from the pixel that
+        // `on_sensor` names
+        let (w, h) = (4u32, 2u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|i| [i as u8, 0, 0, 255]).collect();
+        for deg in [0, 90, 180, 270] {
+            for mirror in [false, true] {
+                let (tw, th, t) = turn(w, h, px.clone(), deg, mirror);
+                for y in 0..th {
+                    for x in 0..tw {
+                        let (u, v) = super::on_sensor((x as f32 + 0.5) / tw as f32, (y as f32 + 0.5) / th as f32, deg, mirror, 100);
+                        let from = (v * h as f32) as u32 * w + (u * w as f32) as u32;
+                        assert_eq!(t[((y * tw + x) * 4) as usize] as u32, from, "{deg} {mirror} {x},{y}");
+                    }
+                }
+            }
+        }
+        // zoomed in four times, the corner of the picture is near the middle
+        assert_eq!(super::on_sensor(0.0, 1.0, 0, false, 400), (0.375, 0.625));
+    }
+
+    #[test]
+    fn the_focus_area_stays_on_the_sensor() {
+        let (w, h) = (5344, 4016);
+        for at in [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0), (0.02, 0.97)] {
+            for zoom in [100, 200, 400] {
+                for odd in [false, true] {
+                    let [x, y, aw, ah] = super::focus_area(at, w, h, zoom, odd);
+                    assert!(x >= 0 && y >= 0 && x + aw <= w as i32 && y + ah <= h as i32 && aw >= 512 && ah >= 384, "{at:?} {zoom}: {x} {y} {aw} {ah}");
+                }
+            }
+        }
+        assert_ne!(super::focus_area((0.5, 0.5), w, h, 100, false), super::focus_area((0.5, 0.5), w, h, 100, true));
     }
 
     #[test]

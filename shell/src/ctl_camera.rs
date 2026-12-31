@@ -31,6 +31,54 @@ struct St {
     retry_at: Option<Instant>,
     rec_path: Option<PathBuf>,
     rec_audio: bool,
+    /// Where a tap asked for the focus
+    focus: Option<Focus>,
+}
+
+/// A place the user tapped to focus on: it holds until the camera is pointed
+/// at something else, then the middle counts again
+struct Focus {
+    /// On the sensor, 0 to 1 across and down
+    at: (f32, f32),
+    since: Instant,
+    /// The view once the lens and the light have come to rest
+    view: Option<Vec<f32>>,
+    /// Looks in a row that found another view
+    away: u8,
+}
+
+/// The newest picture in a few brightness values, kept only while a tap holds
+static VIEW: std::sync::Mutex<Option<Vec<f32>>> = std::sync::Mutex::new(None);
+static WATCH: AtomicBool = AtomicBool::new(false);
+
+/// The brightness of 8 x 8 parts of an RGBA picture against that of all of it
+fn view(w: u32, h: u32, data: &[u8]) -> Option<Vec<f32>> {
+    const N: usize = 8;
+    let (w, h) = (w as usize, h as usize);
+    if w < N * 4 || h < N * 4 || data.len() != w * h * 4 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(N * N);
+    for j in 0..N {
+        for i in 0..N {
+            let mut sum = 0u32;
+            for k in 0..16 {
+                let x = (i * w + (2 * (k % 4) + 1) * w / 8) / N;
+                let y = (j * h + (2 * (k / 4) + 1) * h / 8) / N;
+                let p = &data[(y * w + x) * 4..];
+                sum += p[0] as u32 + 2 * p[1] as u32 + p[2] as u32;
+            }
+            out.push(sum as f32 / 64.0 + 1.0);
+        }
+    }
+    let mean = out.iter().sum::<f32>() / out.len() as f32;
+    out.iter_mut().for_each(|v| *v /= mean);
+    Some(out)
+}
+
+/// How far two views are apart: 0 the same, over 0.25 something else
+fn apart(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum::<f32>() / a.len().max(1) as f32
 }
 
 thread_local! {
@@ -45,6 +93,9 @@ fn image(w: u32, h: u32, data: &[u8]) -> Image {
 fn on_frame(w: u32, h: u32, data: Vec<u8>) {
     if PENDING.swap(true, Ordering::AcqRel) {
         return;
+    }
+    if WATCH.load(Ordering::Relaxed) {
+        *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = view(w, h, &data);
     }
     let _ = slint::invoke_from_event_loop(move || {
         PENDING.store(false, Ordering::Release);
@@ -124,6 +175,51 @@ fn stop_all(ui: &AppWindow, s: &mut St) {
     stop_preview(s);
     camera::set_torch(false);
     ui.global::<Cam>().set_live(false);
+    ui.global::<Cam>().set_focus_shown(false);
+}
+
+fn forget_focus(s: &mut St) {
+    s.focus = None;
+    WATCH.store(false, Ordering::Relaxed);
+}
+
+/// A tap on the picture, 0 to 1 across and down all the camera sees
+fn focus_at(ui: &AppWindow, s: &mut St, x: f32, y: f32) {
+    let Some(cam) = s.cams.get(s.idx) else { return };
+    let Some(p) = s.preview.as_ref() else { return };
+    let at = camera::on_sensor(x, y, total_rot(cam, s.ui_rot), cam.front, camera::zoom());
+    p.focus_on(cam, Some(at));
+    s.focus = Some(Focus { at, since: Instant::now(), view: None, away: 0 });
+    *VIEW.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    WATCH.store(true, Ordering::Relaxed);
+    let c = ui.global::<Cam>();
+    c.set_focus_shown(true);
+}
+
+/// Four times a second: hide the ring after a while, and let go of the place
+/// once the camera looks at something else
+fn follow_focus(ui: &AppWindow, s: &mut St) {
+    let Some(f) = s.focus.as_mut() else { return };
+    let age = f.since.elapsed();
+    if age > Duration::from_millis(2500) {
+        ui.global::<Cam>().set_focus_shown(false);
+    }
+    // the search takes about 3 s, and the picture changes with it
+    if age < Duration::from_secs(4) {
+        return;
+    }
+    let Some(now) = VIEW.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let Some(then) = f.view.as_ref() else {
+        f.view = Some(now);
+        return;
+    };
+    f.away = if apart(then, &now) > 0.25 { f.away + 1 } else { 0 };
+    if f.away >= 3 {
+        if let (Some(p), Some(cam)) = (s.preview.as_ref(), s.cams.get(s.idx)) {
+            p.focus_on(cam, None);
+        }
+        forget_focus(s);
+    }
 }
 
 fn start_preview(ui: &AppWindow, s: &mut St) {
@@ -136,6 +232,8 @@ fn start_preview(ui: &AppWindow, s: &mut St) {
     }
     s.ui_rot = crate::ctl_rotate::current();
     let rot = total_rot(&cam, s.ui_rot);
+    forget_focus(s);
+    ui.global::<Cam>().set_can_focus(cam.isp() && !cam.front);
     match Preview::start(&cam, rot, cam.front, None, on_frame) {
         Ok(p) => {
             s.preview = Some(p);
@@ -171,6 +269,12 @@ fn start_recording(ui: &AppWindow, s: &mut St) {
     match Preview::start(&cam, rot, cam.front, Some(rec), on_frame) {
         Ok(p) => {
             eprintln!("camera: recording {} (audio {audio})", path.display());
+            // the camera starts anew: the place tapped before counts on
+            if let Some(f) = s.focus.as_mut() {
+                f.since = Instant::now();
+                f.view = None;
+                p.focus_on(&cam, Some(f.at));
+            }
             s.preview = Some(p);
             s.rec_path = Some(path);
             s.rec_audio = audio;
@@ -229,6 +333,7 @@ fn quick_photo(ui: &AppWindow, cam: &CamInfo, sink: gstreamer_app::AppSink, youn
     SAVING.fetch_add(1, Ordering::AcqRel);
     let rot = total_rot(cam, crate::ctl_rotate::current());
     let wide = c.get_aspect() == 1;
+    let zoom = camera::zoom();
     let flash = c.get_flash() == 1 && !cam.front;
     std::thread::spawn(move || {
         let t0 = Instant::now();
@@ -250,7 +355,7 @@ fn quick_photo(ui: &AppWindow, cam: &CamInfo, sink: gstreamer_app::AppSink, youn
             static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
             let path = camera::new_path("Pictures", "IMG", "jpg");
-            s.save(rot, wide, &path).map(|small| (path, small))
+            s.save(rot, wide, zoom, &path).map(|small| (path, small))
         });
         SAVING.fetch_sub(1, Ordering::AcqRel);
         let _ = slint::invoke_from_event_loop(move || {
@@ -438,7 +543,9 @@ fn tick() {
             } else if crate::ctl_rotate::current() != s.ui_rot {
                 // the phone turned: the picture turns with it
                 stop_preview(&mut s);
+                c.set_focus_shown(false);
             }
+            follow_focus(&ui, &mut s);
             return;
         }
         if CAPTURING.load(Ordering::Acquire) || CLOSING.load(Ordering::Acquire) > 0 || s.retry_at.is_some_and(|t| Instant::now() < t) {
@@ -463,6 +570,7 @@ fn switch_to(ui: &AppWindow, idx: usize) {
         }
         s.retry_at = None;
         ui.global::<Cam>().set_live(false);
+        ui.global::<Cam>().set_focus_shown(false);
         push_labels(ui, &s);
     });
 }
@@ -566,6 +674,15 @@ pub fn wire(ui: &AppWindow, live: bool) {
                 let pct = [100u32, 200, 400][z_idx as usize];
                 camera::set_zoom(pct);
                 ui.global::<Cam>().set_lens_cur(z_idx);
+                // another cut of the picture: the ring would stand elsewhere, and
+                // what the place looked like does not hold
+                ui.global::<Cam>().set_focus_shown(false);
+                ST.with(|st| {
+                    if let Some(f) = st.borrow_mut().focus.as_mut() {
+                        f.since = Instant::now();
+                        f.view = None;
+                    }
+                });
             }
             None => {}
         }
@@ -596,6 +713,10 @@ pub fn wire(ui: &AppWindow, live: bool) {
         if let Some(i) = next {
             switch_to(&ui, i);
         }
+    });
+    c.on_focus(|x, y| {
+        let Some(ui) = ui_handle() else { return };
+        ST.with(|st| focus_at(&ui, &mut st.borrow_mut(), x, y));
     });
     c.on_flash_mode(|| {
         let Some(ui) = ui_handle() else { return };
@@ -667,6 +788,18 @@ pub fn wire(ui: &AppWindow, live: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_view_is_told_from_other_light() {
+        let pic = |f: &dyn Fn(u32, u32) -> u8| -> Vec<u8> { (0..240u32).flat_map(|y| (0..320u32).map(move |x| (x, y))).flat_map(|(x, y)| [f(x, y), f(x, y), f(x, y), 255]).collect() };
+        let v = |d: Vec<u8>| view(320, 240, &d).unwrap();
+        let a = v(pic(&|x, _| if x < 160 { 200 } else { 60 }));
+        let dimmer = v(pic(&|x, _| if x < 160 { 100 } else { 30 }));
+        let other = v(pic(&|x, _| if x < 160 { 60 } else { 200 }));
+        assert!(apart(&a, &dimmer) < 0.05, "{}", apart(&a, &dimmer));
+        assert!(apart(&a, &other) > 0.25, "{}", apart(&a, &other));
+        assert!(view(320, 240, &[0; 12]).is_none());
+    }
 
     #[test]
     fn upright_however_the_phone_is_held() {
