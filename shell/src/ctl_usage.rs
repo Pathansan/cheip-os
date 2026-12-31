@@ -266,7 +266,7 @@ pub fn face(ui: &AppWindow, row: &str) -> (String, slint::SharedString) {
     let i = ui.global::<Icons>();
     match row {
         usage::SCREEN => (tr("Screen"), i.get_brightness()),
-        usage::SYSTEM => (tr("System"), i.get_settings()),
+        usage::SYSTEM => (tr("System"), i.get_gear_f()),
         usage::HOME => (tr("Home and lock screen"), i.get_home_f()),
         usage::ANDROID => (tr("Android system"), i.get_android_f()),
         usage::SHELL => (tr("Cheip OS apps"), i.get_apps()),
@@ -331,7 +331,7 @@ fn show(ui: &AppWindow, total: [u64; 2], parts: Vec<(String, [u64; 2])>, per_app
         .map(|(id, b)| {
             let (name, glyph) = match id.as_str() {
                 usage::ANDROID => (tr("Android apps together"), ui.global::<Icons>().get_android_f()),
-                "@rest" if per_app => (tr("System, hotspot and the rest"), ui.global::<Icons>().get_settings()),
+                "@rest" if per_app => (tr("System, hotspot and the rest"), ui.global::<Icons>().get_gear_f()),
                 "@rest" => (tr("Everything else together"), ui.global::<Icons>().get_apps()),
                 id => face(ui, id),
             };
