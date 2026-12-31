@@ -106,6 +106,8 @@ jobs:
           run ps2 CHEIP_ONLY=ps2
           run ps2-wide CHEIP_ONLY=ps2 CHEIP_W=1280 CHEIP_H=720
           run gamepad-wide CHEIP_ONLY=gamepad CHEIP_W=1280 CHEIP_H=720
+          run photos CHEIP_ONLY=photos
+          run photos-wide CHEIP_ONLY=photos CHEIP_W=1280 CHEIP_H=720
           run pipe CHEIP_ONLY=pipe
           run pipe-wide CHEIP_ONLY=pipe CHEIP_W=1280 CHEIP_H=720
           ls ../pictures/*/ | wc -l

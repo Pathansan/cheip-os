@@ -23,6 +23,7 @@ for a change to an app and for a new app.
 | Phone | `shell/ui/phone.slint` | `shell/src/ctl_comm.rs`, `shell/src/modem.rs` |
 | Messages | `shell/ui/messages.slint` | `shell/src/ctl_comm.rs` |
 | Files | `shell/ui/files.slint` | `shell/src/ctl_files.rs` |
+| Photos | `shell/ui/photos.slint` | `shell/src/ctl_photos.rs`, `shell/src/photos.rs` (dates, grid, crop, edits) |
 | Camera | `shell/ui/screens.slint` (Camera) | `shell/src/ctl_camera.rs`, `shell/src/camera.rs` |
 | Mail | `shell/ui/mail.slint` | `shell/src/ctl_mail.rs` |
 | Music and Radio | `shell/ui/audio.slint` | `shell/src/ctl_audio.rs` |

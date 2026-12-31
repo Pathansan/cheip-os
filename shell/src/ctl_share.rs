@@ -15,6 +15,27 @@ const ANDROID: &[&str] = &[
     "com.microsoft.teams", "com.twitter.android", "com.reddit.frontpage",
 ];
 
+thread_local! {
+    /// Pictures and videos to share, instead of a text
+    static FILES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The same menu for files: only the apps that can take them (Novagram; mails
+/// and texts go out without attachments, Android takes a text only)
+pub fn share_files(ui: &AppWindow, files: &[std::path::PathBuf]) {
+    let Some(first) = files.first() else { return };
+    let targets = controller::entries_for(ui, &["novagram".to_string()]);
+    let name = first.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let what = if files.len() == 1 { name } else { crate::i18n::trf("%1 items", &[&files.len().to_string()]) };
+    FILES.with(|f| *f.borrow_mut() = files.iter().map(|p| p.to_string_lossy().to_string()).collect());
+    let g = ui.global::<ShareG>();
+    g.set_title("".into());
+    g.set_text(what.into());
+    g.set_files(true);
+    g.set_targets(ModelRc::new(VecModel::from(targets)));
+    g.set_open(true);
+}
+
 /// Opens the menu for a title (subject of a mail) and a text or a link
 pub fn share(ui: &AppWindow, title: &str, text: &str) {
     if text.trim().is_empty() {
@@ -35,6 +56,8 @@ pub fn share(ui: &AppWindow, title: &str, text: &str) {
     let g = ui.global::<ShareG>();
     g.set_title(title.into());
     g.set_text(text.into());
+    g.set_files(false);
+    FILES.with(|f| f.borrow_mut().clear());
     g.set_targets(ModelRc::new(VecModel::from(targets)));
     g.set_open(true);
 }
@@ -87,7 +110,11 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 // Novagram asks which chat; the text waits in its box
                 open_app(&ui, "novagram");
                 #[cfg(feature = "native")]
-                crate::ctl_novagram::share(&ui, &text, Vec::new());
+                {
+                    let files = FILES.with(|f| std::mem::take(&mut *f.borrow_mut()));
+                    let text = if files.is_empty() { text.as_str() } else { "" };
+                    crate::ctl_novagram::share(&ui, text, files);
+                }
                 #[cfg(not(feature = "native"))]
                 controller::clip_copied(&text);
             }

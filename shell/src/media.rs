@@ -65,6 +65,8 @@ impl Category {
 }
 
 const MAX_FILES: usize = 20_000;
+/// The side of a small picture: a cell of Photos and of Files
+pub const THUMB: u32 = 264;
 
 /// Tutti i file sotto `root`, più recenti prima. Salta cartelle nascoste e cache.
 pub fn scan(root: &Path) -> Vec<Entry> {
@@ -117,23 +119,36 @@ pub fn thumb_path(src: &Path) -> PathBuf {
     let mut h = DefaultHasher::new();
     src.hash(&mut h);
     mtime.hash(&mut h);
-    cache_dir().join(format!("{:016x}.png", h.finish()))
+    cache_dir().join(format!("{:016x}.jpg", h.finish()))
 }
 
 fn save_rgba_thumb(img: image::DynamicImage, dst: &Path, size: u32, square: bool) -> bool {
     let t = if square { img.resize_to_fill(size, size, image::imageops::FilterType::Triangle) } else { img.thumbnail(size, size) };
+    save_thumb(&t, dst)
+}
+
+/// A JPEG (a tenth of a PNG, and faster to open) where the name says so
+fn save_thumb(t: &image::DynamicImage, dst: &Path) -> bool {
     if let Some(d) = dst.parent() {
         let _ = fs::create_dir_all(d);
     }
-    t.to_rgb8().save(dst).is_ok()
+    let t = t.to_rgb8();
+    if dst.extension().is_none_or(|e| e != "jpg") {
+        return t.save(dst).is_ok();
+    }
+    let mut out = Vec::new();
+    if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&t).is_err() {
+        return false;
+    }
+    // Files and Photos may ask for the same one: never a half-written file
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let part = dst.with_extension(format!("{}.part", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    fs::write(&part, out).is_ok() && fs::rename(&part, dst).is_ok()
 }
 
 pub fn image_thumb(src: &Path, dst: &Path, size: u32) -> bool {
     // Foto da 13 MP su 1 GB di RAM: si decodifica una alla volta, in un thread
-    match image::open(src) {
-        Ok(img) => save_rgba_thumb(img, dst, size, true),
-        Err(_) => false,
-    }
+    crate::photos::square(src, size).is_some_and(|t| save_thumb(&t, dst))
 }
 
 #[cfg(feature = "native")]
@@ -226,11 +241,7 @@ pub fn video_thumb(src: &Path, dst: &Path, width: u32) -> Option<u64> {
         let sample = sink.try_pull_preroll(gst::ClockTime::from_seconds(5))?;
         let (w, h, data) = sample_rgba(&sample)?;
         let img = image::RgbaImage::from_raw(w, h, data)?;
-        if let Some(d) = dst.parent() {
-            let _ = fs::create_dir_all(d);
-        }
-        image::DynamicImage::ImageRgba8(img).to_rgb8().save(dst).ok()?;
-        Some(dur)
+        save_thumb(&image::DynamicImage::ImageRgba8(img), dst).then_some(dur)
     })();
     let _ = playbin.set_state(gst::State::Null);
     result

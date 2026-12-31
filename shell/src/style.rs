@@ -493,6 +493,7 @@ pub fn app_tone(id: &str) -> (Color, Color) {
         "camera" => (0x3c4043, 0xffffff),
         "remote" => (0x37474f, 0xffcc80),
         "files" => (0x4285f4, 0xffffff),
+        "photos" => (0x8e24aa, 0xffffff),
         "calendar" => (0x3367d6, 0xffffff),
         "notes" => (0xfbbc04, 0x3c2f00),
         "clock" => (0x202124, 0x8ab4f8),

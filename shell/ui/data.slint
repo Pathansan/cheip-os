@@ -715,6 +715,8 @@ export global ShareG {
     in property <string> title: "";
     in property <string> text: "";
     in property <[AppEntry]> targets;
+    // files (photos, videos): `text` only says which
+    in property <bool> files: false;
     // what to share: a title (subject of a mail) and the text or link
     callback share(string, string);
     callback pick(string);
