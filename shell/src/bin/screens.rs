@@ -426,6 +426,16 @@ fn main() {
         p.invoke_open_menu();
         ctx.advance(900);
         ctx.shot("ps2-menu");
+        for n in 1..=8 {
+            demo(&ui, &format!("ring {}", n % 2));
+            p.set_cur(4 + n);
+            ctx.advance(60);
+        }
+        demo(&ui, "ring 1");
+        p.set_cur(9);
+        ctx.advance(300);
+        ctx.shot("ps2-menu-saves");
+        demo(&ui, "ring 0");
         p.invoke_pick_tab(1);
         ctx.advance(400);
         ctx.shot("ps2-menu-graphics");

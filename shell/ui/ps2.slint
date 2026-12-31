@@ -270,20 +270,21 @@ component Sheet inherits Rectangle {
 // ---- the library ----
 
 component Library inherits Rectangle {
-    in property <bool> land;
+    // the keyboard is up sideways: only the field and what it finds
+    in property <bool> tight;
     property <bool> has-games: Ps2.games.length > 0;
-    Text { x: 20px; y: 32px; width: root.width - 220px; text: @tr("Library"); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 600; overflow: elide; }
-    Faint { x: 20px; y: 64px; width: root.width - 220px; text: Ps2.loading ? @tr("Looking for games…") : @tr("{n} game" | "{n} games" % Ps2.total); }
-    HorizontalLayout {
+    Text { visible: !root.tight; x: 20px; y: 32px; width: root.width - 220px; text: @tr("Library"); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 600; overflow: elide; }
+    Faint { visible: !root.tight; x: 20px; y: 64px; width: root.width - 220px; text: Ps2.loading ? @tr("Looking for games…") : @tr("{n} game" | "{n} games" % Ps2.total); }
+    if !root.tight: HorizontalLayout {
         x: root.width - self.width - 8px; y: 34px; height: 44px; width: 176px;
         RoundButton { icon: Icons.search; tint: Ps2.searching ? Theme.primary : Theme.on-surface-variant; clicked => { Ps2.searching = !Ps2.searching; if (!Ps2.searching) { Ps2.query = ""; Ps2.search(""); } } }
         RoundButton { icon: Ps2.as-list ? Icons.dashboard : Icons.menu; clicked => { Ps2.flip-list(); } }
         RoundButton { icon: Icons.refresh; clicked => { Ps2.refresh(); } }
         RoundButton { icon: Icons.more; clicked => { Ps2.more(); } }
     }
-    property <length> top: Ps2.searching ? 148px : 92px;
+    property <length> top: root.tight ? 90px : Ps2.searching ? 148px : 92px;
     if Ps2.searching: find := Field {
-        x: 16px; y: 88px; width: root.width - 32px; placeholder: @tr("Search the games");
+        x: 16px; y: root.top - 60px; width: root.width - 32px; placeholder: @tr("Search the games");
         init => { find.text = Ps2.query; find.focus-it(); }
         edited(t) => { Ps2.query = t; Ps2.search(t); }
     }
@@ -347,20 +348,21 @@ component Library inherits Rectangle {
 // ---- a page of rows ----
 
 component Page inherits Rectangle {
+    in property <bool> tight;
     property <bool> settings: Ps2.groups.length > 0;
     property <bool> wide: root.settings && root.width >= 700px;
     property <length> head-x: Ps2.has-back ? 56px : 20px;
-    property <length> top: 88px + (Ps2.scope >= 0 ? 52px : 0px) + (Ps2.searching ? 60px : 0px);
-    property <bool> tags: root.settings && !root.wide && !(Ps2.searching && Ps2.query != "");
-    if Ps2.has-back: RoundButton { x: 8px; y: 34px; icon: Icons.back; clicked => { Ps2.back(); } }
-    Text { x: root.head-x; y: Ps2.about != "" ? 32px : 38px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.heading; color: Theme.on-surface; font-family: Theme.display; font-size: Ps2.has-back ? 22px : 26px; font-weight: 600; overflow: elide; }
-    if Ps2.about != "": Faint { x: root.head-x; y: 62px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.about; }
-    if root.settings: HorizontalLayout {
+    property <length> top: (root.tight ? 30px : 88px) + (Ps2.scope >= 0 && !root.tight ? 52px : 0px) + (Ps2.searching ? 60px : 0px);
+    property <bool> tags: root.settings && !root.wide && !root.tight && !(Ps2.searching && Ps2.query != "");
+    if Ps2.has-back && !root.tight: RoundButton { x: 8px; y: 34px; icon: Icons.back; clicked => { Ps2.back(); } }
+    Text { visible: !root.tight; x: root.head-x; y: Ps2.about != "" ? 32px : 38px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.heading; color: Theme.on-surface; font-family: Theme.display; font-size: Ps2.has-back ? 22px : 26px; font-weight: 600; overflow: elide; }
+    if Ps2.about != "" && !root.tight: Faint { x: root.head-x; y: 62px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.about; }
+    if root.settings && !root.tight: HorizontalLayout {
         x: root.width - 96px; y: 34px; height: 44px; width: 88px;
         RoundButton { icon: Icons.search; tint: Ps2.searching ? Theme.primary : Theme.on-surface-variant; clicked => { Ps2.searching = !Ps2.searching; Ps2.query = ""; Ps2.search(""); } }
         RoundButton { icon: Icons.more; clicked => { Ps2.more(); } }
     }
-    if Ps2.scope >= 0: Segmented {
+    if Ps2.scope >= 0 && !root.tight: Segmented {
         x: 16px; y: 84px; width: min(root.width - 32px, 420px); items: [@tr("All games"), @tr("This game")]; selected: Ps2.scope;
         property <int> truth: Ps2.scope;
         changed truth => { self.selected = self.truth; }
@@ -400,12 +402,14 @@ component Page inherits Rectangle {
 
 export component Ps2App inherits Rectangle {
     background: Theme.surface;
-    property <bool> land: root.width > root.height;
-    property <length> left: root.land ? 80px : 0px;
-    property <length> h: root.height - (root.land ? 0px : 80px);
-    if Ps2.tab == 0: Library { x: root.left; y: 0; width: root.width - root.left; height: root.h; land: root.land; }
-    if Ps2.tab > 0: Page { x: root.left; y: 0; width: root.width - root.left; height: root.h; }
-    NavBar {
+    // (the keyboard takes half of the height: upright stays upright)
+    property <bool> land: root.width > root.height && root.width >= 480px;
+    property <bool> tight: root.height < 300px && Ps2.searching;
+    property <length> left: root.land && !root.tight ? 80px : 0px;
+    property <length> h: root.height - (root.land || root.tight ? 0px : 80px);
+    if Ps2.tab == 0: Library { x: root.left; y: 0; width: root.width - root.left; height: root.h; tight: root.tight; }
+    if Ps2.tab > 0: Page { tight: root.tight; x: root.left; y: 0; width: root.width - root.left; height: root.h; }
+    if !root.tight: NavBar {
         x: 0; y: root.land ? 0px : root.height - 80px;
         width: root.land ? 80px : root.width; height: root.land ? root.height : 80px;
         rail: root.land;
@@ -470,7 +474,7 @@ export component Ps2Menu inherits Rectangle {
         if root.land: VerticalLayout {
             x: 10px; y: 0; width: 52px; height: parent.height; alignment: center; spacing: 4px;
             for t[i] in Ps2.tab-icons: Rectangle {
-                height: 50px; border-radius: 16px;
+                height: 44px; border-radius: 16px;
                 background: i == Ps2.menu-tab ? Theme.primary-container : rt.pressed ? Theme.container-highest : Theme.container;
                 border-width: i == Ps2.menu-tab ? 1.5px : 0px; border-color: Theme.primary;
                 Icon { d: Sign.of(t); size: 24px; tint: i == Ps2.menu-tab ? Theme.on-primary-container : Theme.on-surface-variant; }

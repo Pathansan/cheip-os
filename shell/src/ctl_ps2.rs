@@ -1419,7 +1419,8 @@ fn render_sheet(ui: &AppWindow, base: &str) {
         g.set_sheet(false);
         return;
     };
-    let (mut title, mut text, mut cover) = (String::new(), String::new(), None);
+    let title: String;
+    let (mut text, mut cover) = (String::new(), None);
     let mut v: Vec<Row> = Vec::new();
     let no = || item("no", "back", tr("Cancel"), String::new());
     let yes = |icon, t: String| Row { danger: true, ..item("yes", icon, t, String::new()) };
@@ -2194,7 +2195,10 @@ pub fn demo(ui: &AppWindow, what: &str) {
                 paint(&path);
             }
         }
-        "bios" => st(|s| s.bios = vec!["/scph10000.bin".into(), "/scph39001.bin".into()]),
+        "bios" => {
+            st(|s| s.bios = vec![home().join("scph10000.bin"), home().join("scph39001.bin")]);
+            use_bios(&home().join("scph39001.bin"));
+        }
         "page" => {
             let game = st(|s| s.games[1].path.clone());
             let v = match arg {
@@ -2215,6 +2219,16 @@ pub fn demo(ui: &AppWindow, what: &str) {
         "group" => pick_group(ui, arg.parse().unwrap_or(0)),
         "tap" => tap(ui, arg),
         "play" => {
+            // two saves, a picture in one of them
+            let dir = folder(&read_ini(), "Savestates", "sstates");
+            let _ = std::fs::create_dir_all(&dir);
+            for n in [1, 3] {
+                let _ = std::fs::write(dir.join(format!("SLES-90011 (1A2B3C41).{n:02}.p2s")), b"");
+            }
+            let img = st(|s| s.covers.iter().map(|(_, i)| i.clone()).next());
+            for x in lib::all_saves(&dir).remove("SLES-90011").unwrap_or_default().into_iter().filter(|x| x.slot == 1) {
+                st(|s| s.shots.insert((x.path, x.at), img.clone()));
+            }
             st(|s| s.now = s.games.get(1).cloned());
             g.set_playing(true);
         }
