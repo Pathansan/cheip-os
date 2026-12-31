@@ -2554,6 +2554,12 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
         ctx.advance(700);
         assert!(tiles.get_menu_open());
         ctx.shot("tiles-app-menu-store");
+        // Uninstall asks first
+        press(120.0, h - 56.0);
+        ctx.advance(120);
+        release(120.0, h - 56.0);
+        ctx.advance(400);
+        ctx.shot("tiles-uninstall");
         ui.invoke_hw_back();
         ctx.advance(500);
     }
@@ -2596,14 +2602,19 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ui.global::<Settings>().invoke_open_page("style".into());
     ctx.advance(700);
     ctx.shot("tiles-settings");
-    for _ in 0..2 {
+    for _ in 0..if w > h { 2 } else { 1 } {
         press(w * 0.8, h * 0.8);
-        for k in 1..=8 {
+        for k in 1..=10 {
             to(w * 0.8, h * (0.8 - 0.05 * k as f32));
             ctx.advance(16);
         }
-        release(w * 0.8, h * 0.4);
-        ctx.advance(900);
+        // held still: the page does not run on
+        for _ in 0..20 {
+            to(w * 0.8, h * 0.3);
+            ctx.advance(16);
+        }
+        release(w * 0.8, h * 0.3);
+        ctx.advance(600);
     }
     ctx.shot("tiles-settings-more");
 }
