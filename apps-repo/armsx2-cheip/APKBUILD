@@ -1,7 +1,7 @@
 # Contributor and maintainer: Pathansan
 pkgname=armsx2-cheip
 pkgver=0.20261229
-pkgrel=2
+pkgrel=3
 pkgdesc="ARMSX2 (PS2 emulator, experimental), for Cheip OS"
 url="https://github.com/ARMSX2/ARMSX2"
 arch="aarch64"
