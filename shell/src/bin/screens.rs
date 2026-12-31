@@ -2838,6 +2838,11 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
         flick(ctx, (w * 0.5, h * 0.8), (4.0, -h * 0.4), 4);
         ctx.advance(1500);
         assert!(!shell.get_app_open() && tiles.get_list_open() && !tiles.get_letters_open(), "a flick on the list of apps is a tap");
+        // left at its top, where the steps further down expect it
+        for _ in 0..3 {
+            flick(ctx, (w * 0.5, h * 0.3), (0.0, h * 0.6), 4);
+            ctx.advance(1500);
+        }
         flick(ctx, (w * 0.3, h * 0.5), (w * 0.5, 8.0), steps);
         ctx.advance(900);
         assert!(!tiles.get_list_open(), "a swipe of {} ms does not close the list", steps * 16);
