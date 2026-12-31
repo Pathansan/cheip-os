@@ -934,14 +934,14 @@ export component AppWindow inherits Window {
     // the screen is being recorded: how long, and a tap ends it
     if Shell.recording: Rectangle {
         y: 34px; x: (root.width - self.width) / 2;
-        width: rl.preferred-width; height: 30px; border-radius: 15px;
-        background: rt.pressed ? #7a1410 : #b3261e;
-        rl := HorizontalLayout {
+        width: rec-row.preferred-width; height: 30px; border-radius: 15px;
+        background: rec-touch.pressed ? #7a1410 : #b3261e;
+        rec-row := HorizontalLayout {
             padding-left: 12px; padding-right: 14px; spacing: 7px;
             Rectangle { width: 9px; Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: #ffffff; } }
             Text { text: Shell.rec-time; color: #ffffff; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center; }
         }
-        rt := TouchArea { clicked => { Sys.toggle("rec"); } }
+        rec-touch := TouchArea { clicked => { Sys.toggle("rec"); } }
     }
 
     // the SIM asks for its PIN: over everything but a call (emergency calls
