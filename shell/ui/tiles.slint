@@ -94,12 +94,14 @@ component TileName inherits Rectangle {
     in property <color> ink;
     in property <float> k: 1;
     in property <bool> on-picture;
+    // kept free at the right, for buttons
+    in property <length> free: 0px;
     if root.on-picture: Rectangle {
         y: root.height - self.height; height: 46px;
         background: @linear-gradient(0deg, Theme.scrim.with-alpha(0.62) 0%, Theme.scrim.with-alpha(0) 100%);
     }
     Text {
-        x: 10px; y: root.height - self.height - 7px; width: root.width - 20px;
+        x: 10px; y: root.height - self.height - 7px; width: max(0px, root.width - 20px - root.free);
         text: root.name; color: root.on-picture ? (Theme.dark ? Theme.on-surface : Theme.inverse-on-surface) : root.ink;
         font-family: Theme.body; font-size: max(11px, 13px * root.k); overflow: elide;
     }
@@ -108,6 +110,12 @@ component TileName inherits Rectangle {
 component TileView inherits Rectangle {
     in property <TileItem> it;
     in property <int> index;
+    // buttons on the tile (the page finds which one is touched, see
+    // button-at): how many, how large, the one under the finger
+    in property <int> buttons: 0;
+    in property <length> button: 44px;
+    in property <int> pressed-button: 0;
+    property <length> buttons-w: root.buttons == 0 ? 0px : root.buttons * (root.button + 6px) + 2px;
     property <bool> small: root.it.size == 0;
     property <bool> wide: root.it.size >= 2;
     // text and icons follow the tile: 170 points high is the plain medium one
@@ -244,7 +252,7 @@ component TileView inherits Rectangle {
                 Rectangle { x: 0; width: parent.width * max(0, min(1, Sys.battery / 100)); background: root.ink; }
             }
         }
-        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics || root.art; }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics || root.art; free: root.buttons-w; }
     }
 
     if root.has-back: Rectangle {
@@ -253,7 +261,21 @@ component TileView inherits Rectangle {
         visible: root.slide > 0.001;
         if root.pics: Image { width: root.width; height: root.height; source: Tiles.photos[mod(root.pic-b, max(1, Tiles.photos.length))]; image-fit: cover; }
         if !root.pics: TileWords { width: root.width; height: root.height; title: root.b-title; text: root.b-text; ink: root.ink; k: root.k; }
-        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics; }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics; free: root.buttons-w; }
+    }
+
+    // the player: previous, play or pause, next. They stay while the tile turns
+    for b in root.buttons: Rectangle {
+        property <int> what: root.buttons == 1 ? 2 : b + 1;
+        x: root.width - 8px - root.button - (root.buttons - 1 - b) * (root.button + 6px);
+        y: root.height - 8px - root.button;
+        width: root.button; height: root.button; border-radius: self.width / 2;
+        background: self.what == 2 ? Theme.primary : Theme.container-high;
+        Icon {
+            d: parent.what == 1 ? Icons.prev : parent.what == 3 ? Icons.next : Audio.playing ? Icons.pause-f : Icons.play-f;
+            size: parent.width * 0.55; tint: parent.what == 2 ? Theme.on-primary : Theme.on-surface;
+        }
+        if root.pressed-button == self.what: Rectangle { border-radius: self.width / 2; background: Theme.state-pressed; }
     }
 
     if root.small: Dot { x: root.width - self.width - 5px; y: 5px; count: root.it.count; }
@@ -382,6 +404,7 @@ export component TilesHome inherits Rectangle {
                         root.held = false; root.far = root.scrolling;
                         root.side-from = self.absolute-position.x + self.mouse-x;
                         root.press = Tiles.at((self.mouse-x - root.margin) / root.step, (self.mouse-y - root.margin) / root.step);
+                        root.btn = root.press >= 0 ? root.button-at(Tiles.items[root.press], self.mouse-x, self.mouse-y) : 0;
                     } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                         let dy = self.mouse-y - self.pressed-y;
                         if (root.dragging) {
@@ -393,6 +416,12 @@ export component TilesHome inherits Rectangle {
                                 // another tile takes its turn; anywhere else ends it
                                 if (root.press >= 0 && root.press != root.sel) { root.sel = root.press; }
                                 else { Shell.edit-mode = false; }
+                            } else if (root.btn == 1) {
+                                Audio.prev();
+                            } else if (root.btn == 2) {
+                                Audio.toggle();
+                            } else if (root.btn == 3) {
+                                Audio.next();
                             } else if (root.press >= 0) {
                                 let t = Tiles.items[root.press];
                                 let s = min(t.w, t.h) * root.step - root.gap;
@@ -425,8 +454,12 @@ export component TilesHome inherits Rectangle {
                 width: t.w * root.step - root.gap; height: t.h * root.step - root.gap;
                 // the others glide aside, the held one is under the finger
                 animate x, y { duration: self.mine || !root.editing || Theme.lite ? 0ms : 260ms; easing: Theme.decel; }
-                TileView { width: parent.width; height: parent.height; it: t; index: i; }
-                if root.press == i && !root.editing && !root.far: Rectangle { background: Theme.state-pressed; }
+                TileView {
+                    width: parent.width; height: parent.height; it: t; index: i;
+                    buttons: root.buttons-of(t); button: root.button-size(t);
+                    pressed-button: root.press == i && !root.far ? root.btn : 0;
+                }
+                if root.press == i && root.btn == 0 && !root.editing && !root.far: Rectangle { background: Theme.state-pressed; }
                 // edit mode: the others step back
                 if root.editing && root.sel != i: Rectangle { background: Theme.scrim.with-alpha(0.42); }
             }
@@ -523,6 +556,25 @@ export component TilesHome inherits Rectangle {
                 }
             }
         }
+    }
+
+    // ---- buttons on a tile ----
+    // 1 previous, 2 play or pause, 3 next: of the player while it holds
+    // something. A station has nothing before or after it
+    property <int> btn: 0;
+    pure function buttons-of(t: TileItem) -> int {
+        return root.editing || t.kind != "music" || !Audio.active || t.size == 0 ? 0 : t.size == 1 || Audio.live ? 1 : 3;
+    }
+    pure function button-size(t: TileItem) -> length { return t.size == 3 ? 56px : 44px; }
+    pure function button-at(t: TileItem, x: length, y: length) -> int {
+        let n = root.buttons-of(t);
+        let s = root.button-size(t);
+        // from the bottom right corner of the tile
+        let dx = root.margin + (t.x + t.w) * root.step - root.gap - x;
+        let dy = root.margin + (t.y + t.h) * root.step - root.gap - y;
+        if (n == 0 || dx < 0px || dy < 0px || dy > s + 14px || dx > n * (s + 6px) + 8px) { return 0; }
+        let k = max(0, min(n - 1, floor((dx - 5px) / (s + 6px))));
+        return n == 1 ? 2 : 3 - k;
     }
 
     // ---- moving a tile ----

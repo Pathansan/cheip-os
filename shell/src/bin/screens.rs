@@ -2640,6 +2640,52 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     put("music", 2, 0);
     ctx.advance(900);
     ctx.shot("tiles-music-weather");
+    // the player's buttons on its tile: they play, and open nothing; the
+    // rest of the tile opens the app
+    {
+        let done = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let d = done.clone();
+        a.on_toggle(move || d.borrow_mut().push('p'));
+        let d = done.clone();
+        a.on_next(move || d.borrow_mut().push('n'));
+        let d = done.clone();
+        a.on_prev(move || d.borrow_mut().push('b'));
+        // from the bottom right corner of the tile
+        let tap = |ctx: &Ctx, dx: f32, dy: f32| {
+            let t = tiles.get_items().row_data(find("music")).unwrap();
+            let ((mx, my), (_, top)) = (middle("music"), middle(tiles.get_items().row_data(0).unwrap().id.as_str()));
+            let step = (w - 12.0) / if w < h { 4.0 } else { 2.0 * (w / 160.0).round() };
+            assert!(my < h - 40.0 && top > 0.0);
+            let (x, y) = (mx + t.w as f32 * step / 2.0 - 4.0 - dx, my + t.h as f32 * step / 2.0 - 4.0 - dy);
+            press(x, y);
+            ctx.advance(130);
+            release(x, y);
+            ctx.advance(300);
+        };
+        while tiles.get_items().row_data(find("music")).unwrap().size != 1 { tiles.invoke_resize(find("music") as i32); }
+        ctx.advance(600);
+        ctx.shot("tiles-music-medium");
+        tap(ctx, 30.0, 30.0);
+        assert_eq!(*done.borrow(), "p");
+        while tiles.get_items().row_data(find("music")).unwrap().size != 2 { tiles.invoke_resize(find("music") as i32); }
+        ctx.advance(600);
+        ctx.shot("tiles-music-wide");
+        tap(ctx, 130.0, 30.0);
+        tap(ctx, 80.0, 30.0);
+        tap(ctx, 30.0, 30.0);
+        assert_eq!(*done.borrow(), "pbpn");
+        assert!(!shell.get_app_open(), "a button of the player opens the app");
+        a.set_live(true);
+        tap(ctx, 30.0, 30.0);
+        a.set_live(false);
+        assert_eq!(*done.borrow(), "pbpnp", "a station has only play and stop");
+        tap(ctx, 80.0, 100.0);
+        ctx.advance(700);
+        assert!(shell.get_app_open(), "the tile beside the buttons opens nothing");
+        shell.invoke_close_app();
+        ctx.advance(900);
+        assert_eq!(*done.borrow(), "pbpnp");
+    }
     put("calendar", 0, 0);
     for _ in 0..4 {
         if tiles.get_items().row_data(find("calendar")).unwrap().size == 3 { break; }
