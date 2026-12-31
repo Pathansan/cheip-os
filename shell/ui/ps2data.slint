@@ -1,0 +1,93 @@
+// PlayStation 2 (ARMSX2): what its pages show. Filled by shell/src/ctl_ps2.rs
+export struct Ps2Game {
+    id: int, title: string, sub: string, serial: string, region: string, played: string, saved: string,
+    letter: string, cover: image, has-cover: bool,
+}
+// kind: 0 a heading, 1 a switch, 2 a few choices, 3 a slider, 4 a row to tap,
+// 5 a text, 6 a saved place
+export struct Ps2Row {
+    kind: int, id: string, icon: string, title: string, sub: string, value: string, on: bool, sel: int, pos: float,
+    options: [string], mark: bool, danger: bool, picture: image, has-picture: bool,
+}
+
+export global Ps2 {
+    // the page: 0 games, 1 settings, 2 the files of the emulator, 3 a page
+    // opened from one of them; and the button of the bar that is lit
+    in property <int> tab: 0;
+    in-out property <int> nav: 0;
+    // --- the library
+    in property <[Ps2Game]> games;
+    in property <[Ps2Game]> recent;
+    in property <int> total;
+    in property <bool> loading: false;
+    in property <bool> no-bios: false;
+    in property <bool> as-list: false;
+    in property <bool> names: true;
+    // 0 small, 1 middle, 2 large
+    in property <int> card-size: 1;
+    in property <string> order;
+    in-out property <bool> searching: false;
+    in-out property <string> query;
+    // how many covers stand side by side, for the controller
+    in-out property <int> cols: 3;
+    // --- a page of rows
+    in property <string> heading;
+    in property <string> about;
+    in property <bool> has-back: false;
+    in property <[string]> groups;
+    in property <int> group;
+    in property <[Ps2Row]> rows;
+    // the settings of one game: 0 shows all games, 1 this game; -1 none
+    in property <int> scope: -1;
+    // --- the sheet from below: choices, what can be done with a game, questions
+    in property <bool> sheet: false;
+    in property <string> sheet-title;
+    in property <string> sheet-text;
+    in property <[Ps2Row]> sheet-rows;
+    in property <image> sheet-cover;
+    in property <bool> sheet-has-cover;
+    // --- the menu over a game
+    in property <bool> playing: false;
+    in property <bool> menu: false;
+    in-out property <bool> peek: false;
+    in property <string> now;
+    in property <string> now-sub;
+    in property <image> now-cover;
+    in property <bool> now-has-cover;
+    in property <[string]> tab-names;
+    in property <[string]> tab-icons;
+    in property <int> menu-tab: 0;
+    // --- a controller moves a ring: in the page (the recent games count
+    // down from -2), and in the sheet
+    in property <bool> ring: false;
+    in property <int> cur: 0;
+    in property <int> sheet-cur: 0;
+
+    callback go(int);
+    callback back() -> bool;
+    callback refresh();
+    callback want(int);
+    callback tap-game(int);
+    callback hold-game(int);
+    callback more();
+    callback flip-list();
+    callback search(string);
+    callback pick-group(int);
+    callback pick-scope(int);
+    // rows, by their id
+    callback tap(string);
+    callback switched(string, bool);
+    callback picked(string, int);
+    callback slid(string, float);
+    pure callback slide-text(string, float) -> string;
+    callback reset(string);
+    callback save(string);
+    callback load(string);
+    callback close-sheet();
+    callback open-menu();
+    callback resume();
+    callback pick-tab(int);
+    // which controllers are listened to: 0 none, 1 for these pages, 2 only
+    // the button that opens the menu over a game
+    callback pads(int);
+}

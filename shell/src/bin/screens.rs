@@ -357,14 +357,10 @@ fn main() {
         ctx.shot("contacts-message-pick");
         return;
     }
-    // CHEIP_ONLY=ps2: the games, one tapped, the settings, the menu in a game
+    // CHEIP_ONLY=ps2: the library, a game's options, the settings, the files
+    // and the menu over a game
     if std::env::var("CHEIP_ONLY").map(|v| v == "ps2").unwrap_or(false) {
-        use cheip_shell::{Ps2, Ps2Game, Ps2Slot};
-        let games: Vec<Ps2Game> = ["Moon Racer", "Quiet Harbour: The Long Way Home", "Tin Soldiers", "Garden Golf", "Paper Planes"]
-            .iter()
-            .enumerate()
-            .map(|(i, t)| Ps2Game { title: (*t).into(), sub: "Europe  ·  1.9 GB".into(), letter: t[..1].into(), saved: if i == 1 { "30/12  21:40".into() } else { "".into() } })
-            .collect();
+        use cheip_shell::{ctl_ps2::demo, Ps2};
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
@@ -374,33 +370,76 @@ fn main() {
         shell.set_app_id("linux.armsx2-cheip".into());
         ctx.advance(400);
         ctx.shot("ps2-empty");
-        p.set_games(slint::ModelRc::new(slint::VecModel::from(games)));
+        demo(&ui, "games");
         ctx.advance(300);
         ctx.shot("ps2-no-bios");
-        p.set_bios(slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("scph10000.bin"), "scph39001.bin".into()])));
+        demo(&ui, "bios");
+        demo(&ui, "ring 1");
         ctx.advance(300);
-        ctx.shot("ps2-games");
-        p.set_chosen(1);
+        ctx.shot("ps2-library");
+        demo(&ui, "ring 0");
+        p.invoke_flip_list();
+        ctx.advance(300);
+        ctx.shot("ps2-list");
+        p.invoke_flip_list();
+        p.invoke_hold_game(1);
         ctx.advance(900);
         ctx.shot("ps2-game");
-        p.set_chosen(-1);
+        p.invoke_close_sheet();
+        ctx.advance(500);
+        p.invoke_more();
+        ctx.advance(900);
+        ctx.shot("ps2-more");
+        p.invoke_close_sheet();
+        ctx.advance(500);
+        for (group, name) in [(0, "general"), (1, "graphics"), (2, "speed"), (3, "sound"), (5, "controls"), (6, "fixes")] {
+            demo(&ui, "page settings");
+            demo(&ui, &format!("group {group}"));
+            ctx.advance(400);
+            ctx.shot(&format!("ps2-set-{name}"));
+        }
+        demo(&ui, "group 1");
+        demo(&ui, "tap set:scale");
+        ctx.advance(900);
+        ctx.shot("ps2-choices");
+        p.invoke_close_sheet();
+        ctx.advance(500);
+        p.set_searching(true);
+        p.set_query("sharp".into());
+        p.invoke_search("sharp".into());
         ctx.advance(600);
-        p.set_tab(1);
+        ctx.shot("ps2-search");
+        demo(&ui, "page game");
         ctx.advance(400);
-        ctx.shot("ps2-settings");
-        p.set_tab(0);
+        ctx.shot("ps2-own-settings");
+        for page in ["manage", "bios", "states"] {
+            demo(&ui, &format!("page {page}"));
+            ctx.advance(400);
+            ctx.shot(&format!("ps2-{page}"));
+        }
+        demo(&ui, "page library");
         shell.set_wl_app(true);
         shell.set_wl_full(true);
         shell.set_wl_has_frame(true);
-        p.set_playing(true);
-        p.set_now("Quiet Harbour".into());
-        p.set_slots(slint::ModelRc::new(slint::VecModel::from(
-            (1..=5).map(|n| Ps2Slot { slot: n, used: n < 3, when: if n < 3 { "30/12  21:40".into() } else { "".into() } }).collect::<Vec<_>>(),
-        )));
+        demo(&ui, "play");
         ctx.advance(400);
-        p.set_menu(true);
+        p.invoke_open_menu();
         ctx.advance(900);
         ctx.shot("ps2-menu");
+        p.invoke_pick_tab(1);
+        ctx.advance(400);
+        ctx.shot("ps2-menu-graphics");
+        p.invoke_pick_tab(6);
+        ctx.advance(400);
+        ctx.shot("ps2-menu-fixes");
+        p.invoke_pick_tab(0);
+        demo(&ui, "tap ask:quit");
+        ctx.advance(900);
+        ctx.shot("ps2-quit");
+        p.invoke_close_sheet();
+        p.set_peek(true);
+        ctx.advance(700);
+        ctx.shot("ps2-peek");
         return;
     }
 
