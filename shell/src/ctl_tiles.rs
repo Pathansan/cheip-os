@@ -110,7 +110,8 @@ fn places(st: &State, cols: i32) -> Vec<Placed> {
 }
 
 /// Notifications waiting for an app: its own count, or its cards in the shade
-fn count(ui: &AppWindow, st: &State, id: &str, badge: i32) -> i32 {
+fn count(ui: &AppWindow, st: &State, id: &str) -> i32 {
+    let badge = controller::badge_for(st, id);
     if matches!(id, "messages" | "phone") {
         return badge;
     }
@@ -139,16 +140,39 @@ fn item(ui: &AppWindow, st: &State, a: &AppEntry, p: &Placed) -> TileItem {
         y: p.y,
         w,
         h,
-        count: count(ui, st, a.id.as_str(), a.badge),
         ..Default::default()
     };
-    if p.id == "messages" {
+    live(ui, st, &mut it);
+    it
+}
+
+/// What changes by itself: how much waits, and the last message
+fn live(ui: &AppWindow, st: &State, it: &mut TileItem) {
+    it.count = count(ui, st, it.id.as_str());
+    if it.id == "messages" {
+        (it.who, it.text) = Default::default();
         if let Some((number, m, _)) = st.store.threads().into_iter().find(|t| t.2 > 0) {
             it.who = st.store.contact_name(&number).unwrap_or(number).into();
             it.text = m.text.into();
         }
     }
-    it
+}
+
+/// A notification came or went: only the counts, no look at the installed
+/// apps (that reads files)
+pub fn push_live(ui: &AppWindow, st: &State) {
+    if !ui.global::<Tiles>().get_on() {
+        return;
+    }
+    let rows = ITEMS.with(|m| {
+        m.iter()
+            .map(|mut it| {
+                live(ui, st, &mut it);
+                it
+            })
+            .collect()
+    });
+    show(ui, rows);
 }
 
 /// The model on the screen: the same tiles in the same order change in place
@@ -189,8 +213,7 @@ fn show_places(ui: &AppWindow) {
     show(ui, rows);
 }
 
-/// What the tiles show, from the state: after every change of the apps, the
-/// badges and the notifications
+/// All tiles, from the state: after every change of the apps and their badges
 pub fn push(ui: &AppWindow, st: &State) {
     if !ui.global::<Tiles>().get_on() {
         return;
@@ -238,9 +261,14 @@ fn save(st: &mut State) {
     });
     let mut l = tiles::order(&placed);
     l.extend(list(st).into_iter().filter(|t| !placed.iter().any(|p| p.id == t.id)));
+    // an app that is away for now (Android still starting) finds its place
+    // again if nothing else took it
+    let mut all = placed;
+    let away: Vec<Placed> = places(st, cols).into_iter().filter(|o| l.iter().any(|t| t.id == o.id) && !all.iter().any(|p| p.id == o.id)).collect();
+    all.extend(away);
     let p = &mut st.store.data.prefs;
     p.insert("tiles_list".into(), tiles::write_list(&l));
-    p.insert(format!("tiles_pos_{cols}"), tiles::write_places(&placed));
+    p.insert(format!("tiles_pos_{cols}"), tiles::write_places(&all));
     st.store.save();
 }
 
@@ -431,7 +459,7 @@ pub fn wire(ui: &AppWindow) {
             photos(&ui);
         }
     });
-    g.on_refresh(|| with_state(|ui, s| push(ui, s)));
+    g.on_refresh(|| with_state(|ui, s| push_live(ui, s)));
     g.on_at(|x, y| {
         BOARD.with(|b| {
             b.borrow()

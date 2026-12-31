@@ -2264,7 +2264,7 @@ pub fn push_toggles(ui: &AppWindow, st: &State) {
     s.set_torch_on(st.toggle_on("torcia"));
 }
 
-fn badge_for(st: &State, id: &str) -> i32 {
+pub(crate) fn badge_for(st: &State, id: &str) -> i32 {
     match id {
         "messages" => st.store.threads().iter().map(|t| t.2 as i32).sum(),
         "phone" => st.missed,
@@ -2645,7 +2645,7 @@ pub fn push_notifs(ui: &AppWindow, st: &State) {
     s.set_notif_latest(model(latest));
     s.set_notif_apps(model(apps.iter().map(|(a, _)| SharedString::from(a.as_str())).collect()));
     s.set_notif_icons(model(apps.into_iter().map(|(_, g)| g).collect()));
-    crate::ctl_tiles::push(ui, st);
+    crate::ctl_tiles::push_live(ui, st);
 }
 
 pub fn push_calendar(ui: &AppWindow, st: &State) {
