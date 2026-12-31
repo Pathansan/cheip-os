@@ -2,7 +2,7 @@
 // (TextInputInterface.text-input-focused) and sends key presses to the
 // window through Kbd.key, handled in Rust with dispatch_event.
 import { ListView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
+import { Theme, Typing } from "theme.slint";
 import { Icon, Icons } from "components.slint";
 
 export global Kbd {
@@ -47,6 +47,18 @@ export global Kbd {
     // waiting for the key they go with
     in-out property <bool> ctrl: false;
     in-out property <bool> alt: false;
+    // The words for the letters typed so far (words.rs), the best first: they
+    // take the place of the edit bar from the first letter on, until its
+    // arrow is tapped or the keyboard closes
+    in-out property <[string]> words;
+    in-out property <bool> typing: false;
+    callback pick-word(string);
+    // the cursor may be somewhere else now
+    callback moved();
+    // Settings > Keyboard
+    in-out property <bool> suggest: true;
+    in-out property <bool> learn: true;
+    callback forget-words();
     // one of those keys goes down (true) or comes up
     callback pc-key(string, bool);
 }
@@ -70,6 +82,27 @@ component EditKey inherits Rectangle {
     et := TouchArea {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
         clicked => { root.tap(); }
+    }
+}
+
+// A word to tap; the best one in the middle, on a lighter ground
+component WordKey inherits Rectangle {
+    in property <int> n;
+    property <string> word: Kbd.words.length > root.n ? Kbd.words[root.n] : "";
+    horizontal-stretch: 1;
+    min-width: 0px; preferred-width: 0px;
+    border-radius: self.height / 2;
+    background: root.word == "" ? transparent : wt.pressed ? Theme.primary-container : root.n == 0 ? Theme.container-high : transparent;
+    Text {
+        x: 6px; width: parent.width - 12px; text: root.word; overflow: elide;
+        color: wt.pressed ? Theme.on-primary-container : Theme.on-surface;
+        font-family: Theme.body; font-size: 16px; font-weight: root.n == 0 ? 600 : 500;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    wt := TouchArea {
+        enabled: root.word != "";
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
+        clicked => { Kbd.pick-word(root.word); Kbd.shift = false; }
     }
 }
 
@@ -274,9 +307,10 @@ export component Keyboard inherits Rectangle {
     in property <bool> compact: false;
     // on the screen: the next time it opens with the letters
     in property <bool> open: true;
-    changed open => { if (!self.open) { Kbd.emoji-open = false; } }
+    changed open => { Kbd.moved(); Kbd.typing = false; if (!self.open) { Kbd.emoji-open = false; Typing.secret = false; } }
     property <int> cols: max(6, floor(root.width / 46px));
     changed cols => { if (Kbd.emoji-open) { Kbd.emoji-show(Kbd.emoji-group, self.cols); } }
+    property <bool> words-on: Kbd.typing && Kbd.suggest && !Kbd.emoji-open && !Kbd.clip-open && !Kbd.selecting && !(Kbd.pc && Kbd.pc-able);
     property <length> bar-h: root.compact ? 32px : 40px;
     // the chosen height; sideways there is room for a little more only
     property <length> key-h: root.compact ? 34px * min(Kbd.size, 115) / 100 : 50px * Kbd.size / 100;
@@ -293,7 +327,15 @@ export component Keyboard inherits Rectangle {
 
         // Edit bar, like Gboard's: icons only when they can act. Select all,
         // then Cut and Copy; Paste and the clipboard once something is copied
-        if !Kbd.emoji-open: HorizontalLayout {
+        if root.words-on: HorizontalLayout {
+            height: root.bar-h;
+            spacing: 4px;
+            EditKey { icon: Icons.chevron; tap => { Kbd.typing = false; } }
+            WordKey { n: 1; }
+            WordKey { n: 0; }
+            WordKey { n: 2; }
+        }
+        if !Kbd.emoji-open && !root.words-on: HorizontalLayout {
             height: root.bar-h;
             spacing: 4px;
             property <bool> pc: Kbd.pc && Kbd.pc-able;

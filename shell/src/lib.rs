@@ -79,6 +79,7 @@ pub mod yuvgl;
 pub mod yuvcpu;
 pub mod i18n;
 pub mod emoji;
+pub mod words;
 pub mod perf;
 pub mod perms;
 pub mod store;

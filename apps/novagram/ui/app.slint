@@ -2,7 +2,7 @@
 // text, amber accent, italic titles), not the system theme: it is the same
 // app people know on Android.
 import { Ph } from "phosphor.slint";
-import { Theme } from "../../../shell/ui/theme.slint";
+import { Theme, Typing } from "../../../shell/ui/theme.slint";
 import { Icons } from "../../../shell/ui/icons.slint";
 import { CheipLoader } from "../../../shell/ui/components.slint";
 
@@ -313,6 +313,7 @@ component Input inherits Rectangle {
         color: root.secret ? transparent : Ink.cream; font-family: Ink.body; font-size: 16px; vertical-alignment: center;
         single-line: true; input-type: root.secret ? InputType.text : root.kind;
         selection-background-color: Ink.amber.with-alpha(0.4);
+        changed has-focus => { if (self.has-focus) { Typing.secret = root.secret; } }
         accepted => { root.accepted(self.text); }
     }
     if root.secret: Rectangle {

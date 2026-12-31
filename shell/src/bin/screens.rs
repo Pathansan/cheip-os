@@ -1371,6 +1371,14 @@ fn main() {
         shell.set_wl_kb(true);
         ctx.advance(500);
         ctx.shot("chrome-keyboard");
+        // a word being typed, its suggestions in place of the edit bar
+        for c in ["T", "o", "m", "o", "r", "r"] {
+            ui.global::<cheip_shell::Kbd>().invoke_key(c.into());
+        }
+        cheip_shell::words::show(&ui);
+        ctx.advance(500);
+        ctx.shot("chrome-keyboard-words");
+        ui.global::<cheip_shell::Kbd>().set_typing(false);
         // the emoji: the first page (nothing used yet: the faces), the flags,
         // and one in ordinary text, as in a message that came in
         let kbd = ui.global::<cheip_shell::Kbd>();

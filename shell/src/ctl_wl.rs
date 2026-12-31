@@ -498,6 +498,9 @@ pub fn start(ui: &AppWindow) {
         if kind != 3 && crate::gamepad::touch(kind, slot, x, y) {
             return true;
         }
+        if kind == 0 {
+            crate::words::touched(y);
+        }
         touch_hook(kind, slot, x, y, time);
         false
     });
@@ -555,6 +558,7 @@ pub fn start(ui: &AppWindow) {
         KB_TOP.with(|k| k.set(y));
         #[cfg(feature = "device")]
         i_slint_backend_linuxkms::set_kb_top(y);
+        crate::words::kb_top(y);
     });
     ui.global::<crate::Kbd>().on_pc_key(|k, down| {
         if let Some(ui) = crate::controller::ui_handle() {

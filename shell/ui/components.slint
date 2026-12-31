@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, Typing } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Shapes } from "shapes.slint";
 import { Sys, AppEntry, Style, Shell, AppOpts, DetoxG } from "data.slint";
@@ -439,6 +439,7 @@ export component Field inherits Rectangle {
         // hidden password: text drawn transparent, the dots above stand in for it
         color: root.secret && !root.reveal ? transparent : Theme.on-surface;
         selection-background-color: Theme.primary.with-alpha(0.35);
+        changed has-focus => { if (self.has-focus) { Typing.secret = root.secret; } }
         accepted => { root.accepted(self.text); }
         edited => { root.edited(self.text); }
       }

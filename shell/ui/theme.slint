@@ -83,3 +83,9 @@ export global Theme {
     out property <duration> fast: self.lite ? 120ms : 160ms;
     out property <duration> spatial: self.lite ? 260ms : 340ms;
 }
+
+// The field that has the focus hides what is typed: no suggestions, nothing
+// learned. Here because the apps know this file and not the keyboard's
+export global Typing {
+    in-out property <bool> secret: false;
+}

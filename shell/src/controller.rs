@@ -3044,6 +3044,8 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
         "kbd_size" => ui.global::<Kbd>().set_size(v.clamp(80, 140)),
         "vibrate_ring" => s.set_vibrate_on_ring(v != 0),
         "kbd_preview" => ui.global::<Kbd>().set_preview(v != 0),
+        "kbd_suggest" => ui.global::<Kbd>().set_suggest(v != 0),
+        "kbd_learn" => ui.global::<Kbd>().set_learn(v != 0),
         "boost" => s.set_boost(v != 0),
         "saver_auto" => s.set_saver_auto(v),
         "standby_clean" => s.set_standby_clean(v != 0),
@@ -3422,6 +3424,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         let w = ui.as_weak();
         ui.global::<Sys>().on_try_tick(|| crate::feedback::vibrate(7));
         crate::emoji::wire(ui);
+        crate::words::wire(ui);
         crate::gamepad::wire(ui);
         #[cfg(feature = "native")]
         crate::ctl_ps2::wire(ui);
@@ -3465,6 +3468,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         // the selection; the backend keeps the clipboard)
         let w = ui.as_weak();
         ui.global::<Kbd>().on_edit(move |k| {
+            crate::words::moved();
             if let Some(ui) = w.upgrade() {
                 // an outside app (browser page, Android): Ctrl + the key there
                 #[cfg(feature = "native")]
@@ -3492,13 +3496,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         let w = ui.as_weak();
         ui.global::<Kbd>().on_key(move |t| {
             if let Some(ui) = w.upgrade() {
-                #[cfg(feature = "native")]
-                if crate::ctl_wl::key(&ui, t.as_str()) {
-                    return;
+                if !crate::words::before(&ui, &t) {
+                    type_key(&ui, &t);
+                    crate::words::after(&ui, &t);
                 }
-                use slint::platform::WindowEvent;
-                ui.window().dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
-                ui.window().dispatch_event(WindowEvent::KeyReleased { text: t });
             }
         });
     }
@@ -4907,6 +4908,17 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
 
 thread_local! {
     static CLIPS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A key of the on-screen keyboard, for the field that has the focus
+pub fn type_key(ui: &AppWindow, t: &slint::SharedString) {
+    #[cfg(feature = "native")]
+    if crate::ctl_wl::key(ui, t.as_str()) {
+        return;
+    }
+    use slint::platform::WindowEvent;
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: t.clone() });
 }
 
 /// The newest text of the keyboard's clipboard

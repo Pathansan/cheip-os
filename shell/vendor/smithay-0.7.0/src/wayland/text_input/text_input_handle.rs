@@ -258,6 +258,15 @@ where
             }
             zwp_text_input_v3::Request::Commit => {
                 let mut new_state = mem::take(pending_state);
+                // Cheip OS: a password field, for the shell's own keyboard. A
+                // field that says nothing about itself is an ordinary one
+                if new_state.enable == Some(true) || new_state.content_type.is_some() {
+                    let secret = new_state.content_type.is_some_and(|(hint, purpose)| {
+                        matches!(purpose, ContentPurpose::Password | ContentPurpose::Pin)
+                            || hint.intersects(ContentHint::HiddenText | ContentHint::SensitiveData)
+                    });
+                    SECRET_FIELD.store(secret, std::sync::atomic::Ordering::Relaxed);
+                }
                 let _ = pending_state;
                 let active_text_input_id = &mut guard.active_text_input_id;
 
@@ -357,6 +366,9 @@ struct Instance {
     serial: u32,
     pending_state: TextInputState,
 }
+
+/// Cheip OS: the field that last asked for text is a password
+pub static SECRET_FIELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Debug, Default)]
 struct TextInputState {

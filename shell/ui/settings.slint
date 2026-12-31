@@ -295,6 +295,8 @@ export component SettingsApp inherits Rectangle {
     property <length> lw: min(400px, root.width * 0.46);
     // the finger is on the keyboard height slider
     property <bool> kbd-sizing: false;
+    // the learned words were just forgotten
+    property <bool> forgot: false;
     property <length> pane-x: root.wide ? root.lw : 0px;
     property <length> pane-w: root.wide ? root.width - root.lw : root.width;
 
@@ -573,6 +575,10 @@ export component SettingsApp inherits Rectangle {
         Header { text: @tr("Typing"); }
         SwitchItem { first: true; label: @tr("Vibrate on keypress"); detail: @tr("A light tick on every key"); on: Sys.kbd-vibrate; toggled(v) => { Sys.pref("kbd_vibrate", v ? 1 : 0); } }
         SwitchItem { last: true; label: @tr("Popup on keypress"); detail: @tr("Show the letter above your finger"); on: Kbd.preview; toggled(v) => { Sys.pref("kbd_preview", v ? 1 : 0); } }
+        Header { text: @tr("Suggestions"); }
+        SwitchItem { first: true; last: !Kbd.suggest; label: @tr("Word suggestions"); detail: @tr("Above the keys while you type, tap one to use it"); on: Kbd.suggest; toggled(v) => { Sys.pref("kbd_suggest", v ? 1 : 0); } }
+        if Kbd.suggest: SwitchItem { label: @tr("Learn new words"); detail: @tr("From messages, notes, mail and calendar. They stay on this phone"); on: Kbd.learn; toggled(v) => { Sys.pref("kbd_learn", v ? 1 : 0); } }
+        if Kbd.suggest: MainRow { last: true; icon: Icons.trash-f; hue: 1; label: @tr("Forget learned words"); detail: root.forgot ? @tr("Forgotten") : @tr("Starts again from the usual words"); clicked => { Kbd.forget-words(); root.forgot = true; } }
     }
 
     if root.live == "display": Page {
