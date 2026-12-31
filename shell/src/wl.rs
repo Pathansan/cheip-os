@@ -2204,9 +2204,17 @@ impl State {
                 // the keyboard takes height only: a new width is the phone
                 // turned, where a window may fit in another way
                 let turned = w != self.size.0;
+                let before = self.visible();
                 self.full = if turned { (w, h) } else { (w, h.max(self.full.1)) };
                 self.size = (w, h);
                 self.size_all(turned);
+                // the keyboard is gone and the second app is back: the shell
+                // dropped its picture, and the half stayed black
+                for id in self.visible() {
+                    if !before.contains(&id) {
+                        self.send_anew(id);
+                    }
+                }
             }
             ToWl::Split(to) => {
                 let to = to.filter(|(id, _, _)| self.wins.iter().any(|w| w.id == *id));
