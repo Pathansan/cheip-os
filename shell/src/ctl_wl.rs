@@ -2654,6 +2654,20 @@ pub fn screen(ui: &AppWindow, on: bool) {
             if let Some(id) = WL.with(|w| w.borrow().windows.get(&app).copied()) {
                 WL.with(|w| w.borrow_mut().shown = Some(id));
                 send(ToWl::Show(Some(id)));
+            } else if WL.with(|w| w.borrow().pending.is_none()) {
+                // closed while the screen was dark (standby does that after a
+                // minute): its last picture stayed and answered no touch
+                slint::Timer::single_shot(std::time::Duration::ZERO, || {
+                    let Some(ui) = crate::controller::ui_handle() else { return };
+                    let g = ui.global::<Shell>();
+                    let gone = WL.with(|w| {
+                        let w = w.borrow();
+                        w.shown.is_none() && w.pending.is_none() && !w.windows.contains_key(g.get_app_id().as_str())
+                    });
+                    if gone && g.get_wl_app() && g.get_app_open() {
+                        g.invoke_close_app();
+                    }
+                });
             }
         }
     } else if shown.is_some() {
