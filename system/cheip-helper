@@ -472,9 +472,21 @@ case "${1:-}" in
 				# GPU start watched: not up in 10 minutes, back to the CPU
 				if [ ! -e /var/lib/cheip/android-soft ]; then
 					(
-						i=0
+						# only a container that ran all that time says something:
+						# one that was stopped (idle, shell restart, update) put
+						# Android on the CPU for good, and a sleeping one can't answer
+						# (it starts with the first app, not here)
+						i=0; lx=; w=0
 						while [ $i -lt 120 ]; do
-							sleep 5; i=$((i+1))
+							sleep 5
+							now=$(pidof lxc-start) || now=
+							if [ -z "$lx" ]; then
+								w=$((w+1)); [ $w -lt 120 ] || exit 0
+								lx=$now; continue
+							fi
+							[ "$now" = "$lx" ] || exit 0
+							case "$(timeout 5 lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" in FROZEN) continue ;; esac
+							i=$((i+1))
 							[ "$(timeout 8 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n ')" = 1 ] && exit 0
 						done
 						echo "$(date) android: no boot on the GPU, back to SwiftShader" >> /var/log/cheip-android.txt
