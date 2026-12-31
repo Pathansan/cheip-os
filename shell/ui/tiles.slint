@@ -398,7 +398,7 @@ export component TilesHome inherits Rectangle {
             }
 
             // the chosen tile: off the page, or another size
-            if root.editing && root.sel >= 0 && !root.dragging: Rectangle {
+            if root.editing && root.sel >= 0 && !root.dragging: chosen := Rectangle {
                 property <TileItem> t: Tiles.items[root.sel];
                 property <length> right: root.margin + (self.t.x + self.t.w) * root.step - root.gap;
                 property <length> topy: root.margin + self.t.y * root.step;
@@ -414,7 +414,7 @@ export component TilesHome inherits Rectangle {
                     x: min(root.uw - 40px, parent.right - 26px); y: max(parent.topy + 30px, parent.bottomy - 26px); width: 40px; height: 40px; border-radius: 20px;
                     background: ra.pressed ? Theme.inverse-surface.with-alpha(0.8) : Theme.inverse-surface;
                     // towards what the next size does: right, right and down, back up
-                    Icon { d: Icons.fwd; size: 22px; tint: Theme.inverse-on-surface; transform-rotation: parent.parent.t.size == 1 ? 0deg : parent.parent.t.size == 2 ? 90deg : parent.parent.t.size == 3 ? 225deg : 45deg; }
+                    Icon { d: Icons.fwd; size: 22px; tint: Theme.inverse-on-surface; transform-rotation: chosen.t.size == 1 ? 0deg : chosen.t.size == 2 ? 90deg : chosen.t.size == 3 ? 225deg : 45deg; }
                     ra := TouchArea { clicked => { Shell.haptic(); Tiles.resize(root.sel); } }
                 }
             }
