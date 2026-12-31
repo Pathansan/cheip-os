@@ -103,6 +103,12 @@ pub mod games;
 pub mod gamepad;
 #[cfg(feature = "native")]
 pub mod ctl_ps2;
+#[cfg(feature = "native")]
+pub mod ps2_lib;
+#[cfg(feature = "native")]
+pub mod ps2_pad;
+#[cfg(feature = "native")]
+pub mod ps2_set;
 pub mod ctl_games;
 /// The hotspot and USB tethering (Settings > Network)
 #[cfg(feature = "native")]

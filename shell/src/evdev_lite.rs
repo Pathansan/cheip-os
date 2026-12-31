@@ -78,6 +78,44 @@ pub fn enumerate() -> Vec<Device> {
 }
 
 impl Device {
+    pub fn open(p: &std::path::Path) -> Option<Device> {
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_CLOEXEC).open(p).ok()?;
+        Some(Device { file })
+    }
+
+    pub fn fd(&self) -> i32 {
+        self.file.as_raw_fd()
+    }
+
+    /// Nobody else gets its events until it is closed (EVIOCGRAB)
+    pub fn grab(&self) {
+        unsafe { libc::ioctl(self.fd(), ioc(1, 0x90, 4) as _, 1 as libc::c_int) };
+    }
+
+    /// Of all its events only this key is read here (EVIOCSMASK): a game's
+    /// sticks do not wake us
+    pub fn only_key(&self, code: u16) {
+        #[repr(C)]
+        struct Mask {
+            kind: u32,
+            size: u32,
+            codes: u64,
+        }
+        let mut keys = [0u8; 96];
+        keys[code as usize / 8] = 1 << (code % 8);
+        for (kind, bits) in [(EV_KEY, &keys[..]), (EV_ABS, &[0u8; 8][..])] {
+            let m = Mask { kind: kind as u32, size: bits.len() as u32, codes: bits.as_ptr() as usize as u64 };
+            unsafe { libc::ioctl(self.fd(), ioc(1, 0x93, std::mem::size_of::<Mask>()) as _, &m) };
+        }
+    }
+
+    /// The lowest and the highest value of an axis (EVIOCGABS)
+    pub fn range(&self, axis: u16) -> Option<(i32, i32)> {
+        let mut a = [0i32; 6];
+        let n = unsafe { libc::ioctl(self.fd(), ioc(2, 0x40 + axis as u32, 24) as _, a.as_mut_ptr()) };
+        (n >= 0 && a[2] > a[1]).then_some((a[1], a[2]))
+    }
+
     fn bits(&self, ev: u16) -> Vec<u8> {
         let mut buf = vec![0u8; 96];
         // EVIOCGBIT(ev, len)

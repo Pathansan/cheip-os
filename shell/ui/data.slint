@@ -959,38 +959,6 @@ export global Radio {
     callback play-episode(int);
 }
 
-export struct Ps2Game { title: string, sub: string, letter: string, saved: string }
-export struct Ps2Slot { slot: int, used: bool, when: string }
-// PlayStation 2 (ARMSX2): its games, settings and the menu over a game
-export global Ps2 {
-    in-out property <int> tab: 0;
-    in property <[Ps2Game]> games;
-    in-out property <bool> loading: false;
-    // the game tapped, -1 none
-    in-out property <int> chosen: -1;
-    in property <[string]> bios;
-    in-out property <int> bios-now: 0;
-    in property <int> scale;
-    in property <int> aspect;
-    in property <int> draw;
-    in property <int> skip;
-    in property <bool> fps;
-    in property <bool> speed;
-    // a game runs, its name, its menu is open (and the game waits)
-    in-out property <bool> playing: false;
-    in property <string> now;
-    in-out property <bool> menu: false;
-    in property <[Ps2Slot]> slots;
-    callback refresh();
-    callback play(int, bool);
-    callback open-menu();
-    callback resume();
-    callback quit();
-    callback save(int);
-    callback load(int);
-    callback pick-bios(int);
-    callback set(string, int);
-}
 
 export struct WebTab { title: string, url: string, host: string }
 // Cheip Web: the native bar, tabs and menu over the page engine

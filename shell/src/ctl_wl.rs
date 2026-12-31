@@ -576,6 +576,11 @@ fn send(m: ToWl) {
     });
 }
 
+/// A key of a computer's keyboard for the app on the screen
+pub fn press(code: u32) {
+    send(ToWl::Key(code));
+}
+
 fn send_shown(f: impl FnOnce(u32) -> ToWl) {
     let id = WL.with(|w| w.borrow().shown);
     if let Some(id) = id {
@@ -1181,7 +1186,8 @@ pub fn standby_leave() {
         (g.get_app_open() && g.get_wl_app()).then(|| g.get_app_id().to_string())
     });
     for a in paused {
-        if shown_app.as_deref() == Some(a.as_str()) {
+        // (a PlayStation 2 game waits on behind its open menu)
+        if shown_app.as_deref() == Some(a.as_str()) && !crate::ctl_ps2::waits(&a) {
             pause_app(&a, false);
         }
     }

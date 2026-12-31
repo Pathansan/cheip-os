@@ -1,188 +1,494 @@
-// PlayStation 2 (ARMSX2) as an app for the phone: the games, the settings,
+// PlayStation 2 (ARMSX2) as an app for the phone, laid out like the emulator's
+// own phone version: the library, the settings in groups, the files it keeps,
 // and the menu over a game. Logic in shell/src/ctl_ps2.rs
 import { Theme } from "theme.slint";
-import { Ps2, Ps2Game } from "data.slint";
-import { Icon, Icons, StatusBar, RoundButton, PillButton, Switch, Segmented, NavBar, EmptyState, BottomSheet, CheipLoader } from "components.slint";
+import { Shell } from "data.slint";
+import { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
+import { Icon, Icons, StatusBar, RoundButton, PillButton, Switch, Segmented, Slider, Field, NavBar, EmptyState, BottomSheet, CheipLoader } from "components.slint";
+
+global Sign {
+    pure public function of(n: string) -> string {
+        return n == "play" ? Icons.play-f : n == "fast" ? Icons.next-f : n == "close" ? Icons.stop-f : n == "again" ? Icons.restart-f
+            : n == "photo" ? Icons.camera-f : n == "disc" ? Icons.disk-f : n == "save" ? Icons.download-f : n == "load" ? Icons.history-f
+            : n == "gear" ? Icons.gear-f : n == "card" ? Icons.sd-f : n == "chip" ? Icons.chip-f : n == "cheat" ? Icons.star-f
+            : n == "hide" ? Icons.visibility : n == "trash" ? Icons.trash-f : n == "info" ? Icons.info-f : n == "edit" ? Icons.edit-f
+            : n == "picture" ? Icons.picture-f : n == "speed" ? Icons.bolt-f : n == "sound" ? Icons.speaker-f : n == "pad" ? Icons.gesture-f
+            : n == "fix" ? Icons.tune-f : n == "text" ? Icons.text-f : n == "menu" ? Icons.dashboard-f : n == "slow" ? Icons.hourglass-f
+            : n == "plus" ? Icons.plus : n == "refresh" ? Icons.refresh : n == "sort" ? Icons.tune : n == "globe" ? Icons.globe-f
+            : n == "folder" ? Icons.folder-f : n == "back" ? Icons.back : "";
+    }
+}
+
+component Line inherits Text {
+    color: Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide;
+}
+
+component Faint inherits Text {
+    color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
+}
+
+// ---- the box of a game ----
+
+component Box inherits Rectangle {
+    in property <Ps2Game> game;
+    in property <int> n;
+    in property <bool> tiny: false;
+    border-radius: root.tiny ? 8px : 14px; clip: true;
+    property <int> tone: mod(root.n, 3);
+    background: root.tone == 0 ? Theme.primary-container : root.tone == 1 ? Theme.secondary-container : Theme.tertiary-container;
+    property <color> ink: root.tone == 0 ? Theme.on-primary-container : root.tone == 1 ? Theme.on-secondary-container : Theme.on-tertiary-container;
+    if root.game.has-cover: Image { width: parent.width; height: parent.height; source: root.game.cover; image-fit: cover; }
+    if !root.game.has-cover && root.tiny: Text { text: root.game.letter; font-family: Theme.display; font-size: 22px; font-weight: 700; color: root.ink; }
+    if !root.game.has-cover && !root.tiny: VerticalLayout {
+        padding: 8px; alignment: center; spacing: 6px;
+        Text { text: root.game.title; color: root.ink; font-family: Theme.display; font-size: 14px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; max-height: 92px; overflow: elide; }
+        Text { text: root.game.serial; visible: self.text != ""; color: root.ink; opacity: 0.7; font-family: Theme.body; font-size: 10px; horizontal-alignment: center; }
+    }
+}
+
+component Touch inherits TouchArea {
+    callback tapped();
+    callback held();
+    property <bool> long: false;
+    pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.long = false; } }
+    clicked => { if (!root.long) { root.tapped(); } }
+    Timer { interval: 480ms; running: root.pressed && !root.long; triggered => { root.long = true; Shell.haptic(); root.held(); } }
+}
 
 component GameCard inherits Rectangle {
     in property <Ps2Game> game;
     in property <int> n;
-    callback clicked();
-    border-radius: 24px; clip: true;
-    background: ta.pressed ? Theme.container-highest : Theme.container-high;
-    // no picture of the box yet: its letter, on one of the theme's three tones
-    Rectangle {
-        y: 0; height: parent.height - 68px;
-        background: mod(root.n, 3) == 0 ? Theme.primary-container : mod(root.n, 3) == 1 ? Theme.secondary-container : Theme.tertiary-container;
-        Text {
-            text: root.game.letter; font-family: Theme.display; font-size: 56px; font-weight: 700;
-            color: mod(root.n, 3) == 0 ? Theme.on-primary-container : mod(root.n, 3) == 1 ? Theme.on-secondary-container : Theme.on-tertiary-container;
+    in property <bool> ring;
+    in property <bool> name: true;
+    property <length> foot: root.name ? 24px : 0px;
+    property <int> gid: root.game.id;
+    init => { Ps2.want(root.game.id); }
+    changed gid => { Ps2.want(root.gid); }
+    box := Box {
+        x: 0; y: 0; width: parent.width; height: parent.height - root.foot;
+        game: root.game; n: root.n; opacity: ta.pressed ? 0.75 : 1;
+    }
+    if root.game.saved != "": Rectangle {
+        x: parent.width - 28px; y: 6px; width: 22px; height: 22px; border-radius: 11px; background: Theme.primary;
+        Icon { d: Icons.history-f; size: 14px; tint: Theme.on-primary; }
+    }
+    if root.name: Text {
+        x: 2px; y: parent.height - 20px; width: parent.width - 4px; text: root.game.title; overflow: elide;
+        color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600;
+    }
+    // two rings: one of them is seen on any cover
+    if root.ring: Rectangle { x: -4px; y: -4px; width: box.width + 8px; height: box.height + 8px; border-radius: 18px; border-width: 4px; border-color: Theme.on-surface; }
+    if root.ring: Rectangle { x: -2px; y: -2px; width: box.width + 4px; height: box.height + 4px; border-radius: 16px; border-width: 2px; border-color: Theme.primary; }
+    ta := Touch { tapped => { Ps2.tap-game(root.game.id); } held => { Ps2.hold-game(root.game.id); } }
+}
+
+component GameLine inherits Rectangle {
+    in property <Ps2Game> game;
+    in property <int> n;
+    in property <bool> ring;
+    property <int> gid: root.game.id;
+    init => { Ps2.want(root.game.id); }
+    changed gid => { Ps2.want(root.gid); }
+    border-radius: 16px; background: ta.pressed ? Theme.container-highest : Theme.container;
+    border-width: root.ring ? 3px : 0px; border-color: Theme.primary;
+    Box { x: 8px; y: 8px; width: 48px; height: 66px; tiny: true; game: root.game; n: root.n; }
+    VerticalLayout {
+        x: 68px; width: parent.width - 116px; height: parent.height; alignment: center; spacing: 3px;
+        Line { text: root.game.title; font-weight: 600; }
+        Faint { text: root.game.sub; }
+        if root.game.saved != "" || root.game.played != "": Faint {
+            text: root.game.saved == "" ? root.game.played : root.game.played == "" ? @tr("Saved {}", root.game.saved) : root.game.played + "  ·  " + @tr("Saved {}", root.game.saved);
+            color: Theme.primary;
         }
     }
-    Text { x: 14px; y: parent.height - 58px; width: parent.width - 28px; text: root.game.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
-    Text { x: 14px; y: parent.height - 34px; width: parent.width - 28px; text: root.game.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := Touch { tapped => { Ps2.tap-game(root.game.id); } held => { Ps2.hold-game(root.game.id); } }
+    RoundButton { x: parent.width - 46px; icon: Icons.more; clicked => { Ps2.hold-game(root.game.id); } }
 }
 
-component Heading inherits Text {
-    height: 40px; vertical-alignment: bottom;
-    color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+// ---- rows ----
+
+component RowView inherits Rectangle {
+    in property <Ps2Row> r;
+    in property <bool> ring;
+    property <length> w: root.width - 32px;
+    property <bool> has-text: root.r.kind >= 1 && root.r.kind != 5;
+    property <length> left: root.r.icon != "" ? 40px : 0px;
+    // what stands at the right of the words
+    property <length> right: (root.r.kind == 1 ? 62px : root.r.kind == 4 ? (root.r.on ? 32px : root.r.value != "" ? min(val.preferred-width + 10px, root.w * 0.45) : 0px) : root.r.kind == 3 ? val.preferred-width + 10px : 0px)
+        + (root.r.mark ? 40px : 0px);
+    property <length> words: title.preferred-height + (root.r.sub != "" ? sub.preferred-height + 2px : 0px);
+    property <length> top: max(root.words + 24px, 56px);
+    property <color> ink: root.r.danger ? Theme.error : Theme.on-surface;
+    height: root.r.kind == 0 ? 42px : root.r.kind == 5 ? txt.preferred-height + 16px : root.r.kind == 2 ? root.top + 50px : root.r.kind == 3 ? root.top + 38px : root.r.kind == 6 ? 84px : root.top;
+    border-radius: 18px;
+    background: root.r.kind == 0 || root.r.kind == 5 ? transparent : ta.pressed ? Theme.container-highest : Theme.container;
+    border-width: root.ring ? 3px : 0px; border-color: Theme.primary;
+
+    if root.r.kind == 0: Text {
+        x: 6px; height: parent.height - 6px; width: parent.width - 12px; vertical-alignment: bottom; overflow: elide;
+        text: root.r.title; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+    }
+    txt := Text {
+        visible: root.r.kind == 5; x: 6px; y: 8px; width: parent.width - 12px;
+        text: root.r.kind == 5 ? root.r.title : ""; wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+    }
+    ta := TouchArea { enabled: root.r.kind == 1 || root.r.kind == 4 || root.r.kind == 6; clicked => { Shell.haptic(); Ps2.tap(root.r.id); } }
+    if root.r.icon != "" && root.has-text: Icon { x: 14px; y: (root.top - 24px) / 2; d: Sign.of(root.r.icon); size: 24px; tint: root.r.danger ? Theme.error : Theme.primary; }
+    title := Text {
+        visible: root.has-text && root.r.kind != 6; x: 16px + root.left; y: (root.top - root.words) / 2; width: root.w - root.left - root.right;
+        text: root.r.title; wrap: word-wrap; color: root.ink; font-family: Theme.body; font-size: 16px;
+    }
+    sub := Text {
+        visible: root.has-text && root.r.kind != 6 && root.r.sub != ""; x: title.x; y: title.y + title.preferred-height + 2px; width: title.width;
+        text: root.r.sub; wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
+    }
+    val := Text {
+        visible: root.r.kind == 3 || (root.r.kind == 4 && !root.r.on);
+        x: 16px + root.w - self.width - (root.r.mark ? 40px : 0px); height: root.top; width: min(self.preferred-width, root.r.kind == 4 ? root.w * 0.45 : root.w); overflow: elide;
+        text: root.r.kind == 3 && slide.live >= 0 ? Ps2.slide-text(root.r.id, slide.live) : root.r.kind == 3 || root.r.kind == 4 ? root.r.value : "";
+        vertical-alignment: center; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+    }
+    if root.r.kind == 4 && root.r.on: Icon { x: 16px + root.w - 24px - (root.r.mark ? 40px : 0px); y: (root.top - 24px) / 2; d: Icons.check; size: 24px; tint: Theme.primary; }
+    // back to what it was
+    if root.r.mark && root.r.kind >= 1 && root.r.kind <= 4: RoundButton {
+        x: 16px + root.w - 36px - (root.r.kind == 1 ? 60px : 0px); y: (root.top - 36px) / 2; size: 36px; icon-size: 20px; icon: Icons.replay; tint: Theme.primary;
+        clicked => { Ps2.reset(root.r.id); }
+    }
+    if root.r.kind == 1: Switch { x: 16px + root.w - self.width; y: (root.top - self.height) / 2; on: root.r.on; property <bool> truth: root.r.on; changed truth => { self.on = self.truth; } toggled(v) => { Ps2.switched(root.r.id, v); } }
+    if root.r.kind == 2: Segmented { x: 12px; y: root.top - 6px; width: parent.width - 24px; items: root.r.options; selected: root.r.sel; property <int> truth: root.r.sel; changed truth => { self.selected = self.truth; } picked(i) => { Ps2.picked(root.r.id, i); } }
+    slide := Rectangle {
+        // where the finger holds it; below 0: nobody does
+        property <float> live: -1;
+        visible: root.r.kind == 3; x: 16px; y: root.top - 12px; width: root.w; height: 44px;
+        if root.r.kind == 3: Slider {
+            width: parent.width; value: root.r.pos;
+            property <float> truth: root.r.pos;
+            changed truth => { self.value = self.truth; }
+            changed(v) => { slide.live = v; }
+            released(v) => { slide.live = -1; Ps2.slid(root.r.id, v); }
+        }
+    }
+    if root.r.kind == 6: Rectangle {
+        x: 10px; y: 10px; width: 85px; height: 64px; border-radius: 10px; clip: true; background: Theme.container-highest;
+        if root.r.has-picture: Image { width: parent.width; height: parent.height; source: root.r.picture; image-fit: cover; }
+        if !root.r.has-picture: Icon { d: root.r.on ? Icons.history-f : Icons.plus; size: 24px; tint: Theme.on-surface-variant; }
+    }
+    if root.r.kind == 6: VerticalLayout {
+        x: 107px; width: parent.width - 117px; height: parent.height; alignment: center; spacing: 6px;
+        Line { text: root.r.title + (root.r.sub != "" ? "  ·  " + root.r.sub : ""); font-size: 15px; font-weight: 600; }
+        HorizontalLayout {
+            height: 34px; spacing: 8px; alignment: start;
+            if root.r.value != "": PillButton { height: 34px; pad: 14px; active: !root.r.on; solid: root.r.on; label: root.r.value; clicked => { if (root.r.on) { Ps2.load(root.r.id); } else { Ps2.save(root.r.id); } } }
+            if root.r.on && root.r.mark: PillButton { height: 34px; pad: 14px; active: true; label: @tr("Save"); clicked => { Ps2.save(root.r.id); } }
+        }
+    }
 }
 
-component Label inherits Text {
-    height: 34px; vertical-alignment: center;
-    color: Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide;
+component Rows inherits Flickable {
+    in property <[Ps2Row]> rows;
+    in property <int> cur;
+    in property <bool> ring;
+    in property <length> side: 16px;
+    out property <length> wanted: list.preferred-height + 24px;
+    viewport-height: self.wanted;
+    list := VerticalLayout {
+        x: root.side; y: 0; width: root.width - 2 * root.side; spacing: 4px;
+        for r[i] in root.rows: v := RowView {
+            r: r; ring: root.ring && i == root.cur;
+            changed ring => {
+                if (self.ring) {
+                    if (v.y + root.viewport-y < 40px) { root.viewport-y = min(0px, 40px - v.y); }
+                    else if (v.y + v.height + root.viewport-y > root.height - 16px) { root.viewport-y = root.height - 16px - v.y - v.height; }
+                }
+            }
+        }
+    }
 }
 
-component SwitchRow inherits Rectangle {
-    in property <string> label;
+component Tag inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
     in property <bool> on;
-    callback toggled(bool);
-    height: 56px;
-    Text { x: 0; width: parent.width - 68px; text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; wrap: word-wrap; }
-    Switch { x: parent.width - self.width; on: root.on; toggled(v) => { root.toggled(v); } }
+    callback clicked();
+    height: 40px; width: t.preferred-width + (root.icon != "" ? 50px : 28px); border-radius: 14px;
+    background: root.on ? Theme.primary-container : ta.pressed ? Theme.container-highest : Theme.container;
+    border-width: root.on ? 1.5px : 0px; border-color: Theme.primary;
+    property <color> ink: root.on ? Theme.on-primary-container : Theme.on-surface-variant;
+    if root.icon != "": Icon { x: 12px; d: Sign.of(root.icon); size: 20px; tint: root.ink; }
+    t := Text { x: root.icon != "" ? 38px : 14px; text: root.text; color: root.ink; font-family: Theme.body; font-size: 14px; font-weight: root.on ? 700 : 500; }
+    ta := TouchArea { clicked => { Shell.haptic(); root.clicked(); } }
 }
 
-// What can be changed before a game and inside it
-component PictureSettings inherits VerticalLayout {
-    spacing: 4px;
-    Heading { text: @tr("Picture"); }
-    Label { text: @tr("Sharpness"); }
-    Segmented { items: [@tr("Original"), "2×", "3×"]; selected: Ps2.scale; picked(i) => { Ps2.set("scale", i); } }
-    Label { text: @tr("Shape"); }
-    Segmented { items: [@tr("Automatic"), @tr("Wide"), @tr("Fill")]; selected: Ps2.aspect; picked(i) => { Ps2.set("aspect", i); } }
-    Heading { text: @tr("Speed"); }
-    Label { text: @tr("Skip work when a game is slow"); }
-    Segmented { items: [@tr("Off"), @tr("A little"), @tr("More")]; selected: Ps2.skip; picked(i) => { Ps2.set("skip", i); } }
-    SwitchRow { label: @tr("Show pictures per second"); on: Ps2.fps; toggled(v) => { Ps2.set("fps", v ? 1 : 0); } }
-    SwitchRow { label: @tr("Show the speed of the game"); on: Ps2.speed; toggled(v) => { Ps2.set("speed", v ? 1 : 0); } }
+component Tags inherits Flickable {
+    in property <[string]> items;
+    in property <[string]> icons;
+    in property <int> selected;
+    callback picked(int);
+    height: 40px;
+    viewport-width: max(self.width, strip.preferred-width);
+    property <bool> ready: false;
+    Timer { interval: 20ms; running: !root.ready; triggered => { root.ready = true; } }
+    strip := HorizontalLayout {
+        x: 0; height: 40px; spacing: 6px; padding-left: 16px; padding-right: 16px; alignment: start;
+        for t[i] in root.items: g := Tag {
+            text: t; icon: i < root.icons.length ? root.icons[i] : ""; on: i == root.selected;
+            clicked => { root.picked(i); }
+            property <bool> here: g.on && root.ready;
+            changed here => {
+                if (self.here) {
+                    if (g.x + root.viewport-x < 16px) { root.viewport-x = min(0px, 16px - g.x); }
+                    else if (g.x + g.width + root.viewport-x > root.width - 16px) { root.viewport-x = root.width - 16px - g.x - g.width; }
+                }
+            }
+        }
+    }
+}
+
+// ---- the sheet from below ----
+
+component Sheet inherits Rectangle {
+    sheet := BottomSheet {
+        width: root.width; height: root.height;
+        property <length> head: 28px + max(Ps2.sheet-has-cover ? 84px : 0px, tt.preferred-height + (Ps2.sheet-text != "" ? ts.preferred-height + 6px : 0px)) + 12px;
+        sheet-height: min(root.height - 40px, self.head + rows.wanted);
+        open: Ps2.sheet;
+        closed => { Ps2.close-sheet(); }
+        property <length> left: Ps2.sheet-has-cover ? 92px : 24px;
+        if Ps2.sheet-has-cover: Rectangle {
+            x: 20px; y: 28px; width: 60px; height: 84px; border-radius: 10px; clip: true;
+            Image { width: parent.width; height: parent.height; source: Ps2.sheet-cover; image-fit: cover; }
+        }
+        tt := Text { x: sheet.left; y: 28px; width: sheet.width - sheet.left - 24px; text: Ps2.sheet-title; wrap: word-wrap; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
+        ts := Text { x: sheet.left; y: 28px + tt.preferred-height + 6px; width: tt.width; text: Ps2.sheet-text; wrap: word-wrap; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+        rows := Rows {
+            x: 0; y: sheet.head; width: sheet.width; height: sheet.panel-h - sheet.head;
+            rows: Ps2.sheet-rows; cur: Ps2.sheet-cur; ring: Ps2.ring && Ps2.sheet;
+        }
+    }
+}
+
+// ---- the library ----
+
+component Library inherits Rectangle {
+    // the keyboard is up sideways: only the field and what it finds
+    in property <bool> tight;
+    property <bool> has-games: Ps2.games.length > 0;
+    Text { visible: !root.tight; x: 20px; y: 32px; width: root.width - 220px; text: @tr("Library"); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 600; overflow: elide; }
+    Faint { visible: !root.tight; x: 20px; y: 64px; width: root.width - 220px; text: Ps2.loading ? @tr("Looking for games…") : @tr("{n} game" | "{n} games" % Ps2.total); }
+    if !root.tight: HorizontalLayout {
+        x: root.width - self.width - 8px; y: 34px; height: 44px; width: 176px;
+        RoundButton { icon: Icons.search; tint: Ps2.searching ? Theme.primary : Theme.on-surface-variant; clicked => { Ps2.searching = !Ps2.searching; if (!Ps2.searching) { Ps2.query = ""; Ps2.search(""); } } }
+        RoundButton { icon: Ps2.as-list ? Icons.dashboard : Icons.menu; clicked => { Ps2.flip-list(); } }
+        RoundButton { icon: Icons.refresh; clicked => { Ps2.refresh(); } }
+        RoundButton { icon: Icons.more; clicked => { Ps2.more(); } }
+    }
+    property <length> top: root.tight ? 90px : Ps2.searching ? 148px : 92px;
+    if Ps2.searching: find := Field {
+        x: 16px; y: root.top - 60px; width: root.width - 32px; placeholder: @tr("Search the games");
+        init => { find.text = Ps2.query; find.focus-it(); }
+        edited(t) => { Ps2.query = t; Ps2.search(t); }
+    }
+    area := Rectangle {
+        x: 0; y: root.top; width: root.width; height: root.height - root.top; clip: true;
+        if !root.has-games && Ps2.loading: CheipLoader { size: 64px; }
+        if !root.has-games && !Ps2.loading: EmptyState {
+            icon: Ps2.searching && Ps2.query != "" ? Icons.search : Icons.folder;
+            title: Ps2.query != "" ? @tr("Nothing found") : @tr("No games yet");
+            hint: Ps2.query != "" ? "" : @tr("Put the images of your own discs (.iso or .chd) in any folder of the storage, then refresh");
+        }
+        if root.has-games: flick := Flickable {
+            property <length> cell-min: Ps2.card-size == 0 ? 84px : Ps2.card-size == 1 ? 100px : 150px;
+            property <int> cols: Ps2.as-list ? (root.width > 560px ? 2 : 1) : max(2, floor((self.width - 20px) / (self.cell-min + 12px)));
+            property <length> cw: (self.width - 32px - (self.cols - 1) * 12px) / self.cols;
+            property <length> ch: Ps2.as-list ? 82px : self.cw / 0.72 + (Ps2.names ? 24px : 0px);
+            property <length> gap: Ps2.as-list ? 6px : 12px;
+            property <length> warn: Ps2.no-bios ? 84px : 0px;
+            property <bool> recents: Ps2.recent.length > 0 && Ps2.query == "";
+            property <length> grid-y: self.warn + (self.recents ? 218px : 0px) + 34px;
+            viewport-height: self.grid-y + ceil(Ps2.games.length / self.cols) * (self.ch + self.gap) + 16px;
+            init => { Ps2.cols = self.cols; }
+            changed cols => { Ps2.cols = self.cols; }
+            property <int> cur: Ps2.ring && !Ps2.sheet ? Ps2.cur : -1;
+            changed cur => {
+                if (self.cur < -1) { self.viewport-y = 0; }
+                if (self.cur >= 0) {
+                    let y = self.grid-y + floor(self.cur / self.cols) * (self.ch + self.gap);
+                    if (y + self.viewport-y < 8px) { self.viewport-y = min(0px, 40px - y); }
+                    else if (y + self.ch + self.viewport-y > self.height - 8px) { self.viewport-y = self.height - 8px - y - self.ch; }
+                }
+            }
+            if Ps2.no-bios: Rectangle {
+                x: 16px; y: 0; width: flick.width - 32px; height: 72px; border-radius: 20px; background: Theme.error-container;
+                Text { x: 18px; width: parent.width - 36px; text: @tr("Games need the BIOS of your own PS2. Put its .bin file in the storage, then refresh"); color: Theme.on-error-container; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+            }
+            if flick.recents: Text { x: 20px; y: flick.warn; height: 28px; vertical-alignment: center; text: @tr("Recently played"); color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            if flick.recents: strip := Flickable {
+                x: 0; y: flick.warn + 30px; width: flick.width; height: 184px;
+                viewport-width: Ps2.recent.length * 124px + 20px;
+                property <int> at: flick.cur < -1 ? -2 - flick.cur : -1;
+                changed at => { if (self.at >= 0) { self.viewport-x = clamp(self.width / 2 - 16px - self.at * 124px - 56px, min(0px, self.width - self.viewport-width), 0px); } }
+                for g[i] in Ps2.recent: GameCard { x: 16px + i * 124px; y: 6px; width: 112px; height: 176px; game: g; n: i; ring: i == strip.at; }
+            }
+            Text {
+                x: 20px; y: flick.grid-y - 34px; height: 28px; width: flick.width - 40px; vertical-alignment: center; overflow: elide;
+                text: @tr("All games") + "  ·  " + Ps2.order; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+            }
+            for g[i] in Ps2.games: cell := Rectangle {
+                x: 16px + mod(i, flick.cols) * (flick.cw + 12px); y: flick.grid-y + floor(i / flick.cols) * (flick.ch + flick.gap);
+                width: flick.cw; height: flick.ch;
+                // only what is near the screen is there
+                property <bool> near: self.y + self.height + flick.viewport-y > -240px && self.y + flick.viewport-y < flick.height + 240px;
+                if cell.near && !Ps2.as-list: GameCard { width: cell.width; height: cell.height; game: g; n: i; ring: i == flick.cur; name: Ps2.names; }
+                if cell.near && Ps2.as-list: GameLine { width: cell.width; height: cell.height; game: g; n: i; ring: i == flick.cur; }
+            }
+        }
+    }
+}
+
+// ---- a page of rows ----
+
+component Page inherits Rectangle {
+    in property <bool> tight;
+    property <bool> settings: Ps2.groups.length > 0;
+    property <bool> wide: root.settings && root.width >= 700px;
+    property <length> head-x: Ps2.has-back ? 56px : 20px;
+    property <length> top: (root.tight ? 30px : 88px) + (Ps2.scope >= 0 && !root.tight ? 52px : 0px) + (Ps2.searching ? 60px : 0px);
+    property <bool> tags: root.settings && !root.wide && !root.tight && !(Ps2.searching && Ps2.query != "");
+    if Ps2.has-back && !root.tight: RoundButton { x: 8px; y: 34px; icon: Icons.back; clicked => { Ps2.back(); } }
+    Text { visible: !root.tight; x: root.head-x; y: Ps2.about != "" ? 32px : 38px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.heading; color: Theme.on-surface; font-family: Theme.display; font-size: Ps2.has-back ? 22px : 26px; font-weight: 600; overflow: elide; }
+    if Ps2.about != "" && !root.tight: Faint { x: root.head-x; y: 62px; width: root.width - root.head-x - (root.settings ? 108px : 20px); text: Ps2.about; }
+    if root.settings && !root.tight: HorizontalLayout {
+        x: root.width - 96px; y: 34px; height: 44px; width: 88px;
+        RoundButton { icon: Icons.search; tint: Ps2.searching ? Theme.primary : Theme.on-surface-variant; clicked => { Ps2.searching = !Ps2.searching; Ps2.query = ""; Ps2.search(""); } }
+        RoundButton { icon: Icons.more; clicked => { Ps2.more(); } }
+    }
+    if Ps2.scope >= 0 && !root.tight: Segmented {
+        x: 16px; y: 84px; width: min(root.width - 32px, 420px); items: [@tr("All games"), @tr("This game")]; selected: Ps2.scope;
+        property <int> truth: Ps2.scope;
+        changed truth => { self.selected = self.truth; }
+        picked(i) => { Ps2.pick-scope(i); }
+    }
+    if Ps2.searching: find := Field {
+        x: 16px; y: root.top - 60px; width: root.width - 32px; placeholder: @tr("Search the settings");
+        init => { find.text = Ps2.query; find.focus-it(); }
+        edited(t) => { Ps2.query = t; Ps2.search(t); }
+    }
+    if root.tags: Tags {
+        x: 0; y: root.top - 4px; width: root.width; items: Ps2.groups; selected: Ps2.group;
+        picked(i) => { Ps2.pick-group(i); }
+    }
+    if root.wide: Flickable {
+        x: 16px; y: root.top; width: 200px; height: root.height - root.top; viewport-height: gl.preferred-height + 16px;
+        gl := VerticalLayout {
+            y: 0; width: parent.width; spacing: 4px;
+            for t[i] in Ps2.groups: Rectangle {
+                height: 48px; border-radius: 24px;
+                background: i == Ps2.group ? Theme.secondary-container : gt.pressed ? Theme.state-pressed : transparent;
+                Line { x: 18px; width: parent.width - 36px; text: t; font-size: 15px; font-weight: 600; color: i == Ps2.group ? Theme.on-secondary-container : Theme.on-surface-variant; }
+                gt := TouchArea { clicked => { Ps2.pick-group(i); } }
+            }
+        }
+    }
+    property <length> rows-x: root.wide ? 216px : 0px;
+    property <length> rows-y: root.top + (root.tags ? 44px : 0px);
+    // another group or page starts at its top
+    for key in [Ps2.heading + Ps2.group]: Rows {
+        x: root.rows-x; y: root.rows-y; width: root.width - root.rows-x; height: root.height - root.rows-y;
+        side: max(16px, (self.width - 640px) / 2);
+        rows: Ps2.rows; cur: Ps2.cur; ring: Ps2.ring && !Ps2.sheet;
+    }
+    if Ps2.rows.length == 0 && Ps2.searching && Ps2.query != "": EmptyState { x: 0; y: root.rows-y; width: root.width; height: root.height - root.rows-y; icon: Icons.search; title: @tr("Nothing found"); }
 }
 
 export component Ps2App inherits Rectangle {
     background: Theme.surface;
-    property <bool> land: root.width > root.height;
-    property <length> left: root.land ? 80px : 0px;
-    property <length> w: root.width - root.left;
-    property <length> h: root.height - (root.land ? 0px : 80px);
-    property <int> cols: max(root.land ? 3 : 2, floor(root.w / 190px));
-    property <length> cw: (root.w - 32px - (root.cols - 1) * 12px) / root.cols;
-    // sideways a whole card fits under the title
-    property <length> ch: min(root.cw * 0.8, max(96px, root.h - 180px)) + 68px;
-
-    Text {
-        x: root.left + 20px; y: 36px; width: root.w - 90px;
-        text: Ps2.tab == 0 ? "PlayStation 2" : @tr("Settings");
-        color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; overflow: elide;
-    }
-    if Ps2.tab == 0: RoundButton { x: root.width - 56px; y: 34px; icon: Icons.refresh; clicked => { Ps2.refresh(); } }
-
-    if Ps2.tab == 0: Rectangle {
-        x: root.left; y: 88px; width: root.w; height: root.h - 88px; clip: true;
-        if Ps2.games.length == 0 && Ps2.loading: CheipLoader { size: 64px; }
-        if Ps2.games.length == 0 && !Ps2.loading: EmptyState {
-            icon: Icons.folder; title: @tr("No games yet");
-            hint: @tr("Put your PS2 games (.iso or .chd) in any folder of the storage, then refresh");
-        }
-        if Ps2.games.length > 0: Flickable {
-            viewport-height: grid.y + grid.height + 16px;
-            if Ps2.bios.length == 0 && !Ps2.loading: Rectangle {
-                x: 16px; y: 0; width: parent.width - 32px; height: 72px; border-radius: 24px; background: Theme.error-container;
-                Text { x: 18px; width: parent.width - 36px; text: @tr("Games need the BIOS of your own PS2. Put its .bin file in the storage, then refresh"); color: Theme.on-error-container; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
-            }
-            grid := Rectangle {
-                y: Ps2.bios.length == 0 && !Ps2.loading ? 84px : 0px;
-                height: ceil(Ps2.games.length / root.cols) * (root.ch + 12px);
-                for g[i] in Ps2.games: GameCard {
-                    x: 16px + mod(i, root.cols) * (root.cw + 12px); y: floor(i / root.cols) * (root.ch + 12px);
-                    width: root.cw; height: root.ch;
-                    game: g; n: i;
-                    clicked => { Ps2.chosen = i; }
-                }
-            }
-        }
-    }
-
-    if Ps2.tab == 1: Flickable {
-        x: root.left; y: 88px; width: root.w; height: root.h - 88px;
-        viewport-height: page.preferred-height + 24px;
-        page := VerticalLayout {
-            x: 20px; y: 0; width: min(parent.width - 40px, 560px);
-            spacing: 4px;
-            PictureSettings { }
-            Label { text: @tr("Drawing"); }
-            Segmented { items: [@tr("Automatic"), "Vulkan", "OpenGL", @tr("Processor")]; selected: Ps2.draw; picked(i) => { Ps2.set("draw", i); } }
-            Heading { text: "BIOS"; }
-            if Ps2.bios.length == 0: Text { text: @tr("None found. Put the .bin file of your own PS2 in the storage"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
-            for b[i] in Ps2.bios: Rectangle {
-                height: 52px; border-radius: 16px;
-                background: i == Ps2.bios-now ? Theme.secondary-container : bt.pressed ? Theme.state-pressed : transparent;
-                Text { x: 16px; width: parent.width - 60px; text: b; color: i == Ps2.bios-now ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 15px; overflow: elide; }
-                if i == Ps2.bios-now: Icon { x: parent.width - 38px; d: Icons.check; size: 22px; tint: Theme.on-secondary-container; }
-                bt := TouchArea { clicked => { Ps2.pick-bios(i); } }
-            }
-        }
-    }
-
-    NavBar {
+    // (the keyboard takes half of the height: upright stays upright)
+    property <bool> land: root.width > root.height && root.width >= 480px;
+    property <bool> tight: root.height < 300px && Ps2.searching;
+    property <length> left: root.land && !root.tight ? 80px : 0px;
+    property <length> h: root.height - (root.land || root.tight ? 0px : 80px);
+    if Ps2.tab == 0: Library { x: root.left; y: 0; width: root.width - root.left; height: root.h; tight: root.tight; }
+    if Ps2.tab > 0: Page { tight: root.tight; x: root.left; y: 0; width: root.width - root.left; height: root.h; }
+    if !root.tight: NavBar {
         x: 0; y: root.land ? 0px : root.height - 80px;
         width: root.land ? 80px : root.width; height: root.land ? root.height : 80px;
         rail: root.land;
-        items: [{ label: @tr("Games"), icon: Icons.dashboard, icon-f: Icons.dashboard-f }, { label: @tr("Settings"), icon: Icons.gear, icon-f: Icons.gear-f }];
-        selected <=> Ps2.tab;
-        picked(i) => { Ps2.tab = i; }
+        items: [
+            { label: @tr("Games"), icon: Icons.dashboard, icon-f: Icons.dashboard-f },
+            { label: @tr("Settings"), icon: Icons.gear, icon-f: Icons.gear-f },
+            { label: @tr("Manage"), icon: Icons.sd, icon-f: Icons.sd-f }
+        ];
+        selected <=> Ps2.nav;
+        picked(i) => { Ps2.go(i); }
     }
     StatusBar { y: 0; width: parent.width; }
-
-    // a game was tapped
-    sheet := BottomSheet {
-        width: root.width; height: root.height;
-        sheet-height: 232px;
-        open: Ps2.chosen >= 0;
-        closed => { Ps2.chosen = -1; }
-        property <int> n: 0;
-        property <int> pick: Ps2.chosen;
-        // the last game stays written on it while it slides away
-        changed pick => { if (self.pick >= 0) { self.n = self.pick; } }
-        Text { x: 24px; y: 36px; width: sheet.width - 48px; text: Ps2.games[sheet.n].title; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; overflow: elide; }
-        Text { x: 24px; y: 72px; width: sheet.width - 48px; text: Ps2.games[sheet.n].saved != "" ? @tr("Saved {}", Ps2.games[sheet.n].saved) : Ps2.games[sheet.n].sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
-        HorizontalLayout {
-            x: 24px; y: 116px; height: 40px; spacing: 10px; alignment: start;
-            if Ps2.games[sheet.n].saved != "": PillButton { solid: true; icon: Icons.play-f; label: @tr("Continue"); clicked => { Ps2.play(sheet.n, true); } }
-            PillButton { solid: Ps2.games[sheet.n].saved == ""; active: Ps2.games[sheet.n].saved != ""; icon: Icons.play; label: Ps2.games[sheet.n].saved != "" ? @tr("From the start") : @tr("Play"); clicked => { Ps2.play(sheet.n, false); } }
-        }
-    }
+    Sheet { width: root.width; height: root.height; }
 }
 
-// Over a game: the back gesture or the controller's MENU opens it
+// ---- the menu over a game: the back gesture or the MENU button opens it ----
+
 export component Ps2Menu inherits Rectangle {
-    sheet := BottomSheet {
-        width: root.width; height: root.height;
-        sheet-height: min(root.height - 40px, 620px);
-        open: Ps2.menu;
-        closed => { Ps2.resume(); }
-        Text { x: 24px; y: 32px; width: sheet.width - 48px; text: Ps2.now; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; overflow: elide; }
-        Flickable {
-            x: 24px; y: 72px; width: sheet.width - 48px; height: sheet.panel-h - 72px;
-            viewport-height: list.preferred-height + 24px;
-            list := VerticalLayout {
-                y: 0; width: parent.width; spacing: 6px;
-                HorizontalLayout {
-                    height: 40px; spacing: 10px; alignment: start;
-                    PillButton { solid: true; icon: Icons.play-f; label: @tr("Continue"); clicked => { Ps2.resume(); } }
-                    PillButton { danger: true; label: @tr("Close the game"); clicked => { Ps2.quit(); } }
-                }
-                Heading { text: @tr("Saved places"); }
-                for s in Ps2.slots: Rectangle {
-                    height: 52px;
-                    Text { x: 0; width: parent.width - 190px; text: s.used ? s.when : @tr("Place {}", s.slot); color: s.used ? Theme.on-surface : Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; overflow: elide; }
-                    HorizontalLayout {
-                        x: parent.width - 190px; y: 6px; width: 190px; height: 40px; spacing: 8px; alignment: end;
-                        if s.used: PillButton { pad: 14px; label: @tr("Load"); clicked => { Ps2.load(s.slot); } }
-                        PillButton { pad: 14px; active: true; label: @tr("Save"); clicked => { Ps2.save(s.slot); } }
-                    }
-                }
-                PictureSettings { }
+    property <bool> land: root.width > root.height;
+    property <bool> open: Ps2.menu && !Ps2.peek;
+    property <length> pw: root.land ? min(root.width - 100px, 560px) : root.width;
+    property <length> ph: root.land ? root.height : root.height - 44px;
+    property <length> rail: root.land ? 72px : 0px;
+    property <float> shade: root.open ? 0.5 : 0;
+    animate shade { duration: 260ms; easing: Theme.ease; }
+    if root.shade > 0.005: Rectangle {
+        background: Theme.scrim.with-alpha(root.shade);
+        TouchArea { enabled: root.open; clicked => { Ps2.resume(); } }
+    }
+    panel := Rectangle {
+        width: root.pw; height: root.ph;
+        x: root.land ? (root.open ? root.width - self.width : root.width + 4px) : 0px;
+        y: root.land ? 0px : (root.open ? root.height - self.height : root.height + 4px);
+        animate x, y { duration: root.open ? 360ms : 200ms; easing: root.open ? Theme.decel : Theme.accel; }
+        visible: self.x < root.width && self.y < root.height;
+        border-top-left-radius: 28px; border-top-right-radius: root.land ? 0px : 28px; border-bottom-left-radius: root.land ? 28px : 0px;
+        background: Theme.container-low; clip: true;
+        // nothing on it reaches the game
+        TouchArea { }
+        // --- who plays
+        Rectangle {
+            x: root.rail; y: 0; width: parent.width - root.rail; height: 80px;
+            Rectangle {
+                x: 16px; y: 14px; width: 40px; height: 56px; border-radius: 8px; clip: true; background: Theme.primary-container;
+                if Ps2.now-has-cover: Image { width: parent.width; height: parent.height; source: Ps2.now-cover; image-fit: cover; }
+                if !Ps2.now-has-cover: Icon { d: Icons.disk-f; size: 22px; tint: Theme.on-primary-container; }
+            }
+            Text { x: 68px; y: 18px; width: parent.width - 176px; text: Ps2.now; overflow: elide; color: Theme.on-surface; font-family: Theme.display; font-size: 19px; font-weight: 600; }
+            Faint { x: 68px; y: 45px; width: parent.width - 176px; text: Ps2.now-sub; }
+            HorizontalLayout {
+                x: parent.width - self.width - 10px; y: 20px; height: 44px; width: 92px; spacing: 4px;
+                RoundButton { icon: Icons.visibility; clicked => { Ps2.peek = true; } }
+                RoundButton { icon: Icons.close; clicked => { Ps2.resume(); } }
             }
         }
+        // --- its pages
+        if !root.land: Tags {
+            y: 84px; width: parent.width; items: Ps2.tab-names; icons: Ps2.tab-icons;
+            selected: Ps2.menu-tab;
+            picked(i) => { Ps2.pick-tab(i); }
+        }
+        if root.land: VerticalLayout {
+            x: 10px; y: 0; width: 52px; height: parent.height; alignment: center; spacing: 4px;
+            for t[i] in Ps2.tab-icons: Rectangle {
+                height: 44px; border-radius: 16px;
+                background: i == Ps2.menu-tab ? Theme.primary-container : rt.pressed ? Theme.container-highest : Theme.container;
+                border-width: i == Ps2.menu-tab ? 1.5px : 0px; border-color: Theme.primary;
+                Icon { d: Sign.of(t); size: 24px; tint: i == Ps2.menu-tab ? Theme.on-primary-container : Theme.on-surface-variant; }
+                rt := TouchArea { clicked => { Shell.haptic(); Ps2.pick-tab(i); } }
+            }
+        }
+        property <length> rows-y: root.land ? 80px : 130px;
+        for key in [Ps2.menu-tab]: Rows {
+            x: root.rail; y: panel.rows-y; width: panel.width - root.rail; height: panel.height - panel.rows-y;
+            rows: Ps2.rows; cur: Ps2.cur; ring: Ps2.ring && !Ps2.sheet;
+        }
     }
+    // the game alone, still waiting
+    if Ps2.menu && Ps2.peek: TouchArea { clicked => { Ps2.peek = false; } }
+    if Ps2.menu && Ps2.peek: PillButton { x: (root.width - self.width) / 2; y: root.height - 60px; solid: true; icon: Icons.visibility-f; label: @tr("Show the menu"); clicked => { Ps2.peek = false; } }
+    Sheet { width: root.width; height: root.height; }
 }
