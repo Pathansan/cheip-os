@@ -2332,10 +2332,9 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     *cheip_shell::controller::OPTIONAL_ON.lock().unwrap() = vec!["weather".into(), "music".into()];
     ctx.shot("tiles-off");
     sys.invoke_pref("tiles".into(), 1);
-    // a tile put at the top left
-    let first = |id: &str| {
+    let put = |id: &str, x: i32, y: i32| {
         tiles.invoke_drag_start(find(id) as i32);
-        tiles.invoke_drag_to(0, 0);
+        tiles.invoke_drag_to(x, y);
         tiles.invoke_drag_end();
     };
     ctx.advance(900);
@@ -2403,11 +2402,11 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ctx.advance(300);
 
     // weather and music at the top, then the calendar at its largest
-    first("weather");
-    first("music");
+    put("weather", 0, 0);
+    put("music", 2, 0);
     ctx.advance(900);
     ctx.shot("tiles-music-weather");
-    first("calendar");
+    put("calendar", 0, 0);
     for _ in 0..4 {
         if tiles.get_items().row_data(find("calendar")).unwrap().size == 3 { break; }
         tiles.invoke_resize(find("calendar") as i32);
@@ -2417,8 +2416,8 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     while tiles.get_items().row_data(find("calendar")).unwrap().size != 2 {
         tiles.invoke_resize(find("calendar") as i32);
     }
-    first("messages");
-    first("phone");
+    put("phone", 0, 0);
+    put("messages", 2, 0);
     ctx.advance(900);
 
     // see-through, light, black, six columns
