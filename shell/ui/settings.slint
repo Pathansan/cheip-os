@@ -4,6 +4,7 @@ import { Kbd } from "keyboard.slint";
 import { Sys, Settings, Phone, Shell, Style, SRow, Swatch, Setup, StorageRow } from "data.slint";
 import { Icon, Icons, Shapes, StatusBar, RoundButton, PillButton, Card, Title, ListRow, Field, Switch, Slider, Segmented, AppIcon, CheipLoader } from "components.slint";
 import { LockAuth } from "screens.slint";
+import { BatteryUse, DataUse } from "usage.slint";
 
 // Gruppo espressivo: elementi staccati, angoli grandi in cima e in fondo
 component GroupItem inherits Rectangle {
@@ -673,32 +674,7 @@ export component SettingsApp inherits Rectangle {
                 }
             }
         }
-        Header { text: @tr("Since last charge"); }
-        GroupItem {
-            first: true; last: true; height: 84px + max(1, Sys.bat-apps.length) * 52px;
-            Text { x: 20px; y: 14px; width: parent.width - 40px; height: 48px; opacity: Sys.bat-ready ? 1 : 0; animate opacity { duration: 260ms; } text: Sys.screen-on-time; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; wrap: word-wrap; vertical-alignment: top; }
-            // loading: a turning wheel, then the list fades in
-            if !Sys.bat-ready: Rectangle {
-                x: (parent.width - 32px) / 2; y: 90px; width: 32px; height: 32px;
-                CheipLoader { size: 28px; }
-            }
-            if Sys.bat-ready && Sys.bat-apps.length == 0: Text { x: 20px; y: 70px; width: parent.width - 40px; text: Sys.tablet ? @tr("Use the tablet on battery for a while to see the apps here") : @tr("Use the phone on battery for a while to see the apps here"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
-            for b[i] in Sys.bat-apps: Rectangle {
-                opacity: Sys.bat-ready ? 1 : 0;
-                animate opacity { duration: 300ms; delay: i * 40ms; }
-                x: 16px; y: 74px + i * 52px; width: parent.width - 32px; height: 46px;
-                Rectangle {
-                    x: 0; width: 36px; height: 36px; y: 5px; border-radius: 18px; background: Theme.primary-container;
-                    Icon { d: b.glyph; size: 20px; tint: Theme.on-primary-container; }
-                }
-                Text { x: 48px; y: 4px; width: parent.width - 110px; text: b.name; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; overflow: elide; }
-                Text { x: parent.width - 54px; y: 4px; width: 54px; text: b.detail; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: right; }
-                Rectangle {
-                    x: 48px; y: 28px; width: parent.width - 48px; height: 6px; border-radius: 3px; background: Theme.secondary-container; clip: true;
-                    Rectangle { x: 0; width: max(6px, parent.width * b.share); border-radius: 3px; background: Theme.primary; }
-                }
-            }
-        }
+        BatteryUse { }
         Header { text: @tr("Battery Saver"); }
         SwitchItem {
             first: true; label: @tr("Battery Saver");
@@ -755,6 +731,12 @@ export component SettingsApp inherits Rectangle {
         if Sys.bat-cycles != "": InfoItem { last: true; label: @tr("Charge cycles"); value: Sys.bat-cycles; }
     }
 
+    if root.live == "datause": Page {
+        key: "datause"; rest: root.pane-x; away: root.width;
+        width: root.pane-w; pane: root.wide;
+        title: @tr("Data use");
+        DataUse { }
+    }
     if root.live == "storage": Page {
         key: "storage"; rest: root.pane-x; away: root.width;
         width: root.pane-w; pane: root.wide;

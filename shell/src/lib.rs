@@ -27,6 +27,9 @@ pub mod ctl_rotate;
 pub mod ctl_bright;
 pub mod ctl_near;
 pub mod ctl_battery;
+pub mod ctl_usage;
+pub mod usage;
+pub mod usage_read;
 #[cfg(feature = "native")]
 pub mod ctl_wl;
 #[cfg(feature = "native")]

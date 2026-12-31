@@ -77,6 +77,29 @@ jobs:
         with:
           workspaces: shell
           prefix-key: shell-fixes-${{ matrix.what }}
+      # Data use per app: the helper and its counter on a real kernel, read by
+      # the test the_kernel_counts
+      - name: Counters in the kernel
+        if: matrix.what == 'test'
+        run: |
+          sudo install -Dm755 system/cheip-helper /usr/libexec/cheip/cheip-helper
+          sudo install -Dm755 system/cheip-netcount /usr/libexec/cheip/cheip-netcount
+          sudo install -Dm755 /usr/bin/sleep /usr/bin/cheip-shell
+          /usr/bin/cheip-shell 60 & P=$!
+          H="sudo env DOAS_USER=$(id -un) /usr/libexec/cheip/cheip-helper usage on"
+          if $H $$; then echo "took another program"; exit 1; fi
+          if $H 1x; then echo "took a wrong number"; exit 1; fi
+          if sudo env DOAS_USER=root /usr/libexec/cheip/cheip-helper usage on $P; then echo "took another user's"; exit 1; fi
+          sleep 1
+          $H $P
+          $H $P
+          grep -x "0::/cheip/shell" /proc/$P/cgroup
+          mkdir /sys/fs/cgroup/cheip/app-test
+          # as the shell does it: started from its group
+          sudo sh -c "echo $$ > /sys/fs/cgroup/cheip/shell/cgroup.procs"
+          CHEIP_GROUP=/sys/fs/cgroup/cheip/app-test/cgroup.procs sh -c 'echo 0 > "$CHEIP_GROUP" && exec curl -fsS -o /dev/null https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v0.1.0'
+          ls -l /run/cheip-bpf/bytes
+          echo CHEIP_NETCOUNT_TEST=1 >> "$GITHUB_ENV"
       - name: Tests
         if: matrix.what == 'test'
         working-directory: shell

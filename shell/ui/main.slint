@@ -25,6 +25,8 @@ export { CodeG, PipeG, CodeSpan, CodeLine, CodeSel, CodeTab, CodeFile, CodeProbl
 export { Maps, MapTile, MapLabel, MapPlace, MapStep, MapMark }
 import { MusicApp, RadioApp } from "audio.slint";
 import { SettingsApp } from "settings.slint";
+import { Usage, UseRow, UsageWatch } from "usage.slint";
+export { Usage, UseRow }
 import { ClockApp, AlarmOverlay, CityPicker } from "clock.slint";
 import { CalculatorApp } from "calculator.slint";
 import { SetupScreen } from "setup.slint";
@@ -177,6 +179,7 @@ export component AppWindow inherits Window {
     // settings too, is behind the PIN again
     property <bool> past-camera: Shell.camera-only && Shell.screen != ScreenId.lock && (!Shell.app-open || Shell.app-id != "camera" || Shell.controls-open || Shell.screen == ScreenId.switcher);
     changed past-camera => { if (self.past-camera) { Shell.camera-only = false; Shell.controls-open = false; Shell.screen = ScreenId.lock; } }
+    UsageWatch { }
     // 1: black, 0: lit; what is in between is drawn further down
     property <float> dark: Shell.going-dark || Shell.screen-off ? 1 : 0;
     animate dark { duration: Shell.going-dark ? 240ms : 420ms; easing: Shell.going-dark ? ease-in : ease-out; }

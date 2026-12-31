@@ -53,6 +53,13 @@ impl Ctx {
         }
     }
 
+    /// Scroll what is right of the middle (the page, not the list beside it)
+    fn wheel(&self, by: f32) {
+        let position = slint::LogicalPosition::new(w_px() as f32 * 0.75 / 2.0, h_px() as f32 / 4.0);
+        self.window.dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: by });
+        self.advance(700);
+    }
+
     fn shot(&mut self, name: &str) {
         self.window.request_redraw();
         let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
@@ -1120,6 +1127,28 @@ fn main() {
         set.invoke_open_page("battery".into());
         ctx.advance(700);
         ctx.shot("settings-battery");
+        cheip_shell::ctl_battery::demo(&ui);
+        ctx.advance(500);
+        ctx.shot("settings-battery-use");
+        set.invoke_open_page("datause".into());
+        ctx.advance(700);
+        ctx.shot("settings-datause-empty");
+        cheip_shell::ctl_usage::demo(&ui, true);
+        ctx.advance(500);
+        ctx.shot("settings-datause");
+        ctx.wheel(-2000.0);
+        ctx.shot("settings-datause-end");
+        ctx.wheel(2000.0);
+        cheip_shell::ctl_usage::demo(&ui, false);
+        ctx.advance(500);
+        ctx.shot("settings-datause-totals");
+        set.invoke_open_page("battery".into());
+        ctx.advance(700);
+        cheip_shell::ctl_battery::demo(&ui);
+        ctx.wheel(-420.0);
+        ctx.shot("settings-battery-use-list");
+        ctx.wheel(-420.0);
+        ctx.shot("settings-battery-use-end");
         set.invoke_open_page("system".into());
         ctx.advance(700);
         ctx.shot("settings-system");

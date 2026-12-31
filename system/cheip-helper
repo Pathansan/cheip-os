@@ -925,6 +925,34 @@ case "${1:-}" in
 		# radios without an rfkill switch: the device ships its own part
 		[ ! -x /usr/libexec/cheip/cheip-airplane ] || /usr/libexec/cheip/cheip-airplane "$2"
 		;;
+	usage)
+		# Data use per app (Settings > Network > Data use). "usage on PID": the
+		# interface (PID) goes into a control group of its own, the group of all
+		# its apps is handed to its user, who puts each app into one, and a
+		# counter in the kernel adds up the bytes per group. Only the interface
+		# itself, asking for itself
+		[ "${2:-}" = on ] || { echo "uso: usage on PID" >&2; exit 2; }
+		case "${3:-}" in ''|*[!0-9]*) echo "usage: not a process" >&2; exit 2 ;; esac
+		exe=$(readlink "/proc/$3/exe" || true)
+		[ "${exe% (deleted)}" = /usr/bin/cheip-shell ] || { echo "usage: not the interface" >&2; exit 2; }
+		U=$(awk '/^Uid:/ {print $2}' "/proc/$3/status")
+		[ -n "$U" ] && [ "$U" = "$(id -u "${DOAS_USER:-root}")" ] || { echo "usage: not yours" >&2; exit 2; }
+		G=/sys/fs/cgroup
+		[ -e "$G/cgroup.controllers" ] || G=/sys/fs/cgroup/unified
+		[ -e "$G/cgroup.controllers" ] || { echo "usage: no control groups (v2)" >&2; exit 1; }
+		G=$G/cheip
+		T=/run/cheip-bpf
+		if [ ! -e "$T/bytes" ]; then
+			mkdir -p "$G" "$T"
+			grep -q " $T bpf " /proc/mounts || mount -t bpf -o mode=755 cheip-bpf "$T"
+			/usr/libexec/cheip/cheip-netcount "$G" "$T/bytes" || { umount "$T"; rmdir "$T" "$G" 2>/dev/null; exit 1; }
+		fi
+		# read by the interface, written by the kernel alone
+		chown "root:$(id -g "${DOAS_USER:-root}")" "$T/bytes"; chmod 640 "$T/bytes"
+		mkdir -p "$G/shell"
+		chown "$U" "$G" "$G/cgroup.procs" "$G/shell" "$G/shell/cgroup.procs"
+		echo "$3" > "$G/shell/cgroup.procs"
+		;;
 	flag)
 		# Marker files the shell keeps in /var/lib/cheip (it is a normal user,
 		# the folder is root's). Only these names

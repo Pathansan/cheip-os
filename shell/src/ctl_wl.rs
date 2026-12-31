@@ -298,11 +298,12 @@ pub const APP_OOM_SCORE_ADJ: u16 = 300;
 /// inherits the value. Raising it needs no privilege, but it cannot be
 /// written between fork and exec: the shell is not dumpable (the key of
 /// the saved passwords), which makes its /proc files, and those of a
-/// forked copy, root's until exec (checked on the 636: 300 never took)
+/// forked copy, root's until exec (checked on the 636: 300 never took).
+/// CHEIP_GROUP: the control group the app counts in (usage_read::own_group)
 pub fn app_command(prog: &str) -> std::process::Command {
     let mut c = std::process::Command::new("/bin/sh");
     c.arg("-c")
-        .arg(format!("echo {APP_OOM_SCORE_ADJ} > /proc/self/oom_score_adj 2>/dev/null; exec \"$@\""))
+        .arg(format!("echo {APP_OOM_SCORE_ADJ} > /proc/self/oom_score_adj 2>/dev/null; [ -n \"$CHEIP_GROUP\" ] && echo 0 2>/dev/null > \"$CHEIP_GROUP\"; unset CHEIP_GROUP; exec \"$@\""))
         .arg("sh")
         .arg(prog);
     c
@@ -318,7 +319,9 @@ pub fn open_url(ui: &AppWindow, url: &str) {
     let socket = WL.with(|w| w.borrow().handle.as_ref().map(|h| h.socket.clone()));
     let Some(socket) = socket else { return };
     let running = WL.with(|w| w.borrow().windows.contains_key("browser"));
-    let _ = app_command(prog)
+    let mut c = app_command(prog);
+    crate::usage_read::own_group(&mut c, "browser");
+    let _ = c
         .args(if running && !prog.ends_with("cheip-web") { vec!["--new-tab", url] } else { vec![url] })
         .env("XDG_RUNTIME_DIR", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
         .env("WAYLAND_DISPLAY", &socket)
@@ -1570,6 +1573,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         }
         None => app_command(prog),
     };
+    crate::usage_read::own_group(&mut c, app);
     c.args(args);
     c.env("WAYLAND_DISPLAY", &socket)
         .env("XDG_SESSION_TYPE", "wayland")
