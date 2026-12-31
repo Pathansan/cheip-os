@@ -18,6 +18,13 @@ pub enum Key {
     /// Hardware Menu / recent apps key (KEY_MENU, KEY_APPSELECT): the app
     /// switcher, as the recents button
     Recents,
+    /// Camera button (KEY_CAMERA): the camera, and the shutter inside it
+    Camera,
+    /// The camera button still down half a second later: on a dark or locked
+    /// screen only this counts, a pocket presses it too
+    CameraHeld,
+    /// Camera button pressed halfway (KEY_CAMERA_FOCUS)
+    CameraFocus,
 }
 
 /// Power held right now (the keys sit on two input devices: the combo for a
@@ -55,6 +62,16 @@ pub static LAST_ACTIVITY: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 /// Back touched, on two devices; the touch keys below a Redmi 4A's screen):
 /// navigation can then leave the screen
 static NAV_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A camera button was found when the shell started
+static CAMERA_KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Changes with every press and release of the camera button
+#[cfg(feature = "native")]
+static CAMERA_PRESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn has_camera_key() -> bool {
+    CAMERA_KEY.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub fn has_nav_keys() -> bool {
     NAV_KEYS.load(std::sync::atomic::Ordering::Relaxed)
@@ -149,7 +166,7 @@ impl ThreeFingerSwipe {
 
 #[cfg(feature = "native")]
 pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
-    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_WAKEUP};
+    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_CAMERA, KEY_CAMERA_FOCUS, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_WAKEUP};
     touch_activity();
     let (mut home, mut back) = (false, false);
     for mut dev in enumerate() {
@@ -157,8 +174,11 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
         if !dev.has_key(KEY_A) {
             home |= dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE);
             back |= dev.has_key(KEY_BACK);
+            if dev.has_key(KEY_CAMERA) {
+                CAMERA_KEY.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
         }
-        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT)) {
+        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT) || dev.has_key(KEY_CAMERA)) {
             // Touchscreen and the rest: note that the user is there, two taps on
             // the dark screen (Settings > Display & touch) and the three-finger
             // swipe down for a screenshot
@@ -254,6 +274,19 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                         });
                     }
                 }
+                if ev.code == KEY_CAMERA && ev.value != 2 {
+                    use std::sync::atomic::Ordering::SeqCst;
+                    let id = CAMERA_PRESS.fetch_add(1, SeqCst).wrapping_add(1);
+                    if ev.value == 1 {
+                        let on_key = on_key.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(450));
+                            if CAMERA_PRESS.load(SeqCst) == id {
+                                on_key(Key::CameraHeld);
+                            }
+                        });
+                    }
+                }
                 // Solo la pressione (1) e la ripetizione (2), non il rilascio
                 if ev.value == 0 {
                     continue;
@@ -264,6 +297,8 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     KEY_HOME | KEY_HOMEPAGE if ev.value == 1 => on_key(Key::Home),
                     KEY_BACK if ev.value == 1 => on_key(Key::Back),
                     KEY_MENU | KEY_APPSELECT if ev.value == 1 => on_key(Key::Recents),
+                    KEY_CAMERA if ev.value == 1 => on_key(Key::Camera),
+                    KEY_CAMERA_FOCUS if ev.value == 1 => on_key(Key::CameraFocus),
                     _ => {}
                 }
             }

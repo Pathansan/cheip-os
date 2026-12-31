@@ -374,7 +374,7 @@ export component LockScreen inherits Rectangle {
     function shortcut(id: string, x: length, y: length) {
         if (id == "torcia") { Sys.toggle("torcia"); return; }
         // the camera opens at once, like on Android; other apps need the PIN
-        if (Sys.lock-type == 0 || id == "camera") { Shell.unlock(); Shell.open-app(id, x, y, 56px); return; }
+        if (Sys.lock-type == 0 || id == "camera") { Shell.unlock(); Shell.open-app(id, x, y, 56px); Shell.camera-only = Sys.lock-type != 0; return; }
         root.pending = id; root.asking = true;
     }
     changed asking => { if (!root.asking) { root.peek = -1; } }

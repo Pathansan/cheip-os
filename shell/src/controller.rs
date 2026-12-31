@@ -943,6 +943,17 @@ pub fn take_screenshot(ui: &AppWindow) {
     });
 }
 
+/// The camera from anywhere. Behind a PIN or pattern it opens without it, like
+/// on Android, but only the camera: whatever comes after it is locked again
+fn open_camera(ui: &AppWindow) {
+    let g = ui.global::<Shell>();
+    let secured = ui.global::<Sys>().get_lock_type() != 0 && g.get_screen() == ScreenId::Lock;
+    g.invoke_unlock();
+    let w = ui.window().size().to_logical(ui.window().scale_factor());
+    g.invoke_open_app("camera".into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
+    g.set_camera_only(secured);
+}
+
 pub fn on_key(k: crate::keys::Key) {
     let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
     let mut s = st.borrow_mut();
@@ -981,6 +992,60 @@ pub fn on_key(k: crate::keys::Key) {
             }
             drop(s);
             if k == crate::keys::Key::Back { ui.invoke_hw_back() } else { ui.invoke_hw_recents() }
+        }
+        // The camera button (Settings > Gestures): the camera from anywhere, and
+        // the shutter once it is open
+        crate::keys::Key::Camera | crate::keys::Key::CameraHeld => {
+            let g = ui.global::<Shell>();
+            let dark = s.screen_off || g.get_screen() == ScreenId::Lock;
+            let held = k == crate::keys::Key::CameraHeld;
+            // a dark or locked screen wants it held, a lit one takes the press
+            if held != dark || s.call.is_some() || s.ring_timer.is_some() || g.get_power_menu() || s.store.data.prefs.get("camkey").is_some_and(|v| v == "0") {
+                return;
+            }
+            if dark && crate::ctl_near::covered_now() {
+                return;
+            }
+            crate::keys::touch_activity();
+            if s.screen_off {
+                s.screen_off = false;
+                if !stay_lit(&ui) {
+                    light_up(&ui);
+                }
+                crate::ctl_bright::screen_on();
+                if s.live {
+                    screen_speed(true);
+                    sys::set_screen(true);
+                }
+                #[cfg(feature = "native")]
+                crate::ctl_wl::screen(&ui, true);
+                STANDBY.with(|x| x.borrow_mut().take());
+            } else {
+                stay_lit(&ui);
+            }
+            drop(s);
+            if !dark && !g.get_controls_open() && g.get_app_open() && g.get_app_id() == "camera" {
+                let c = ui.global::<crate::Cam>();
+                if c.get_review() {
+                    c.set_review(false);
+                } else if c.get_live() || c.get_recording() {
+                    crate::feedback::vibrate(20);
+                    c.invoke_shutter();
+                }
+                return;
+            }
+            crate::feedback::vibrate(30);
+            g.set_controls_open(false);
+            open_camera(&ui);
+        }
+        crate::keys::Key::CameraFocus => {
+            let g = ui.global::<Shell>();
+            let there = !s.screen_off && g.get_screen() != ScreenId::Lock && g.get_app_open() && g.get_app_id() == "camera";
+            drop(s);
+            let c = ui.global::<crate::Cam>();
+            if there && c.get_live() && c.get_can_focus() && !c.get_review() && !c.get_recording() {
+                c.invoke_focus(0.5, 0.5);
+            }
         }
         crate::keys::Key::PowerLong => {
             if s.ring_timer.is_some() {
@@ -1054,11 +1119,11 @@ pub fn on_key(k: crate::keys::Key) {
                 if secured && target != "camera" {
                     return;
                 }
-                g.invoke_unlock();
-                if target == "torcia" {
-                    ui.global::<Sys>().invoke_toggle("torcia".into());
+                if target == "camera" {
+                    open_camera(&ui);
                     return;
                 }
+                g.invoke_unlock();
                 let w = ui.window().size().to_logical(ui.window().scale_factor());
                 g.invoke_open_app(target.into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
                 return;
@@ -4313,6 +4378,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
     });
     shell.on_unlock(with!(ui, st, |ui, _s| {
+        ui.global::<Shell>().set_camera_only(false);
         ui.global::<Shell>().set_screen(ScreenId::Home);
         if ui.global::<Sys>().get_snd_lock() && ui.global::<Sys>().get_ringer() == 0 {
             play_system(crate::feedback::Sound::Unlock, 0.4);

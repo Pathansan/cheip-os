@@ -402,6 +402,8 @@ export global Shell {
     in-out property <bool> volume-more: false;
     // a screenshot was just taken: the screen flashes white
     in-out property <bool> shot-flash: false;
+    // the camera was opened over a locked screen: leaving it locks again
+    in-out property <bool> camera-only: false;
     // the screen is being recorded, and for how long
     in-out property <bool> recording: false;
     in-out property <string> rec-time;
