@@ -4,7 +4,7 @@
 # ModemManager, video plugin, sound programs) come with device-microsoft-cityman.
 pkgname=cheip-device-microsoft-cityman
 pkgver=0.1
-pkgrel=28
+pkgrel=29
 pkgdesc="Cheip OS: Lumia 950 XL (microsoft-cityman) screen, GPU, sound, modem, camera, charger and Wi-Fi settings"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"

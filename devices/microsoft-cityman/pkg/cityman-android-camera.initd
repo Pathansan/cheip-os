@@ -4,7 +4,7 @@
 description="Cameras for Android apps"
 supervisor=supervise-daemon
 command=/usr/libexec/cheip/cityman-android-camera
-command_args="/dev/video40=/base/soc@0/cci@fda0c000/i2c-bus@1/camera@10:1280x960 /dev/video41=/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10:1280x960:rotate-180"
+command_args="/dev/video40=/base/soc@0/cci@fda0c000/i2c-bus@1/camera@10:1280x960:rotate-180 /dev/video41=/base/soc@0/cci@fda0c000/i2c-bus@0/camera@10:1280x960"
 command_user=cheip:cheip
 output_log=/run/cityman-android-camera.log
 error_log=/run/cityman-android-camera.log

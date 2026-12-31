@@ -1,0 +1,241 @@
+focus where the app asks, and not on lamps
+
+gstreamer: a request got the controls an app had set before it had its buffers.
+Without a free buffer, two times out of three, the request was given up and the
+controls with it: a focus window set while the camera ran was lost. They go to
+the request once it has its buffers.
+
+camss: a lamp in the picture led the scan to one end of the range or the other.
+Its rim is the strongest edge there is and grows with the blur.
+
+- Regions with pixels too bright to measure don't count when others can tell.
+- Nor do regions that are as good with the lens at the far end as anywhere:
+  blank walls. With them the curve of a room was nearly flat at the top.
+- A scan without a real peak, or with a weak one at an end of the range, puts
+  the lens back where it was.
+
+Tested on a Lumia 950 XL facing a white ceiling with a lit lamp: opening the
+Camera app four times ends within two steps of the lens; of eight windows four
+find the ceiling, three go back to where the lens was, and a blank one still
+ends near infinity.
+
+--- a/src/gstreamer/gstlibcamerasrc.cpp
++++ b/src/gstreamer/gstlibcamerasrc.cpp
+@@ -186,9 +186,6 @@
+ 	if (!request)
+ 		return -ENOMEM;
+ 
+-	/* Apply controls */
+-	controls_.applyControls(request);
+-
+ 	std::unique_ptr<RequestWrap> wrap =
+ 		std::make_unique<RequestWrap>(std::move(request));
+ 
+@@ -210,6 +207,15 @@
+ 		wrap->attachBuffer(srcpad, buffer);
+ 	}
+ 
++	/*
++	 * Apply controls. Not before the buffers are there: a request that is
++	 * given up for the lack of them would take the controls with it.
++	 */
++	{
++		GLibLocker locker(GST_OBJECT(src_));
++		controls_.applyControls(wrap->request_);
++	}
++
+ 	GST_TRACE_OBJECT(src_, "Requesting buffers");
+ 
+ 	{
+--- a/src/ipa/camss/algorithms/af.cpp
++++ b/src/ipa/camss/algorithms/af.cpp
+@@ -83,6 +83,12 @@
+ static constexpr uint32_t kLevelMax = 0x1f000;
+ static constexpr double kLevelShare = 1.5e-4;
+ 
++/* With this much of the best measure at the far end there was no focus to find */
++static constexpr double kFarEnd = 0.75;
++
++/* The weight of a scan that is not believed near the ends of the range */
++static constexpr double kWeak = 8.0;
++
+ /* Grid programmed over the focus window */
+ static constexpr unsigned int kGridH = 4;
+ static constexpr unsigned int kGridV = 4;
+@@ -341,14 +347,32 @@
+ 	return false;
+ }
+ 
++/* What was measured with the lens at the far end of the range */
++const Af::Measure &Af::farthest() const
++{
++	return std::min_element(samples_.begin(), samples_.end(), [](const auto &a, const auto &b) {
++		return a.first < b.first;
++	})->second;
++}
++
+ /* The range of each measure over the scan, and how much it can tell */
+ void Af::setScale()
+ {
+ 	scale_ = {};
+ 	weight_ = 0;
++	trusted_ = false;
+ 	if (samples_.empty())
+ 		return;
+ 
++	/*
++	 * The picture of a lamp grows as it blurs, and its rim is the strongest
++	 * edge there is: wherever it was at one position of the lens is out.
++	 */
++	uint32_t clipped = 0;
++	for (const auto &[pos, m] : samples_)
++		clipped |= m.clipped;
++	double steady = 0;
++
+ 	for (unsigned int i = 0; i < scale_.size(); i++) {
+ 		Scale &scale = scale_[i];
+ 		double count = 0;
+@@ -374,11 +398,30 @@
+ 				       : (change * std::sqrt(count) - 6.0) / 10.0;
+ 		scale.weight = std::clamp(w, 0.0, 1.0);
+ 
++		/*
++		 * Detail is sharp in one place and blurred before and after it. A
++		 * blank wall is as good as anywhere at the far end, where even
++		 * infinity is well out of focus.
++		 */
++		if (scale.max > scale.min)
++			scale.weight *= std::clamp((kFarEnd - (farthest().values[i] - scale.min) /
++						    (scale.max - scale.min)) / 0.25, 0.0, 1.0);
++
+ 		/* What the user points at is in the middle more often than not */
+ 		const unsigned int x = i / 2 % kGridH, y = i / 2 / kGridH;
+ 		if (x > 0 && x < kGridH - 1 && y > 0 && y < kGridV - 1)
+ 			scale.weight *= 2;
+ 		weight_ += scale.weight;
++		if (!(clipped & 1u << i / 2))
++			steady += scale.weight;
++	}
++
++	trusted_ = steady >= 2.0;
++	if (trusted_) {
++		for (unsigned int i = 0; i < scale_.size(); i++)
++			if (clipped & 1u << i / 2)
++				scale_[i].weight = 0;
++		weight_ = steady;
+ 	}
+ }
+ 
+@@ -437,9 +480,24 @@
+ 	 * parking it at a random position.
+ 	 */
+ 	setScale();
+-	const bool ok = weight_ >= 1.0;
+-	if (ok)
+-		restPos_ = bestPosition();
++	bool ok = weight_ >= 1.0;
++	if (ok) {
++		const int32_t best = bestPosition();
++		/*
++		 * With a blank wall there are only noise and the light to go
++		 * by, and they lead to an end of the range: far past infinity,
++		 * where no subject can be, or the other one. The lens was
++		 * better off before.
++		 */
++		const double far = score(farthest());
++		const bool weak = !trusted_ || weight_ < kWeak;
++		if (best < infinity_ - (macro_ - infinity_) / 16 ||
++		    far > kFarEnd * score(samples_[bestSample(fineFrom_)].second) ||
++		    (weak && (best < infinity_ || best > searchMax_ - 2 * fineStep_)))
++			ok = false;
++		else
++			restPos_ = best;
++	}
+ 	moveTo(context, restPos_);
+ 	state_ = ok ? controls::AfStateFocused : controls::AfStateFailed;
+ 	found_ = ok;
+@@ -453,7 +511,8 @@
+ 	useless_ = same ? std::min(useless_ + 1, 3u) : 0;
+ 
+ 	LOG(CamssAf, Debug) << "Scan " << (ok ? "found " : "failed, back to ") << restPos_
+-			    << " level " << level_ << " weight " << weight_;
++			    << " level " << level_ << " weight " << weight_
++			    << (trusted_ ? "" : ", nothing but light");
+ }
+ 
+ bool Af::lightSteady() const
+@@ -559,6 +618,35 @@
+ 	startScan(context);
+ }
+ 
++/*
++ * The regions of the BF grid with something too bright to measure in them. The
++ * grid of the brightness leaves such pixels out: they are missing in its counts.
++ */
++uint32_t Af::clippedRegions(const IPAContext &context, const Vfe46Stats &stats) const
++{
++	std::span<const Vfe46BgRegion> bg = stats.get<Vfe46BgRegion>(CAMSS_VFE46_STATS_BG);
++	const int columns = context.configuration.bg.hNum, rows = context.configuration.bg.vNum;
++	const int w = bfRegion_.width, h = bfRegion_.height;
++	const int cells = std::min<int>(columns * rows, bg.size());
++	unsigned int full = 0;
++	uint32_t clipped = 0;
++
++	if (!w || !h)
++		return 0;
++
++	for (int n = 0; n < cells; n++)
++		full = std::max<unsigned int>(full, bg[n].grCount);
++	for (int n = 0; n < cells; n++) {
++		if (bg[n].grCount >= full * 0.95)
++			continue;
++		const int x = (n % columns * 2 + 1) * static_cast<int>(inputSize_.width) / (2 * columns) - bfRegion_.x;
++		const int y = (n / columns * 2 + 1) * static_cast<int>(inputSize_.height) / (2 * rows) - bfRegion_.y;
++		if (x >= 0 && y >= 0 && x < w * static_cast<int>(kGridH) && y < h * static_cast<int>(kGridV))
++			clipped |= 1u << (y / h * kGridH + x / w);
++	}
++	return clipped;
++}
++
+ Af::Measure Af::measure(const IPAContext &context, const Vfe46Stats *stats) const
+ {
+ 	std::span<const BfRegion> bf = stats->get<BfRegion>(CAMSS_VFE46_STATS_BF);
+@@ -595,6 +683,8 @@
+ 	if (m.green <= 0.0)
+ 		return {};
+ 
++	m.clipped = clippedRegions(context, *stats);
++
+ 	const double sharp = m.green * m.green, lines = std::pow(m.green, 0.7);
+ 	for (unsigned int i = 0; i < m.values.size(); i++) {
+ 		m.values[i] /= i % 2 ? lines : sharp;
+--- a/src/ipa/camss/algorithms/af.h
++++ b/src/ipa/camss/algorithms/af.h
+@@ -61,6 +61,8 @@
+ 		/* The second measure of all regions */
+ 		double lines = 0;
+ 		double green = 0;
++		/* A bit for each region with something too bright to measure in it */
++		uint32_t clipped = 0;
+ 	};
+ 
+ 	/* The range of a measure in a scan, and its say in the score */
+@@ -71,7 +73,9 @@
+ 	};
+ 
+ 	Measure measure(const IPAContext &context, const Vfe46Stats *stats) const;
++	uint32_t clippedRegions(const IPAContext &context, const Vfe46Stats &stats) const;
+ 	bool setLevel(const Measure &m);
++	const Measure &farthest() const;
+ 	void setScale();
+ 	double score(const Measure &m) const;
+ 	size_t bestSample(size_t from) const;
+@@ -127,6 +131,8 @@
+ 	/* What the last scan found, to tell how sharp a picture is */
+ 	std::array<Scale, 32> scale_;
+ 	double weight_ = 0;
++	/* Some regions told of the picture and not of the light */
++	bool trusted_ = false;
+ 	bool found_ = false;
+ 	/* The threshold of the filter output */
+ 	uint32_t level_ = 0;

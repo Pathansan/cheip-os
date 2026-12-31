@@ -10,7 +10,7 @@ _pkgver=0.8.0
 _commit=d04eaabbe9da2865a3df351c89d8a7267437ca06
 _tree=3c686cec83adccff1a24b22221602b4c760d966e
 pkgver=$_pkgver
-pkgrel=2
+pkgrel=3
 pkgdesc="Linux camera framework (Lumia 950 XL cameras)"
 url="https://github.com/giannoccarol/android_external_libcamera"
 arch="aarch64"
@@ -47,6 +47,7 @@ source="libcamera-$_commit.tar.gz::https://github.com/giannoccarol/android_exter
 	0002-build-the-camss-IPA-with-meson.patch
 	0003-camss-autofocus-that-finds-the-focus.patch
 	0004-camss-statistics-at-full-size.patch
+	0005-focus-where-the-app-asks.patch
 	front-tuning.py
 	colour-tuning.py
 	"
@@ -141,6 +142,7 @@ e2184d863c5de76ab39135d8d6bc8fdc580bb02448736e91c6366edc1c237caabcf97ecfa6b666ff
 d6be0c23d2ff53c28c765b63b677bf00ac852e912da042d70b263583eb18978286d150263e70de75ef5928fb4921a3c91b576a5cb272c3766b01167d46892c4d  0002-build-the-camss-IPA-with-meson.patch
 79e23f6218769c90616d1c7aa6aac50809559d5721785764f3f7c98fb33e3346c9b52d7a045657d2b46d332ca3e9721c1bb7c061945e9c412f87dde65ee03952  0003-camss-autofocus-that-finds-the-focus.patch
 1286a68b84de96943c77e96e4b0f8d18e66179904fdbc6510ec84e4660c079f65b2a9a5fcc344b63e9cb51218c503506f30837c2b3e084ab7fccde8c0dd1a2a2  0004-camss-statistics-at-full-size.patch
+184988a790d5407be95ecc12e77c936f68cd819afe70d6524fd9faa5ae8cab8d621328175e3d697c99f3f2d15398088848ea88d2697d455439730c76ede921dd  0005-focus-where-the-app-asks.patch
 7b0ecb4d6f657558a6a2af7cd9a477b732bd8e5b0ee1d5286302d837a35242ba4918804f727849f2f14b350c3e975af058bab7caa21a0bb86e7eab850e396109  front-tuning.py
 765189749b87d294c7594308282b8a02cf39fb2625a6bc372f325340703ed479d266421c04e4fe5578b07e2bbf9693e8e0223d13ad404eb8676a26c4192da40b  colour-tuning.py
 "
