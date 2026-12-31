@@ -1,0 +1,249 @@
+diff -urN a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4958,6 +4958,13 @@
+ 	.get_base_address = vfe_parent_dev_ops_get_base_address
+ };
+ 
++static bool camss_is_8x94(struct device *dev)
++{
++	struct camss *camss = dev_get_drvdata(dev);
++
++	return camss->res->version == CAMSS_8x94;
++}
++
+ /*
+  * camss_parse_endpoint_node - Parse port endpoint node
+  * @dev: CAMSS device
+@@ -4994,6 +5001,7 @@
+ 	mipi_csi2 = &vep.bus.mipi_csi2;
+ 	lncfg->clk.pos = mipi_csi2->clock_lane;
+ 	lncfg->clk.pol = mipi_csi2->lane_polarities[0];
++	csd->interface.csi2.combo = camss_is_8x94(dev) && lncfg->clk.pos == 3;
+ 	lncfg->num_data = mipi_csi2->num_data_lanes;
+ 
+ 	lncfg->data = devm_kcalloc(dev,
+@@ -5023,6 +5031,7 @@
+ {
+ 	struct device *dev = camss->dev;
+ 	struct fwnode_handle *fwnode = dev_fwnode(dev), *ep;
++	struct v4l2_async_connection *asc, *other;
+ 	int ret;
+ 
+ 	fwnode_graph_for_each_endpoint(fwnode, ep) {
+@@ -5040,6 +5049,20 @@
+ 			goto err_cleanup;
+ 	}
+ 
++	/* Two sensors on one CSIPHY: only one of them can be linked at a time */
++	list_for_each_entry(asc, &camss->notifier.waiting_list, asc_entry) {
++		struct camss_async_subdev *a =
++			container_of(asc, struct camss_async_subdev, asd);
++
++		list_for_each_entry(other, &camss->notifier.waiting_list, asc_entry) {
++			struct camss_async_subdev *b =
++				container_of(other, struct camss_async_subdev, asd);
++
++			if (a != b && a->interface.csiphy_id == b->interface.csiphy_id)
++				a->interface.shared = true;
++		}
++	}
++
+ 	return 0;
+ 
+ err_cleanup:
+@@ -5400,11 +5423,8 @@
+ 	struct camss *camss = container_of(async, struct camss, notifier);
+ 	struct camss_async_subdev *csd =
+ 		container_of(asd, struct camss_async_subdev, asd);
+-	u8 id = csd->interface.csiphy_id;
+-	struct csiphy_device *csiphy = &camss->csiphy[id];
+ 
+-	csiphy->cfg.csi2 = &csd->interface.csi2;
+-	subdev->host_priv = csiphy;
++	subdev->host_priv = &csd->interface;
+ 
+ 	mod_delayed_work(system_dfl_wq, &camss->sensors_work,
+ 			 msecs_to_jiffies(CAMSS_SENSORS_WAIT_MS));
+@@ -5419,14 +5439,17 @@
+ 	struct v4l2_subdev *sd;
+ 
+ 	list_for_each_entry(sd, &v4l2_dev->subdevs, list) {
+-		struct csiphy_device *csiphy = sd->host_priv;
++		struct camss_camera_interface *iface = sd->host_priv;
+ 		struct media_entity *input, *sensor;
++		struct csiphy_device *csiphy;
++		u32 flags = MEDIA_LNK_FL_IMMUTABLE | MEDIA_LNK_FL_ENABLED;
+ 		unsigned int i;
+ 		int ret;
+ 
+-		if (!csiphy)
++		if (!iface)
+ 			continue;
+ 
++		csiphy = &camss->csiphy[iface->csiphy_id];
+ 		input = &csiphy->subdev.entity;
+ 		sensor = &sd->entity;
+ 
+@@ -5444,9 +5467,14 @@
+ 					   &input->pads[MSM_CSIPHY_PAD_SINK]))
+ 			continue;
+ 
++		/* The sensor on the second half waits to be asked for */
++		if (iface->shared)
++			flags = iface->csi2.combo ? 0 : MEDIA_LNK_FL_ENABLED;
++		if (flags & MEDIA_LNK_FL_ENABLED)
++			csiphy->cfg.csi2 = &iface->csi2;
++
+ 		ret = media_create_pad_link(sensor, i, input,
+-					    MSM_CSIPHY_PAD_SINK,
+-					    MEDIA_LNK_FL_IMMUTABLE | MEDIA_LNK_FL_ENABLED);
++					    MSM_CSIPHY_PAD_SINK, flags);
+ 		if (ret < 0) {
+ 			camss_link_err(camss, sensor->name, input->name, ret);
+ 			return ret;
+diff -urN a/drivers/media/platform/qcom/camss/camss-csiphy-2ph-1-0.c b/drivers/media/platform/qcom/camss/camss-csiphy-2ph-1-0.c
+--- a/drivers/media/platform/qcom/camss/camss-csiphy-2ph-1-0.c
++++ b/drivers/media/platform/qcom/camss/camss-csiphy-2ph-1-0.c
+@@ -15,6 +15,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+ #include <linux/math64.h>
++#include <linux/moduleparam.h>
+ #include <linux/time64.h>
+ 
+ #define CAMSS_CSI_PHY_LNn_CFG2(n)		(0x004 + 0x40 * (n))
+@@ -32,12 +33,22 @@
+ #define CAMSS_CSI_PHY_GLBL_T_INIT_CFG0		0x1ec
+ #define CAMSS_CSI_PHY_T_WAKEUP_CFG0		0x1f4
+ 
++/* settle time of the sensor on the second half, 0 to take the device tree's */
++static unsigned int combo_settle_ns;
++module_param(combo_settle_ns, uint, 0644);
++
++/* The clock is on lane 1, or on lane 3 for the second half of a split PHY */
++static u8 csiphy_clk_lane(struct csiphy_lanes_cfg *lane_cfg)
++{
++	return lane_cfg->clk.pos == 3 ? 3 : CAMSS_CSI_PHY_LN_CLK;
++}
++
+ static u8 csiphy_get_lane_mask(struct csiphy_lanes_cfg *lane_cfg)
+ {
+ 	u8 lane_mask;
+ 	int i;
+ 
+-	lane_mask = 1 << CAMSS_CSI_PHY_LN_CLK;
++	lane_mask = 1 << csiphy_clk_lane(lane_cfg);
+ 
+ 	for (i = 0; i < lane_cfg->num_data; i++)
+ 		lane_mask |= 1 << lane_cfg->data[i].pos;
+@@ -104,7 +115,8 @@
+  * number of data lanes after it in LNn_MISC1, and a fixed termination
+  * impedance.  The sequence follows the vendor driver: lanes are walked in
+  * position order, the clock lane (position 1) gets 0x4, every later data
+- * lane gets 0x8 | (lanes left << 4), and position 0 keeps 0.
++ * lane gets 0x8 | (lanes left << 4), and position 0 keeps 0.  On the second
++ * half of a split PHY the clock lane is position 3.
+  */
+ static void csiphy_lanes_enable_20nm(struct csiphy_device *csiphy,
+ 				     struct csiphy_lanes_cfg *c, u8 lane_mask)
+@@ -117,10 +129,10 @@
+ 		if (!(lane_mask & BIT(j)))
+ 			continue;
+ 
+-		if (j > CAMSS_CSI_PHY_LN_CLK)
+-			lane_val = 0x8 | ((c->num_data - curr_lane) << 4);
+-		else if (j == CAMSS_CSI_PHY_LN_CLK)
++		if (j == csiphy_clk_lane(c))
+ 			lane_val = 0x4;
++		else if (j > CAMSS_CSI_PHY_LN_CLK)
++			lane_val = 0x8 | ((c->num_data - curr_lane) << 4);
+ 
+ 		writel_relaxed(lane_val,
+ 			       csiphy->base + CAMSS_CSI_PHY_LNn_MISC1(j));
+@@ -143,6 +155,9 @@
+ 	if (cfg->csi2->settle_ns)
+ 		settle_cnt = div_u64((u64)cfg->csi2->settle_ns *
+ 				     csiphy->timer_clk_rate, NSEC_PER_SEC) - 1;
++	if (cfg->combo_mode && combo_settle_ns)
++		settle_cnt = div_u64((u64)combo_settle_ns *
++				     csiphy->timer_clk_rate, NSEC_PER_SEC) - 1;
+ 
+ 	writel_relaxed(0x1, csiphy->base +
+ 		       CAMSS_CSI_PHY_GLBL_T_INIT_CFG0);
+@@ -158,7 +173,7 @@
+ 
+ 	for (i = 0; i <= c->num_data; i++) {
+ 		if (i == c->num_data)
+-			l = CAMSS_CSI_PHY_LN_CLK;
++			l = csiphy_clk_lane(c);
+ 		else
+ 			l = c->data[i].pos;
+ 
+@@ -185,7 +200,7 @@
+ 
+ 	for (i = 0; i <= c->num_data; i++) {
+ 		if (i == c->num_data)
+-			l = CAMSS_CSI_PHY_LN_CLK;
++			l = csiphy_clk_lane(c);
+ 		else
+ 			l = c->data[i].pos;
+ 
+diff -urN a/drivers/media/platform/qcom/camss/camss-csiphy.c b/drivers/media/platform/qcom/camss/camss-csiphy.c
+--- a/drivers/media/platform/qcom/camss/camss-csiphy.c
++++ b/drivers/media/platform/qcom/camss/camss-csiphy.c
+@@ -272,6 +272,8 @@
+ 	u8 num_lanes = csiphy->cfg.csi2->lane_cfg.num_data;
+ 	u8 val;
+ 
++	cfg->combo_mode = cfg->csi2->combo;
++
+ 	link_freq = camss_get_link_freq(&csiphy->subdev.entity, bpp, num_lanes);
+ 
+ 	if (link_freq < 0) {
+@@ -723,6 +725,21 @@
+ 			     const struct media_pad *local,
+ 			     const struct media_pad *remote, u32 flags)
+ {
++	/* The lanes are those of the sensor linked now */
++	if ((local->flags & MEDIA_PAD_FL_SINK) &&
++	    (flags & MEDIA_LNK_FL_ENABLED)) {
++		struct csiphy_device *csiphy =
++			v4l2_get_subdevdata(media_entity_to_v4l2_subdev(entity));
++		struct camss_camera_interface *iface =
++			media_entity_to_v4l2_subdev(remote->entity)->host_priv;
++
++		if (media_pad_remote_pad_first(local))
++			return -EBUSY;
++
++		if (iface)
++			csiphy->cfg.csi2 = &iface->csi2;
++	}
++
+ 	if ((local->flags & MEDIA_PAD_FL_SOURCE) &&
+ 	    (flags & MEDIA_LNK_FL_ENABLED)) {
+ 		struct v4l2_subdev *sd;
+diff -urN a/drivers/media/platform/qcom/camss/camss-csiphy.h b/drivers/media/platform/qcom/camss/camss-csiphy.h
+--- a/drivers/media/platform/qcom/camss/camss-csiphy.h
++++ b/drivers/media/platform/qcom/camss/camss-csiphy.h
+@@ -44,6 +44,8 @@
+ 	struct csiphy_lanes_cfg lane_cfg;
+ 	/* HS settle time the sensor asks for, 0 to follow the link frequency */
+ 	u32 settle_ns;
++	/* on the second half of the PHY: clock on lane 3, one data lane, 4 */
++	bool combo;
+ };
+ 
+ struct csiphy_config {
+diff -urN a/drivers/media/platform/qcom/camss/camss.h b/drivers/media/platform/qcom/camss/camss.h
+--- a/drivers/media/platform/qcom/camss/camss.h
++++ b/drivers/media/platform/qcom/camss/camss.h
+@@ -144,6 +144,8 @@
+ 
+ struct camss_camera_interface {
+ 	u8 csiphy_id;
++	/* another sensor sits on the other half of the same CSIPHY */
++	bool shared;
+ 	struct csiphy_csi2_cfg csi2;
+ };
+ 

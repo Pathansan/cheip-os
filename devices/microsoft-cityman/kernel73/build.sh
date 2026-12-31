@@ -40,11 +40,15 @@ sed -i -e '/^\tdr_mode = "peripheral";$/d' -e '/^\t\/delete-property\/ usb-role-
 [ "$(wc -l < "$S")" = "$(($(wc -l < /tmp/cityman.dts) - 2))" ]
 rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.dtb
 cp "$DTB" /out/msm8994-msft-lumia-octagon-cityman-usbhost.dtb
+# A third one for trying the iris camera
+cat /tmp/cityman.dts /k/iris-camera/iris.dtsi > "$S"; rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.dtb
+cp "$DTB" /out/msm8994-msft-lumia-octagon-cityman-iris.dtb
 cp /tmp/cityman.dts "$S"; rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.dtb
 rm -rf /tmp/mod; m INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 modules_install >/dev/null
 cp -r /k/v4l2loopback /tmp/v4l2loopback; m M=/tmp/v4l2loopback modules
 m M=/tmp/v4l2loopback INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra modules_install >/dev/null
 cp -r /k/iris-power /tmp/iris-power; m M=/tmp/iris-power modules; cp /tmp/iris-power/cityman-iris-power.ko /out/
+cp -r /k/iris-camera /tmp/iris-camera; m M=/tmp/iris-camera modules; cp /tmp/iris-camera/cityman-iris.ko /out/
 rm -f /tmp/mod/lib/modules/*/build /tmp/mod/lib/modules/*/source
 cp arch/arm64/boot/vmlinuz.efi /out/; cat include/config/kernel.release | tee /out/release
 tar -C /tmp/mod -cf - lib | zstd -q -T0 -10 -o /out/modules.tar.zst
