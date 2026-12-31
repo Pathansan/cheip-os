@@ -1227,7 +1227,7 @@ const CUSTOM_INDEX: [(&str, &str, &str); 11] = [
     ("storage", "Storage", "disk space files memory free"),
     ("android", "Android apps", "waydroid android apk"),
     ("update", "System update", "ota version update upgrade"),
-    ("style", "Wallpaper & home", "labels names widget home theme dark light colors colour icons wallpaper grid background"),
+    ("style", "Wallpaper & home", "labels names widget home live tiles start theme dark light colors colour icons wallpaper grid background"),
     ("display", "Display & touch", "brightness adaptive screen timeout navigation buttons gestures hardware keys sleep rotate rotation night frame rate fps refresh hz smooth"),
     ("datetime", "Date & time", "clock time zone date hour"),
     ("keyboard", "Keyboard", "typing vibration popup keys input"),
