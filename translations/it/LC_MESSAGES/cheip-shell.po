@@ -454,7 +454,7 @@ msgstr "Tieni premuto per uscire"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Tocca per l'orologio notturno, tieni premuto per uscire"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1221
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1228
 msgid "Name"
 msgstr "Nome"
 
@@ -2566,59 +2566,67 @@ msgstr "Scuro"
 msgid "Auto"
 msgstr "Auto"
 
-#: shell/ui/settings.slint:1117
+#: shell/ui/settings.slint:1120
+msgid "Pure black"
+msgstr "Nero puro"
+
+#: shell/ui/settings.slint:1120
+msgid "Black instead of grey in the dark theme. Your wallpaper and colors stay"
+msgstr "Nero al posto del grigio nel tema scuro. Sfondo e colori restano i tuoi"
+
+#: shell/ui/settings.slint:1124
 msgid "Icon shape"
 msgstr "Forma icone"
 
-#: shell/ui/settings.slint:1133
+#: shell/ui/settings.slint:1140
 msgid "Icon pack"
 msgstr "Pacchetto icone"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Themed"
 msgstr "A tema"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Icons follow your wallpaper colors"
 msgstr "Le icone seguono i colori dello sfondo"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Colorful"
 msgstr "Colorate"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Each app with its own color"
 msgstr "Ogni app con il suo colore"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Monochrome"
 msgstr "Monocromatiche"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Neutral icons, no color"
 msgstr "Icone neutre, senza colore"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Outline"
 msgstr "Contorno"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Thin outline, transparent"
 msgstr "Contorno sottile, trasparente"
 
-#: shell/ui/settings.slint:1171
+#: shell/ui/settings.slint:1178
 msgid "Keep running in standby"
 msgstr "Lascia attive in standby"
 
-#: shell/ui/settings.slint:1172
+#: shell/ui/settings.slint:1179
 msgid "The others close a minute after the screen goes off"
 msgstr "Le altre si chiudono un minuto dopo che lo schermo si spegne"
 
-#: shell/ui/settings.slint:1185
+#: shell/ui/settings.slint:1192
 msgid "  ·  always"
 msgstr "  ·  sempre"
 
-#: shell/ui/settings.slint:1270
+#: shell/ui/settings.slint:1277
 msgid "Changing language…"
 msgstr "Cambio lingua…"
 

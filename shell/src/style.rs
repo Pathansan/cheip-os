@@ -350,6 +350,8 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     t.set_inverse_on_surface(col(n.inverse_on_surface()));
     if amoled {
         amoled_overrides(&t, lumia(palette));
+    } else if dark && ui.global::<Style>().get_black() {
+        black_surfaces(&t);
     }
     ui.global::<Style>().set_amoled(amoled);
     swatches(ui, dark, wp, palette, kind);
@@ -395,6 +397,20 @@ fn mix(a: u32, b: u32, t: f32) -> Color {
     let (br, bg, bb) = ch(b);
     let m = |x: f32, y: f32| (x + (y - x) * t).round().clamp(0.0, 255.0) as u8;
     Color::from_rgb_u8(m(ar, br), m(ag, bg), m(ab, bb))
+}
+
+/// "Pure black" (Wallpaper & home): the greys behind everything go black, an
+/// OLED turns those pixels off. Wallpaper and accent colours stay
+fn black_surfaces(t: &Theme) {
+    t.set_surface(hex(0x000000));
+    t.set_surface_dim(hex(0x000000));
+    t.set_surface_bright(hex(0x222222));
+    t.set_container_lowest(hex(0x000000));
+    t.set_container_low(hex(0x0a0a0a));
+    t.set_container(hex(0x0f0f0f));
+    t.set_container_high(hex(0x151515));
+    t.set_container_highest(hex(0x1f1f1f));
+    t.set_outline_variant(hex(0x2e2e2e));
 }
 
 /// Black surfaces, grey containers just lifted off the black, the Lumia

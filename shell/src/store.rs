@@ -275,11 +275,13 @@ pub struct StyleCfg {
     pub scheme: i32,
     pub icon_shape: i32,
     pub icon_pack: i32,
+    /// Dark theme with black instead of grey, wallpaper and colours as chosen
+    pub black: bool,
 }
 
 impl Default for StyleCfg {
     fn default() -> Self {
-        StyleCfg { theme_mode: 0, wallpaper: 1, palette: 0, scheme: 0, icon_shape: 2, icon_pack: 0 }
+        StyleCfg { theme_mode: 0, wallpaper: 1, palette: 0, scheme: 0, icon_shape: 2, icon_pack: 0, black: false }
     }
 }
 

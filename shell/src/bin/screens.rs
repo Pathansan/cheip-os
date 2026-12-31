@@ -1127,6 +1127,11 @@ fn main() {
         set.invoke_open_page("style".into());
         ctx.advance(700);
         ctx.shot("settings-style");
+        ui.global::<cheip_shell::Style>().invoke_set_pure_black(true);
+        ctx.advance(500);
+        ctx.shot("settings-style-black");
+        ui.global::<cheip_shell::Style>().invoke_set_pure_black(false);
+        ctx.advance(500);
         ui.global::<Sys>().set_android_ready(false);
         ui.global::<Sys>().set_android_state("Not set up yet. Set up downloads Android for the apps, about 600 MB over Wi-Fi".into());
         set.invoke_open_page("android".into());

@@ -454,7 +454,7 @@ msgstr "Continue segurando para sair"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Toque para o relógio noturno, segure para sair"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1221
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1228
 msgid "Name"
 msgstr "Nome"
 
@@ -2566,59 +2566,67 @@ msgstr "Escuro"
 msgid "Auto"
 msgstr "Auto"
 
-#: shell/ui/settings.slint:1117
+#: shell/ui/settings.slint:1120
+msgid "Pure black"
+msgstr ""
+
+#: shell/ui/settings.slint:1120
+msgid "Black instead of grey in the dark theme. Your wallpaper and colors stay"
+msgstr ""
+
+#: shell/ui/settings.slint:1124
 msgid "Icon shape"
 msgstr "Formato dos ícones"
 
-#: shell/ui/settings.slint:1133
+#: shell/ui/settings.slint:1140
 msgid "Icon pack"
 msgstr "Pacote de ícones"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Themed"
 msgstr "Temáticos"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Icons follow your wallpaper colors"
 msgstr "Os ícones seguem as cores do papel de parede"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Colorful"
 msgstr "Coloridos"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Each app with its own color"
 msgstr "Cada app com sua cor"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Monochrome"
 msgstr "Monocromáticos"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Neutral icons, no color"
 msgstr "Ícones neutros, sem cor"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Outline"
 msgstr "Contorno"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Thin outline, transparent"
 msgstr "Contorno fino, transparente"
 
-#: shell/ui/settings.slint:1171
+#: shell/ui/settings.slint:1178
 msgid "Keep running in standby"
 msgstr "Manter em execução na espera"
 
-#: shell/ui/settings.slint:1172
+#: shell/ui/settings.slint:1179
 msgid "The others close a minute after the screen goes off"
 msgstr "Os outros fecham um minuto depois que a tela apaga"
 
-#: shell/ui/settings.slint:1185
+#: shell/ui/settings.slint:1192
 msgid "  ·  always"
 msgstr "  ·  sempre"
 
-#: shell/ui/settings.slint:1270
+#: shell/ui/settings.slint:1277
 msgid "Changing language…"
 msgstr "Mudando o idioma…"
 

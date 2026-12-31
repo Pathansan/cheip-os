@@ -454,7 +454,7 @@ msgstr ""
 msgid "Tap for the night clock, hold to leave"
 msgstr ""
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1221
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1228
 msgid "Name"
 msgstr ""
 
@@ -2566,59 +2566,67 @@ msgstr ""
 msgid "Auto"
 msgstr ""
 
-#: shell/ui/settings.slint:1117
+#: shell/ui/settings.slint:1120
+msgid "Pure black"
+msgstr ""
+
+#: shell/ui/settings.slint:1120
+msgid "Black instead of grey in the dark theme. Your wallpaper and colors stay"
+msgstr ""
+
+#: shell/ui/settings.slint:1124
 msgid "Icon shape"
 msgstr ""
 
-#: shell/ui/settings.slint:1133
+#: shell/ui/settings.slint:1140
 msgid "Icon pack"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Themed"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Icons follow your wallpaper colors"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Colorful"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Each app with its own color"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Monochrome"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Neutral icons, no color"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Outline"
 msgstr ""
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Thin outline, transparent"
 msgstr ""
 
-#: shell/ui/settings.slint:1171
+#: shell/ui/settings.slint:1178
 msgid "Keep running in standby"
 msgstr ""
 
-#: shell/ui/settings.slint:1172
+#: shell/ui/settings.slint:1179
 msgid "The others close a minute after the screen goes off"
 msgstr ""
 
-#: shell/ui/settings.slint:1185
+#: shell/ui/settings.slint:1192
 msgid "  ·  always"
 msgstr ""
 
-#: shell/ui/settings.slint:1270
+#: shell/ui/settings.slint:1277
 msgid "Changing language…"
 msgstr ""
 

@@ -454,7 +454,7 @@ msgstr "Держите, чтобы выйти"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Нажмите для ночных часов, держите, чтобы выйти"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1221
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1228
 msgid "Name"
 msgstr "Имя"
 
@@ -2566,59 +2566,67 @@ msgstr "Тёмная"
 msgid "Auto"
 msgstr "Авто"
 
-#: shell/ui/settings.slint:1117
+#: shell/ui/settings.slint:1120
+msgid "Pure black"
+msgstr ""
+
+#: shell/ui/settings.slint:1120
+msgid "Black instead of grey in the dark theme. Your wallpaper and colors stay"
+msgstr ""
+
+#: shell/ui/settings.slint:1124
 msgid "Icon shape"
 msgstr "Форма значков"
 
-#: shell/ui/settings.slint:1133
+#: shell/ui/settings.slint:1140
 msgid "Icon pack"
 msgstr "Набор значков"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Themed"
 msgstr "По теме"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Icons follow your wallpaper colors"
 msgstr "Значки в цветах обоев"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Colorful"
 msgstr "Цветные"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Each app with its own color"
 msgstr "У каждого приложения свой цвет"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Monochrome"
 msgstr "Монохромные"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Neutral icons, no color"
 msgstr "Нейтральные значки без цвета"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Outline"
 msgstr "Контур"
 
-#: shell/ui/settings.slint:1134
+#: shell/ui/settings.slint:1141
 msgid "Thin outline, transparent"
 msgstr "Тонкий контур, прозрачный"
 
-#: shell/ui/settings.slint:1171
+#: shell/ui/settings.slint:1178
 msgid "Keep running in standby"
 msgstr "Оставлять работать в ожидании"
 
-#: shell/ui/settings.slint:1172
+#: shell/ui/settings.slint:1179
 msgid "The others close a minute after the screen goes off"
 msgstr "Остальные закрываются через минуту после гашения"
 
-#: shell/ui/settings.slint:1185
+#: shell/ui/settings.slint:1192
 msgid "  ·  always"
 msgstr "  ·  всегда"
 
-#: shell/ui/settings.slint:1270
+#: shell/ui/settings.slint:1277
 msgid "Changing language…"
 msgstr "Меняю язык…"
 

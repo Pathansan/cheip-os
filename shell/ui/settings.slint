@@ -1114,6 +1114,13 @@ export component SettingsApp inherits Rectangle {
         }
         Header { text: @tr("Theme"); }
         Segmented { items: [@tr("Dark"), @tr("Light"), @tr("Auto")]; selected: Style.theme-mode; height: 48px; picked(i) => { Style.set-theme(i); } }
+        Rectangle { height: 8px; }
+        SwitchItem {
+            first: true; last: true; enabled: Style.scheme != 5;
+            label: @tr("Pure black"); detail: @tr("Black instead of grey in the dark theme. Your wallpaper and colors stay");
+            on: Style.black || Style.scheme == 5;
+            toggled(v) => { Style.set-pure-black(v); }
+        }
         Header { text: @tr("Icon shape"); }
         HorizontalLayout {
             height: 72px; spacing: 8px;
