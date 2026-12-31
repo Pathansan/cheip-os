@@ -270,6 +270,33 @@ fn main() {
             ctx.advance(500);
             ctx.shot(&format!("settings-{p}"));
         }
+        // what took the battery and the data, with made-up numbers
+        set.invoke_open_page("battery".into());
+        ctx.advance(700);
+        cheip_shell::ctl_battery::demo(&ui);
+        ctx.advance(500);
+        ctx.shot("settings-battery-use");
+        set.invoke_open_page("datause".into());
+        ctx.advance(700);
+        ctx.shot("settings-datause-empty");
+        cheip_shell::ctl_usage::demo(&ui, true);
+        ctx.advance(500);
+        ctx.shot("settings-datause");
+        ctx.wheel(-2000.0);
+        ctx.shot("settings-datause-end");
+        ctx.wheel(2000.0);
+        cheip_shell::ctl_usage::demo(&ui, false);
+        ctx.advance(500);
+        ctx.shot("settings-datause-totals");
+        set.invoke_open_page("battery".into());
+        ctx.advance(700);
+        cheip_shell::ctl_battery::demo(&ui);
+        ctx.wheel(-420.0);
+        ctx.shot("settings-battery-use-list");
+        ctx.wheel(-420.0);
+        ctx.shot("settings-battery-use-more");
+        ctx.wheel(-2000.0);
+        ctx.shot("settings-battery-use-end");
         return;
     }
 
@@ -1127,28 +1154,6 @@ fn main() {
         set.invoke_open_page("battery".into());
         ctx.advance(700);
         ctx.shot("settings-battery");
-        cheip_shell::ctl_battery::demo(&ui);
-        ctx.advance(500);
-        ctx.shot("settings-battery-use");
-        set.invoke_open_page("datause".into());
-        ctx.advance(700);
-        ctx.shot("settings-datause-empty");
-        cheip_shell::ctl_usage::demo(&ui, true);
-        ctx.advance(500);
-        ctx.shot("settings-datause");
-        ctx.wheel(-2000.0);
-        ctx.shot("settings-datause-end");
-        ctx.wheel(2000.0);
-        cheip_shell::ctl_usage::demo(&ui, false);
-        ctx.advance(500);
-        ctx.shot("settings-datause-totals");
-        set.invoke_open_page("battery".into());
-        ctx.advance(700);
-        cheip_shell::ctl_battery::demo(&ui);
-        ctx.wheel(-420.0);
-        ctx.shot("settings-battery-use-list");
-        ctx.wheel(-420.0);
-        ctx.shot("settings-battery-use-end");
         set.invoke_open_page("system".into());
         ctx.advance(700);
         ctx.shot("settings-system");

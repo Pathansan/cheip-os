@@ -279,7 +279,9 @@ pub fn face(ui: &AppWindow, row: &str) -> (String, slint::SharedString) {
                 n.get(id).cloned()
             });
             // an app that has been removed since
-            (name.unwrap_or_else(|| id.strip_prefix("linux.").unwrap_or(id).to_string()), glyph(ui, id))
+            let name = name.or_else(|| crate::controller::SYSTEM_APPS.iter().find(|a| a.0 == id).map(|a| tr(a.1)));
+            let own = id.strip_prefix("linux.");
+            (name.unwrap_or_else(|| own.unwrap_or(id).to_string()), if own.is_some() { i.get_apps() } else { glyph(ui, id) })
         }
     }
 }

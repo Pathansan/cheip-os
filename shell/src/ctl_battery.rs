@@ -121,7 +121,8 @@ fn show(ui: &AppWindow, rows: Vec<(String, Use)>, levels: &[(i64, i32, bool)], t
                 d.push(if id == crate::usage::SCREEN { trf("On for %1", &[&dur(u.screen)]) } else { trf("On screen %1", &[&dur(u.screen)]) });
             }
             if u.cpu >= 1.0 {
-                d.push(trf("processor %1", &[&dur(u.cpu)]));
+                let t = dur(u.cpu);
+                d.push(if d.is_empty() { trf("Processor %1", &[&t]) } else { trf("processor %1", &[&t]) });
             }
             UseRow {
                 name: name.into(),
