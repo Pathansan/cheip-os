@@ -29,7 +29,8 @@ export global PhotosG {
     in property <string> album;
     in property <int> count;
     in property <bool> empty: true;
-    in property <bool> scanning: false;
+    // true from the start: "No photos yet" is said once somebody has looked
+    in property <bool> scanning: true;
     in property <[PhotoCell]> cells;
     in property <[PhotoDay]> days;
     in property <[PhotoAlbum]> albums;
@@ -405,7 +406,7 @@ component PhotoEdit inherits Rectangle {
     TouchArea { }
     property <bool> land: root.width > root.height;
     property <length> side: root.land ? clamp(root.width * 0.42, 260px, 380px) : root.width;
-    property <length> tools: 212px;
+    property <length> tools: 240px;
 
     RoundButton { x: 8px; y: 32px; icon: Icons.close; tint: Theme.on-surface; clicked => { PhotosG.back(); } }
     Text {
@@ -579,7 +580,7 @@ export component PhotosApp inherits Rectangle {
         }
         if !root.grid && !PhotosG.empty: Flickable {
             property <length> room: parent.width - root.rail - 32px;
-            property <int> cols: max(2, floor(self.room / 190px));
+            property <int> cols: max(2, floor(self.room / 150px));
             property <length> cw: (self.room - (self.cols - 1) * 14px) / self.cols;
             x: root.rail + 16px; y: root.head; width: self.room; height: parent.height - self.y - (root.land ? 0px : 80px);
             viewport-height: ceil(PhotosG.albums.length / self.cols) * (self.cw + 62px) + 8px;

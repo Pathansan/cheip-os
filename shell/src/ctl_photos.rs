@@ -541,6 +541,8 @@ fn opened(ui: &AppWindow) {
     if LIVE.load(Ordering::Relaxed) {
         g.set_scanning(true);
         crate::ctl_files::index(ui, &st, true);
+    } else {
+        g.set_scanning(false);
     }
 }
 

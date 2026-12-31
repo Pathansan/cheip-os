@@ -436,6 +436,13 @@ fn main() {
         for (i, f) in ["Sunset test.mp4", "Life.mp4"].iter().enumerate() {
             let _ = std::fs::rename(home.join("Movies").join(f), home.join(format!("Videos/VID_20261125_20{i}000.mp4")));
         }
+        // written two days before the day of these screens
+        let day = std::time::UNIX_EPOCH + Duration::from_secs(NaiveDate::from_ymd_opt(2026, 11, 23).unwrap().and_hms_opt(12, 0, 0).unwrap().and_utc().timestamp() as u64);
+        for d in ["Movies", "Downloads"] {
+            for f in std::fs::read_dir(home.join(d)).unwrap().flatten() {
+                std::fs::File::options().append(true).open(f.path()).unwrap().set_modified(day).unwrap();
+            }
+        }
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
@@ -444,6 +451,9 @@ fn main() {
         let g = ui.global::<PhotosG>();
         open("photos");
         ctx.advance(1200);
+        // made when it is drawn, filled just after
+        ctx.advance(300);
+        ctx.advance(300);
         ctx.shot("photos-days");
         println!("PHOTOS {} in the list, {} cells", g.get_count(), g.get_cells().row_count());
         assert!(g.get_cells().row_count() < 200);
@@ -497,6 +507,10 @@ fn main() {
         window.dispatch_event(WindowEvent::PointerReleased { position: at(w * 0.32, h / 2.0), button: b });
         ctx.advance(700);
         ctx.shot("photos-video");
+        g.invoke_play();
+        ctx.advance(300);
+        ctx.shot("photos-playing");
+        assert!(g.invoke_back() && ui.global::<Files>().get_viewer().is_empty() && g.get_viewing());
         g.invoke_step(-1);
         ctx.advance(300);
         g.invoke_info();
