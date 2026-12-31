@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-2.0
+/* The iris camera of the Lumia 950 XL, to find out whether it answers. The
+ * handles of regulators, clock and pins are copied by the module from the
+ * front camera's entry: this file is only the frame. */
+/dts-v1/;
+/plugin/;
+
+&{/soc@0/pinctrl@fd510000} {
+	cityman_iris_pins: cityman-iris-state {
+		mclk-pins {
+			pins = "gpio14";
+			function = "cam_mclk1";
+			drive-strength = <2>;
+			bias-disable;
+		};
+		reset-pins {
+			pins = "gpio102";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+			output-low;
+		};
+	};
+};
+
+&{/} {
+	cityman-iris-power {
+		compatible = "cityman,iris-power";
+		pinctrl-names = "default";
+		pinctrl-0 = <&cityman_iris_pins>;
+	};
+};

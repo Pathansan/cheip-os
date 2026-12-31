@@ -44,6 +44,7 @@ cp /tmp/cityman.dts "$S"; rm "$DTB"; m qcom/msm8994-msft-lumia-octagon-cityman.d
 rm -rf /tmp/mod; m INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 modules_install >/dev/null
 cp -r /k/v4l2loopback /tmp/v4l2loopback; m M=/tmp/v4l2loopback modules
 m M=/tmp/v4l2loopback INSTALL_MOD_PATH=/tmp/mod INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra modules_install >/dev/null
+cp -r /k/iris-power /tmp/iris-power; m M=/tmp/iris-power modules; cp /tmp/iris-power/cityman-iris-power.ko /out/
 rm -f /tmp/mod/lib/modules/*/build /tmp/mod/lib/modules/*/source
 cp arch/arm64/boot/vmlinuz.efi /out/; cat include/config/kernel.release | tee /out/release
 tar -C /tmp/mod -cf - lib | zstd -q -T0 -10 -o /out/modules.tar.zst
