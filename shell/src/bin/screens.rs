@@ -2328,8 +2328,16 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ctx.advance(1500);
     shell.invoke_unlock();
     ctx.advance(800);
+    // two apps added from the Store, whose tiles have something to say
+    *cheip_shell::controller::OPTIONAL_ON.lock().unwrap() = vec!["weather".into(), "music".into()];
     ctx.shot("tiles-off");
     sys.invoke_pref("tiles".into(), 1);
+    // a tile put at the top left
+    let first = |id: &str| {
+        tiles.invoke_drag_start(find(id) as i32);
+        tiles.invoke_drag_to(0, 0);
+        tiles.invoke_drag_end();
+    };
     ctx.advance(900);
     ctx.shot("tiles-default");
 
@@ -2393,6 +2401,25 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     a.set_active(true);
     a.set_playing(true);
     ctx.advance(300);
+
+    // weather and music at the top, then the calendar at its largest
+    first("weather");
+    first("music");
+    ctx.advance(900);
+    ctx.shot("tiles-music-weather");
+    first("calendar");
+    for _ in 0..4 {
+        if tiles.get_items().row_data(find("calendar")).unwrap().size == 3 { break; }
+        tiles.invoke_resize(find("calendar") as i32);
+    }
+    ctx.advance(900);
+    ctx.shot("tiles-large");
+    while tiles.get_items().row_data(find("calendar")).unwrap().size != 2 {
+        tiles.invoke_resize(find("calendar") as i32);
+    }
+    first("messages");
+    first("phone");
+    ctx.advance(900);
 
     // see-through, light, black, six columns
     sys.invoke_pref("tiles_glass".into(), 1);
@@ -2501,6 +2528,46 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ui.invoke_hw_back();
     assert!(!tiles.get_letters_open() && tiles.get_list_open(), "Back closes one thing at a time");
     ctx.advance(300);
+    // to the letter M, and Music held: it came from the Store, it can go
+    tiles.set_letters_open(true);
+    ctx.advance(300);
+    let n = if w > h { 9 } else { 5 };
+    let lines = tiles.get_letters().row_count().div_ceil(n) as f32;
+    let side = 64f32.min(((w - 40.0) / n as f32).min((h - 60.0) / lines));
+    let i = tiles.get_letters().iter().position(|l| l.l == "M").unwrap();
+    let (x, y) = (
+        (w - n as f32 * side) / 2.0 + ((i % n) as f32 + 0.5) * side,
+        40.0 + ((h - 40.0 - lines * side) / 2.0).max(0.0) + ((i / n) as f32 + 0.5) * side,
+    );
+    press(x, y);
+    ctx.advance(120);
+    release(x, y);
+    ctx.advance(400);
+    assert!(!tiles.get_letters_open(), "the letter does nothing");
+    ctx.shot("tiles-apps-m");
+    let row = tiles.get_letters().row_data(i).unwrap().row as usize;
+    let music = tiles.get_list().iter().position(|a| a.app.id == "music").unwrap();
+    let y = 88.0 + (music - row) as f32 * 58.0 + 29.0;
+    if y < h - 40.0 {
+        press(120.0, y);
+        ctx.advance(800);
+        release(120.0, y);
+        ctx.advance(700);
+        assert!(tiles.get_menu_open());
+        ctx.shot("tiles-app-menu-store");
+        ui.invoke_hw_back();
+        ctx.advance(500);
+    }
+    // back up
+    for _ in 0..4 {
+        press(w * 0.5, h * 0.35);
+        for k in 1..=8 {
+            to(w * 0.5, h * (0.35 + 0.07 * k as f32));
+            ctx.advance(16);
+        }
+        release(w * 0.5, h * 0.91);
+        ctx.advance(900);
+    }
     press(120.0, 88.0 + 58.0 + 29.0);
     ctx.advance(800);
     release(120.0, 88.0 + 58.0 + 29.0);
@@ -2530,4 +2597,14 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ui.global::<Settings>().invoke_open_page("style".into());
     ctx.advance(700);
     ctx.shot("tiles-settings");
+    for _ in 0..2 {
+        press(w * 0.8, h * 0.8);
+        for k in 1..=8 {
+            to(w * 0.8, h * (0.8 - 0.05 * k as f32));
+            ctx.advance(16);
+        }
+        release(w * 0.8, h * 0.4);
+        ctx.advance(900);
+    }
+    ctx.shot("tiles-settings-more");
 }

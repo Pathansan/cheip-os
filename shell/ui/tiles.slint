@@ -23,6 +23,8 @@ export global Tiles {
     in-out property <bool> more: false;
     in property <[TileItem]> items;
     in property <int> rows: 0;
+    // the columns the page has now
+    in-out property <int> cols: 4;
     in property <[image]> photos;
     // the tile that turned last; gen counts the turns
     in-out property <int> turn: -1;
@@ -84,6 +86,23 @@ component TileWords inherits Rectangle {
     }
 }
 
+// The name, at the bottom left; light on a dark edge over a picture
+component TileName inherits Rectangle {
+    in property <string> name;
+    in property <color> ink;
+    in property <float> k: 1;
+    in property <bool> on-picture;
+    if root.on-picture: Rectangle {
+        y: root.height - self.height; height: 46px;
+        background: @linear-gradient(0deg, Theme.scrim.with-alpha(0.62) 0%, Theme.scrim.with-alpha(0) 100%);
+    }
+    Text {
+        x: 10px; y: root.height - self.height - 7px; width: root.width - 20px;
+        text: root.name; color: root.on-picture ? (Theme.dark ? Theme.on-surface : Theme.inverse-on-surface) : root.ink;
+        font-family: Theme.body; font-size: max(11px, 13px * root.k); overflow: elide;
+    }
+}
+
 component TileView inherits Rectangle {
     in property <TileItem> it;
     in property <int> index;
@@ -95,8 +114,6 @@ component TileView inherits Rectangle {
     // see-through tile is light under dark ink and dark under light ink
     property <color> ink: Tiles.glass ? Style.wp-ink : Theme.on-primary-container;
     property <color> veil: Theme.dark == Style.wp-light ? Theme.inverse-surface : Theme.surface;
-    // over a picture: light on a dark edge, in every theme
-    property <color> on-picture: Theme.dark ? Theme.on-surface : Theme.inverse-on-surface;
     property <string> kind: root.it.kind;
     property <bool> pics: root.kind == "photos" && Tiles.photos.length > 0;
     property <bool> art: root.kind == "music" && Audio.active && Audio.has-art;
@@ -225,25 +242,18 @@ component TileView inherits Rectangle {
                 Rectangle { x: 0; width: parent.width * max(0, min(1, Sys.battery / 100)); background: root.ink; }
             }
         }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics || root.art; }
     }
 
     if root.has-back: Rectangle {
+        // the name goes with its side: nothing slides over it
         x: 0; y: (1 - root.slide) * root.height; width: root.width; height: root.height;
         visible: root.slide > 0.001;
         if root.pics: Image { width: root.width; height: root.height; source: Tiles.photos[mod(root.pic-b, max(1, Tiles.photos.length))]; image-fit: cover; }
         if !root.pics: TileWords { width: root.width; height: root.height; title: root.b-title; text: root.b-text; ink: root.ink; k: root.k; }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics; }
     }
 
-    // the name, at the bottom left of both sides
-    property <bool> on-pic: root.pics || (root.art && root.slide < 0.5);
-    if root.on-pic && !root.small: Rectangle {
-        y: root.height - self.height; height: 46px;
-        background: @linear-gradient(0deg, Theme.scrim.with-alpha(0.62) 0%, Theme.scrim.with-alpha(0) 100%);
-    }
-    if !root.small: Text {
-        x: 10px; y: root.height - self.height - 7px; width: root.width - 20px;
-        text: root.it.name; color: root.on-pic ? root.on-picture : root.ink; font-family: Theme.body; font-size: max(11px, 13px * root.k); overflow: elide;
-    }
     if root.small: Dot { x: root.width - self.width - 5px; y: 5px; count: root.it.count; }
 }
 
@@ -274,8 +284,8 @@ export component TilesHome inherits Rectangle {
         : max(4, min(24, 2 * round(root.uw / (Tiles.more ? 112px : 160px))));
     property <length> step: (root.uw - 2 * root.margin + root.gap) / root.cols;
     property <length> top: 32px;
-    init => { Tiles.set-cols(root.cols); Tiles.shown(); }
-    changed cols => { root.dragging = false; root.sel = -1; Tiles.set-cols(root.cols); }
+    init => { Tiles.cols = root.cols; Tiles.set-cols(root.cols); Tiles.shown(); }
+    changed cols => { root.dragging = false; root.sel = -1; Tiles.cols = root.cols; Tiles.set-cols(root.cols); }
     // unread mail is counted from the list Mail holds
     property <[MailRow]> mail-rows: MailG.rows;
     changed mail-rows => { Tiles.refresh(); }
@@ -399,6 +409,7 @@ export component TilesHome inherits Rectangle {
 
             // the chosen tile: off the page, or another size
             if root.editing && root.sel >= 0 && !root.dragging: chosen := Rectangle {
+                z: 3;
                 property <TileItem> t: Tiles.items[root.sel];
                 property <length> right: root.margin + (self.t.x + self.t.w) * root.step - root.gap;
                 property <length> topy: root.margin + self.t.y * root.step;
@@ -588,8 +599,7 @@ export component TilesHome inherits Rectangle {
 
 // The page in small, for the picture in Settings
 export component TilesMini inherits Rectangle {
-    property <int> cols: Tiles.more ? 6 : 4;
-    property <length> step: (root.width - 8px) / root.cols;
+    property <length> step: (root.width - 8px) / max(1, Tiles.cols);
     clip: true;
     for t in Tiles.items: Rectangle {
         x: 5px + t.x * root.step; y: t.y * root.step; width: t.w * root.step - 2px; height: t.h * root.step - 2px;

@@ -1073,14 +1073,14 @@ export component SettingsApp inherits Rectangle {
             Slider { x: 20px; y: 42px; width: parent.width - 40px; value: Tiles.alpha; changed(v) => { Tiles.alpha = v; } released(v) => { Sys.pref("tiles_alpha", round(v * 100)); } }
         }
         if Tiles.on: SwitchItem { first: true; last: true; label: @tr("More tiles"); detail: @tr("Six small columns instead of four"); on: Tiles.more; toggled(v) => { Sys.pref("tiles_more", v ? 1 : 0); } }
-        if Tiles.on: Rectangle { height: 8px; }
-        SwitchItem { first: true; label: @tr("App names"); detail: @tr("Show the name under each app"); on: Style.labels; toggled(v) => { Settings.row-toggled("p:labels", v); } }
-        SwitchItem { label: @tr("Home widgets"); detail: @tr("Hold an empty spot on the home to add or move them"); on: Sys.w-show; toggled(v) => { Sys.pref("w_show", v ? 1 : 0); } }
+        // what follows is about the icons
+        if !Tiles.on: SwitchItem { first: true; label: @tr("App names"); detail: @tr("Show the name under each app"); on: Style.labels; toggled(v) => { Settings.row-toggled("p:labels", v); } }
+        if !Tiles.on: SwitchItem { label: @tr("Home widgets"); detail: @tr("Hold an empty spot on the home to add or move them"); on: Sys.w-show; toggled(v) => { Sys.pref("w_show", v ? 1 : 0); } }
         // a tablet's home is sideways: its own choice of columns, and the
         // line says what the home really shows
-        if !Sys.tablet: ChoiceItem { label: @tr("Home grid"); value: Style.grid-rows > 0 ? Style.grid-cols + " x " + Style.grid-rows + @tr(" (columns x rows)") : Style.grid-cols + @tr(" columns"); clicked => { Settings.row-clicked("opt:gridcols"); } }
-        if Sys.tablet: ChoiceItem { label: @tr("Home grid"); value: (Style.grid-land > 0 ? Style.grid-land + @tr(" columns") : @tr("As many columns as fit")) + (Sys.w-hero ? @tr(", next to the big clock") : ""); clicked => { Settings.row-clicked("opt:gridtab"); } }
-        ChoiceItem { last: true; label: @tr("Icon size"); value: Style.icon-size == 0 ? @tr("Small") : Style.icon-size == 2 ? @tr("Large") : @tr("Normal"); clicked => { Settings.row-clicked("opt:iconsize"); } }
+        if !Sys.tablet && !Tiles.on: ChoiceItem { label: @tr("Home grid"); value: Style.grid-rows > 0 ? Style.grid-cols + " x " + Style.grid-rows + @tr(" (columns x rows)") : Style.grid-cols + @tr(" columns"); clicked => { Settings.row-clicked("opt:gridcols"); } }
+        if Sys.tablet && !Tiles.on: ChoiceItem { label: @tr("Home grid"); value: (Style.grid-land > 0 ? Style.grid-land + @tr(" columns") : @tr("As many columns as fit")) + (Sys.w-hero ? @tr(", next to the big clock") : ""); clicked => { Settings.row-clicked("opt:gridtab"); } }
+        if !Tiles.on: ChoiceItem { last: true; label: @tr("Icon size"); value: Style.icon-size == 0 ? @tr("Small") : Style.icon-size == 2 ? @tr("Large") : @tr("Normal"); clicked => { Settings.row-clicked("opt:iconsize"); } }
         Header { text: @tr("Wallpaper"); }
         Flickable {
             property <length> tw: Sys.tablet ? 132px : 84px;
