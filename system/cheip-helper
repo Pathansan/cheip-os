@@ -597,6 +597,32 @@ case "${1:-}" in
 				# Android's own keyboard opens by itself on a text field (Waydroid
 				# reports a hardware keyboard, so Android hid it)
 				acmd 30 settings put secure show_ime_with_hard_keyboard 1 >/dev/null 2>&1; true ;;
+			gps-asked)
+				# Waydroid has no GPS of its own, so maps never found the phone.
+				# The shell passes on its position through Android's test
+				# provider "gps"; here: made if missing, and does an app ask
+				# for a position right now? (exit 0: yes)
+				d=$(timeout 8 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/dumpsys location 2>/dev/null) || exit 1
+				[ -n "$d" ] || exit 1
+				if ! printf '%s\n' "$d" | grep -q '^ *gps provider \[mock\]:'; then
+					acmd 5 appops set 0 android:mock_location allow >/dev/null 2>&1
+					acmd 5 location providers add-test-provider gps --requiresSatellite --supportsAltitude --supportsSpeed --supportsBearing >/dev/null 2>&1 &&
+						acmd 5 location providers set-test-provider-enabled gps true >/dev/null 2>&1
+				fi
+				printf '%s\n' "$d" | awk '
+					/^ *(gps|network|fused) provider.*:$/ {p = 1; next}
+					/ provider.*:$/ {p = 0}
+					p && /service: ProviderRequest\[/ {if ($0 !~ /\[OFF\]/) yes = 1; p = 0}
+					END {exit !yes}' ;;
+			gps)
+				# gps LATITUDE LONGITUDE METRES: where the phone is, for the apps
+				for v in "${3:-}" "${4:-}" "${5:-}"; do
+					case "$v" in ''|*[!0-9.-]*) echo "bad position" >&2; exit 2 ;; esac
+				done
+				acmd 5 location providers set-test-provider-location gps --location "$3,$4" --accuracy "$5" >/dev/null 2>&1 ;;
+			gps-off)
+				acmd 5 location providers remove-test-provider gps >/dev/null 2>&1
+				true ;;
 			unfreeze)
 				# lxc directly: "waydroid container unfreeze" went through the
 				# container manager and on 0.6.13 left Android frozen, so every
@@ -894,6 +920,9 @@ case "${1:-}" in
 					if timeout 15 qmicli -p -d "$Q" --dms-get-operating-mode 2>/dev/null | grep -q "shutting-down\|offline"; then
 						timeout 15 qmicli -p -d "$Q" --dms-set-operating-mode=low-power >/dev/null 2>&1
 					fi
+					# The exact time (without a SIM no network tells it): the
+					# first position comes much sooner
+					[ "$(date +%Y)" -lt 2026 ] || timeout 15 qmicli -p -d "$Q" --loc-inject-time >/dev/null 2>&1
 					CID=$(timeout 15 qmicli -p -d "$Q" --loc-start --client-no-release-cid 2>/dev/null | sed -n "s/.*CID: .\([0-9]*\).*/\1/p" | head -1)
 					[ -n "$CID" ] || exit 1
 					echo "$CID" > "$D/cid"

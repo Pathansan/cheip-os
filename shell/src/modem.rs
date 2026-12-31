@@ -180,6 +180,8 @@ const GPS_REST_SECS: u64 = 60;
 /// The satellite receiver in the modem (QMI location)
 fn receiver(on: bool) -> bool {
     if on {
+        // by itself a new position only every 30 seconds: no use on the way
+        let _ = mmcli(&["-m", "any", "--location-set-gps-refresh-rate=1"]);
         mmcli(&["-m", "any", "--location-enable-gps-nmea", "--location-enable-gps-raw"]).is_some()
     } else {
         mmcli(&["-m", "any", "--location-disable-gps-nmea", "--location-disable-gps-raw"]).is_some()
@@ -193,6 +195,10 @@ pub fn set_location(on: bool) -> bool {
     GPS_ALLOWED.store(on, Ordering::Relaxed);
     GPS_RUNS.store(false, Ordering::Relaxed);
     receiver(false)
+}
+
+pub fn location_allowed() -> bool {
+    GPS_ALLOWED.load(Ordering::Relaxed)
 }
 
 /// Stops the receiver when nobody has asked for a while; called now and then

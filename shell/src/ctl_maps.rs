@@ -46,18 +46,23 @@ fn speak(text: &str) {
 /// Mozilla's location service), good to a few tens of metres in towns.
 /// Indoors and without a SIM this is often the only answer
 fn location() -> Option<(f64, f64)> {
+    position().map(|(p, _)| p)
+}
+
+/// The same with how good it is, in metres (also for Android apps)
+pub fn position() -> Option<((f64, f64), u32)> {
     if let Some(p) = crate::modem::location().filter(|(a, b)| *a != 0.0 || *b != 0.0) {
-        return Some(p);
+        return Some((p, 15));
     }
     static LAST: std::sync::Mutex<Option<(std::time::Instant, (f64, f64))>> = std::sync::Mutex::new(None);
     if let Some((t, p)) = *LAST.lock().unwrap_or_else(|e| e.into_inner()) {
         if t.elapsed().as_secs() < 30 {
-            return Some(p);
+            return Some((p, 100));
         }
     }
     let p = wifi_location()?;
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), p));
-    Some(p)
+    Some((p, 100))
 }
 
 fn wifi_location() -> Option<(f64, f64)> {

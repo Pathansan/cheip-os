@@ -446,6 +446,9 @@ fn app_scale_for(own: f32, gpu: bool) -> i32 {
 }
 
 pub fn start(ui: &AppWindow) {
+    if crate::system::waydroid_installed() {
+        let _ = std::thread::Builder::new().name("android-gps".into()).spawn(android_position);
+    }
     let weak = ui.as_weak();
     let (scale, exact) = app_scale(ui);
     let h = wl::start(scale, exact, move |ev| {
@@ -1065,6 +1068,31 @@ static ANDROID_FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 fn android_freeze(freeze: bool) {
     ANDROID_FROZEN.store(freeze, Ordering::Relaxed);
     crate::system::helper(&["android", if freeze { "freeze" } else { "unfreeze" }]);
+}
+
+/// The phone's position for Android apps: Waydroid has no GPS. Only while an
+/// Android app is on the lit screen, the location is allowed, and an app asks
+fn android_position() {
+    let mut given = false;
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        if !ANDROID_SHOWN.load(Ordering::Relaxed) || ANDROID_FROZEN.load(Ordering::Relaxed) || SCREEN_OFF.load(Ordering::Relaxed) {
+            continue;
+        }
+        if !crate::modem::location_allowed() {
+            if std::mem::take(&mut given) {
+                crate::system::helper(&["android", "gps-off"]);
+            }
+            continue;
+        }
+        given = true;
+        if !crate::system::helper(&["android", "gps-asked"]) {
+            continue;
+        }
+        if let Some(((lat, lon), m)) = crate::ctl_maps::position() {
+            crate::system::helper(&["android", "gps", &format!("{lat:.6}"), &format!("{lon:.6}"), &m.to_string()]);
+        }
+    }
 }
 
 /// Android plays something (music, a call) through its own sound server
