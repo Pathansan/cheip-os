@@ -4,6 +4,7 @@ import { Kbd } from "keyboard.slint";
 import { Sys, Settings, Phone, Shell, Style, SRow, Swatch, Setup, StorageRow } from "data.slint";
 import { Icon, Icons, Shapes, StatusBar, RoundButton, PillButton, Card, Title, ListRow, Field, Switch, Slider, Segmented, AppIcon, CheipLoader } from "components.slint";
 import { LockAuth } from "screens.slint";
+import { Tiles, TilesMini } from "tiles.slint";
 
 // Gruppo espressivo: elementi staccati, angoli grandi in cima e in fondo
 component GroupItem inherits Rectangle {
@@ -1033,7 +1034,8 @@ export component SettingsApp inherits Rectangle {
                 if i == 0: Icon { y: parent.height - 34px; d: Icons.lock-f; size: 16px; tint: Style.wp-ink; }
                 // the real home in miniature: your apps, icon shape and pack,
                 // names, the dock pill as it is
-                if i == 1: mh := Rectangle {
+                if i == 1 && Tiles.on: TilesMini { y: 18px; height: parent.height - 24px; }
+                if i == 1 && !Tiles.on: mh := Rectangle {
                     Text { x: 10px; y: 22px; width: parent.width - 20px; overflow: elide; text: Sys.date; color: Style.wp-ink; font-family: Theme.display; font-size: 10.5px; font-weight: 500; }
                     property <int> cols: 4;
                     for a[k] in Shell.apps: Rectangle {
@@ -1061,6 +1063,17 @@ export component SettingsApp inherits Rectangle {
             }
         }
         Header { text: @tr("Home screen"); }
+        RadioRow { first: true; label: @tr("Icons and widgets"); on: !Tiles.on; clicked => { Sys.pref("tiles", 0); } }
+        RadioRow { last: true; label: @tr("Live tiles"); on: Tiles.on; clicked => { Sys.pref("tiles", 1); } }
+        Rectangle { height: 8px; }
+        if Tiles.on: Segmented { items: [@tr("Solid"), @tr("See-through")]; selected: Tiles.glass ? 1 : 0; height: 48px; picked(i) => { Sys.pref("tiles_glass", i); } }
+        if Tiles.on && Tiles.glass: GroupItem {
+            first: true; last: true; height: 92px;
+            Text { x: 20px; y: 14px; text: @tr("Tile color over the wallpaper"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; }
+            Slider { x: 20px; y: 42px; width: parent.width - 40px; value: Tiles.alpha; changed(v) => { Tiles.alpha = v; } released(v) => { Sys.pref("tiles_alpha", round(v * 100)); } }
+        }
+        if Tiles.on: SwitchItem { first: true; last: true; label: @tr("More tiles"); detail: @tr("Six small columns instead of four"); on: Tiles.more; toggled(v) => { Sys.pref("tiles_more", v ? 1 : 0); } }
+        if Tiles.on: Rectangle { height: 8px; }
         SwitchItem { first: true; label: @tr("App names"); detail: @tr("Show the name under each app"); on: Style.labels; toggled(v) => { Settings.row-toggled("p:labels", v); } }
         SwitchItem { label: @tr("Home widgets"); detail: @tr("Hold an empty spot on the home to add or move them"); on: Sys.w-show; toggled(v) => { Sys.pref("w_show", v ? 1 : 0); } }
         // a tablet's home is sideways: its own choice of columns, and the

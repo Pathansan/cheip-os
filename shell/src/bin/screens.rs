@@ -266,6 +266,13 @@ fn main() {
         return;
     }
 
+    // CHEIP_ONLY=tiles: the live tiles home, its looks, its edit mode and the
+    // list of all apps; and that it draws nothing while nothing changes
+    if std::env::var("CHEIP_ONLY").map(|v| v == "tiles").unwrap_or(false) {
+        live_tiles(&ui, &mut ctx);
+        return;
+    }
+
     // CHEIP_ONLY=contacts: a contact with several numbers in the list, its
     // sheet, its form (with a number added) and the Messages picker
     if std::env::var("CHEIP_ONLY").map(|v| v == "contacts").unwrap_or(false) {
@@ -2280,4 +2287,247 @@ fn main() {
     }
     sheet.save(format!("{out}/00-panoramica.png")).unwrap();
     println!("{out}/00-panoramica.png");
+}
+
+fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
+    use slint::platform::PointerEventButton as B;
+    let window = ctx.window.clone();
+    let at = slint::LogicalPosition::new;
+    let press = |x: f32, y: f32| window.dispatch_event(WindowEvent::PointerPressed { position: at(x, y), button: B::Left });
+    let to = |x: f32, y: f32| window.dispatch_event(WindowEvent::PointerMoved { position: at(x, y) });
+    let release = |x: f32, y: f32| window.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button: B::Left });
+    let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
+    let (shell, tiles, sys, style) = (ui.global::<Shell>(), ui.global::<Tiles>(), ui.global::<Sys>(), ui.global::<cheip_shell::Style>());
+    // pictures drawn in `ms`, only those the window asks for itself
+    let frames = |ctx: &Ctx, ms: u64| {
+        let mut buf = vec![PremultipliedRgbaColor::default(); (w_px() * h_px()) as usize];
+        (0..ms / 16)
+            .filter(|_| {
+                ctx.clock.set(ctx.clock.get() + Duration::from_millis(16));
+                slint::platform::update_timers_and_animations();
+                window.draw_if_needed(|r| { r.render(&mut buf, w_px() as usize); })
+            })
+            .count()
+    };
+    // the middle of a tile, on the screen (the page is not scrolled)
+    let find = |id: &str| tiles.get_items().iter().position(|t| t.id == id).unwrap_or_else(|| panic!("no tile {id}"));
+    let middle = |id: &str| {
+        let t = tiles.get_items().row_data(find(id)).unwrap();
+        let cols = if w < h { if tiles.get_more() { 6.0 } else { 4.0 } } else { 2.0 * (w / if tiles.get_more() { 112.0 } else { 160.0 }).round() };
+        let step = (w - 12.0) / cols;
+        (8.0 + (t.x as f32 + t.w as f32 / 2.0) * step, 40.0 + (t.y as f32 + t.h as f32 / 2.0) * step)
+    };
+
+    let wx = ui.global::<Weather>();
+    wx.set_temp("8°".into());
+    wx.set_place("Sesto Calende".into());
+    wx.set_desc("Mostly sunny".into());
+    wx.set_feels("Feels like 6°".into());
+    ui.global::<Clock>().set_next_alarm("07:00".into());
+    sys.set_bat_time("About 9 hours left".into());
+    ctx.advance(1500);
+    shell.invoke_unlock();
+    ctx.advance(800);
+    ctx.shot("tiles-off");
+    sys.invoke_pref("tiles".into(), 1);
+    ctx.advance(900);
+    ctx.shot("tiles-default");
+
+    // nothing touched: a tile turns now and then, one at a time, and between
+    // two turns nothing is drawn
+    ctx.advance(200);
+    let gen = tiles.get_gen();
+    let quiet = frames(ctx, 4000);
+    let turning = frames(ctx, 24_000);
+    println!("TILES frames in 4 s before a turn: {quiet}, in 24 s with turns: {turning}, turns: {}", tiles.get_gen() - gen);
+    assert_eq!(quiet, 0, "the tiles page draws while nothing changes");
+    assert!(tiles.get_gen() > gen, "no tile turns");
+    ctx.advance(800);
+    ctx.shot("tiles-turned");
+    // half way through a turn
+    let g = tiles.get_gen();
+    for _ in 0..600 {
+        if tiles.get_gen() != g { break; }
+        frames(ctx, 16);
+    }
+    frames(ctx, 160);
+    ctx.shot("tiles-turning");
+    ctx.advance(1000);
+    // left alone they come to rest
+    frames(ctx, 120_000);
+    let g = tiles.get_gen();
+    assert_eq!(frames(ctx, 60_000), 0, "the tiles never rest");
+    assert_eq!(tiles.get_gen(), g);
+    // covered, dark or without animations: no turn at all
+    let still = |ctx: &Ctx, what: &str| {
+        frames(ctx, 1500);
+        let g = tiles.get_gen();
+        frames(ctx, 20_000);
+        assert_eq!(tiles.get_gen(), g, "tiles turn: {what}");
+    };
+    shell.set_controls_open(true);
+    still(ctx, "under the quick settings");
+    shell.set_controls_open(false);
+    ctx.advance(800);
+    shell.invoke_open_app("notes".into(), 152.0, 300.0, 56.0);
+    still(ctx, "under an app");
+    shell.invoke_close_app();
+    ctx.advance(900);
+    ui.global::<cheip_shell::Theme>().set_lite(true);
+    frames(ctx, 1500);
+    assert_eq!(frames(ctx, 60_000), 0, "with animations off something is drawn");
+    ui.global::<cheip_shell::Theme>().set_lite(false);
+
+    // music with a cover
+    let a = ui.global::<Audio>();
+    let mut cover = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(240, 240);
+    for (i, p) in cover.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i as i32 % 240 - 120, i as i32 / 240 - 120);
+        let ring = ((x * x + y * y) as f32).sqrt() as i32 / 22 % 2 == 0;
+        *p = if ring { slint::Rgb8Pixel::new(240, 120, 60) } else { slint::Rgb8Pixel::new(60, 40, 110) };
+    }
+    a.set_title("Night Drive".into());
+    a.set_sub("Second Dream".into());
+    a.set_art(slint::Image::from_rgb8(cover));
+    a.set_has_art(true);
+    a.set_active(true);
+    a.set_playing(true);
+    ctx.advance(300);
+
+    // see-through, light, black, six columns
+    sys.invoke_pref("tiles_glass".into(), 1);
+    ctx.advance(400);
+    ctx.shot("tiles-see-through");
+    style.invoke_set_theme(1);
+    ctx.advance(600);
+    ctx.shot("tiles-see-through-light");
+    style.invoke_set_wallpaper(8);
+    ctx.advance(600);
+    ctx.shot("tiles-see-through-light-dark-wallpaper");
+    style.invoke_set_wallpaper(1);
+    sys.invoke_pref("tiles_glass".into(), 0);
+    ctx.advance(600);
+    ctx.shot("tiles-light");
+    style.invoke_set_theme(0);
+    style.invoke_set_pure_black(true);
+    ctx.advance(600);
+    ctx.shot("tiles-pure-black");
+    style.invoke_set_pure_black(false);
+    style.invoke_set_scheme(5);
+    ctx.advance(600);
+    ctx.shot("tiles-amoled");
+    style.invoke_set_scheme(0);
+    sys.invoke_pref("tiles_more".into(), 1);
+    ctx.advance(700);
+    ctx.shot("tiles-six");
+    sys.invoke_pref("tiles_more".into(), 0);
+    ctx.advance(700);
+
+    // held: edit mode; dragged over the next one: they change places
+    let before: Vec<_> = tiles.get_items().iter().map(|t| (t.id, t.x, t.y)).collect();
+    let place = |id: &str| tiles.get_items().row_data(find(id)).map(|t| (t.x, t.y)).unwrap();
+    let ((px, py), (mx, my)) = (middle("phone"), middle("messages"));
+    let (p0, m0) = (place("phone"), place("messages"));
+    press(px, py);
+    ctx.advance(700);
+    assert!(shell.get_edit_mode(), "holding a tile does not start the edit mode");
+    release(px, py);
+    ctx.advance(500);
+    ctx.shot("tiles-edit");
+    assert_eq!(before, tiles.get_items().iter().map(|t| (t.id, t.x, t.y)).collect::<Vec<_>>());
+    press(px, py);
+    ctx.advance(700);
+    for k in 1..=10 {
+        to(px + (mx - px) * k as f32 / 10.0, py + (my - py) * k as f32 / 10.0 + 14.0);
+        ctx.advance(16);
+    }
+    ctx.advance(400);
+    ctx.shot("tiles-dragging");
+    release(mx, my + 14.0);
+    ctx.advance(600);
+    assert_eq!((place("phone"), place("messages")), (m0, p0), "the two tiles did not change places");
+    // the resize button of the tile just moved
+    tiles.invoke_resize(find("phone") as i32);
+    ctx.advance(600);
+    ctx.shot("tiles-resized");
+    tiles.invoke_unpin_at(find("tile:battery") as i32);
+    ctx.advance(400);
+    assert!(!tiles.get_items().iter().any(|t| t.id == "tile:battery"));
+    // a tap where no tile is ends it (the last row of the page)
+    shell.set_edit_mode(false);
+    ctx.advance(500);
+    let mine: Vec<_> = tiles.get_items().iter().map(|t| (t.id, t.size, t.x, t.y)).collect();
+    // to the icons and back: nothing lost
+    sys.invoke_pref("tiles".into(), 0);
+    ctx.advance(600);
+    ctx.shot("tiles-off-again");
+    sys.invoke_pref("tiles".into(), 1);
+    ctx.advance(600);
+    let mut after: Vec<_> = tiles.get_items().iter().map(|t| (t.id, t.size, t.x, t.y)).collect();
+    let mut mine = mine;
+    mine.sort();
+    after.sort();
+    assert_eq!(mine, after, "the layout is not the one that was left");
+
+    // scrolled to the end: the arrow to the list
+    for _ in 0..4 {
+        press(w / 2.0, h * 0.8);
+        for k in 1..=8 {
+            to(w / 2.0, h * (0.8 - 0.07 * k as f32));
+            ctx.advance(16);
+        }
+        release(w / 2.0, h * 0.24);
+        ctx.advance(900);
+    }
+    ctx.shot("tiles-end");
+    // swiped to the left: all apps
+    press(w * 0.8, h * 0.5);
+    for k in 1..=8 {
+        to(w * (0.8 - 0.07 * k as f32), h * 0.5);
+        ctx.advance(16);
+    }
+    ctx.shot("tiles-swiping");
+    release(w * 0.24, h * 0.5);
+    ctx.advance(700);
+    assert!(tiles.get_list_open(), "the swipe does not open the list");
+    ctx.shot("tiles-apps");
+    // the first row is a letter: a tap shows them all
+    press(40.0, 88.0 + 29.0);
+    ctx.advance(150);
+    release(40.0, 88.0 + 29.0);
+    ctx.advance(400);
+    assert!(tiles.get_letters_open());
+    ctx.shot("tiles-letters");
+    ui.invoke_hw_back();
+    assert!(!tiles.get_letters_open() && tiles.get_list_open(), "Back closes one thing at a time");
+    ctx.advance(300);
+    press(120.0, 88.0 + 58.0 + 29.0);
+    ctx.advance(800);
+    release(120.0, 88.0 + 58.0 + 29.0);
+    ctx.advance(700);
+    assert!(tiles.get_menu_open());
+    ctx.shot("tiles-app-menu");
+    ui.invoke_hw_back();
+    ctx.advance(500);
+    let n = tiles.get_items().row_count();
+    tiles.invoke_pin("tile:battery".into());
+    ctx.advance(300);
+    assert_eq!(tiles.get_items().row_count(), n + 1);
+    // swiped to the right: the tiles again
+    press(w * 0.3, h * 0.5);
+    for k in 1..=8 {
+        to(w * (0.3 + 0.07 * k as f32), h * 0.5);
+        ctx.advance(16);
+    }
+    release(w * 0.86, h * 0.5);
+    ctx.advance(3500);
+    assert!(!tiles.get_list_open(), "the swipe does not close the list");
+    ctx.shot("tiles-end-pinned");
+
+    shell.invoke_open_app("settings".into(), 152.0, 300.0, 56.0);
+    ctx.advance(900);
+    sys.invoke_pref("tiles_glass".into(), 1);
+    ui.global::<Settings>().invoke_open_page("style".into());
+    ctx.advance(700);
+    ctx.shot("tiles-settings");
 }
