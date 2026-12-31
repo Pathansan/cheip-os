@@ -672,6 +672,11 @@ fn pine_set(section: &str, key: &str, value: &str) -> std::io::Result<Vec<u8>> {
     pine(&b)
 }
 
+/// The answer to "how is the game" (0 runs, 1 waits, 2 none): none any more
+fn over(a: std::io::Result<Vec<u8>>) -> bool {
+    a.is_ok_and(|a| a.first() == Some(&2))
+}
+
 /// A text in an answer: its length, then the text with a zero at its end
 fn pine_text(a: &[u8]) -> String {
     String::from_utf8_lossy(a.get(4..).unwrap_or_default()).trim_end_matches('\0').trim().to_string()
@@ -875,6 +880,12 @@ fn play(ui: &AppWindow, game: &Game, slot: Option<i32>) {
     // the socket and the keys the menu speaks with, whatever the file said
     edit(|t| {
         let t = ini_set(t, "EmuCore", "EnablePINE", "true");
+        // the middle button opens our menu: the emulator, stopped behind it,
+        // would find the press when it goes on, and open its own menu too
+        let t = lib::ini_list_set(&t, "Hotkeys", "OpenPauseMenu", "SDL-0/Guide", false);
+        // the start script sets SDL up for the phone's sound; the emulator's
+        // first choice looks for a PulseAudio, which is not there
+        let t = if ini_get(&t, "SPU2/Output", "Backend").is_none() { ini_set(&t, "SPU2/Output", "Backend", "SDL") } else { t };
         KEYS.iter().fold(t, |t, (name, key, _)| lib::ini_list_set(&t, "Hotkeys", name, key, true))
     });
     let now = lib::secs(SystemTime::now());
@@ -918,11 +929,24 @@ fn quit(ui: &AppWindow, save: bool) {
         let _ = slint::invoke_from_event_loop(move || {
             let old = pids();
             crate::ctl_wl::ask_to_quit(ID);
-            slint::Timer::single_shot(Duration::from_secs(8), move || {
-                if !old.is_empty() && pids() == old {
-                    eprintln!("ps2: the emulator did not end by itself");
-                    crate::ctl_wl::kill_app(ID);
+            // The game is over in half a second, saved and all, but the
+            // emulator then stands before a question about its lost window:
+            // ended once it says that no game runs, or after 8 s
+            std::thread::spawn(move || {
+                let from = std::time::Instant::now();
+                while from.elapsed() < Duration::from_secs(8) && pids() == old {
+                    std::thread::sleep(Duration::from_millis(400));
+                    if from.elapsed() > Duration::from_secs(1) && over(pine(&[0x0f])) {
+                        std::thread::sleep(Duration::from_millis(1200));
+                        break;
+                    }
                 }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if !old.is_empty() && pids() == old {
+                        eprintln!("ps2: the emulator did not end by itself");
+                        crate::ctl_wl::kill_app(ID);
+                    }
+                });
             });
         });
     });
@@ -2255,6 +2279,10 @@ mod tests {
         let t = add(&t);
         assert_eq!(add(&t), t);
         assert_eq!(lib::ini_list(&t, "Hotkeys", "ToggleTurbo"), ["Keyboard/F5"]);
+        // and the middle button of a controller is taken from the emulator
+        let t = lib::ini_list_set(&t, "Hotkeys", "OpenPauseMenu", "SDL-0/Guide", true);
+        let t = lib::ini_list_set(&t, "Hotkeys", "OpenPauseMenu", "SDL-0/Guide", false);
+        assert_eq!(lib::ini_list(&t, "Hotkeys", "OpenPauseMenu"), ["Keyboard/Escape"]);
     }
 
     #[test]
