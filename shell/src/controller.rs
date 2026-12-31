@@ -608,6 +608,7 @@ fn stay_lit(ui: &AppWindow) -> bool {
 fn light_up(ui: &AppWindow) {
     let g = ui.global::<Shell>();
     g.set_going_dark(true);
+    crate::ctl_aod::end(ui);
     g.set_screen_off(false);
     slint::Timer::single_shot(std::time::Duration::from_millis(40), || {
         if let Some(ui) = ui_handle() {
@@ -648,7 +649,7 @@ fn toggle_screen(ui: &AppWindow, s: &mut State) {
     if !s.screen_off {
         screen_speed(true);
     }
-    if s.live {
+    if s.live && !(s.screen_off && crate::ctl_aod::begin(ui)) {
         sys::set_screen(!s.screen_off);
     }
     if s.screen_off {
@@ -1394,6 +1395,8 @@ pub fn push_clock(ui: &AppWindow, now: NaiveDateTime) {
     s.set_hours(format!("{:02}", hour).into());
     s.set_minutes(format!("{:02}", now.minute()).into());
     s.set_date(cal::long_label(now.date()).into());
+    // the always-on clock stands elsewhere every minute: no pixel ages alone
+    ui.global::<Shell>().set_aod_step((now.and_utc().timestamp() / 60 % 35) as i32);
     // Settings > Date & time shows the current values
     s.set_dt(model(vec![now.year(), now.month() as i32, now.day() as i32, now.hour() as i32, now.minute() as i32]));
     // The date changed (midnight, or the time was just set): move the calendar to today
@@ -2078,6 +2081,7 @@ fn push_hw(ui: &AppWindow) {
         }
         None => s.set_has_battery(false),
     }
+    crate::ctl_aod::check();
     s.set_has_wifi(hw.has_wifi);
     s.set_bt_connected(hw.bt_connected);
     // bars from the modem's signal (0..100) and its access technology
@@ -3126,6 +3130,10 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
         "kbd_preview" => ui.global::<Kbd>().set_preview(v != 0),
         "kbd_suggest" => ui.global::<Kbd>().set_suggest(v != 0),
         "rec_mic" => s.set_rec_mic(v != 0),
+        "aod" => {
+            s.set_aod(v.clamp(0, 2));
+            crate::ctl_aod::check();
+        }
         "kbd_learn" => ui.global::<Kbd>().set_learn(v != 0),
         "boost" => s.set_boost(v != 0),
         "saver_auto" => s.set_saver_auto(v),
@@ -4388,6 +4396,9 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             }
             _ => on_key(crate::keys::Key::Power),
         }
+    });
+    shell.on_aod_wake(|| {
+        let _ = slint::invoke_from_event_loop(|| on_key(crate::keys::Key::Wake));
     });
     shell.on_unlock(with!(ui, st, |ui, _s| {
         ui.global::<Shell>().set_camera_only(false);

@@ -98,6 +98,8 @@ export global Sys {
     in-out property <bool> kbd-vibrate: false;
     // a screen recording has the microphone in it
     in-out property <bool> rec-mic: false;
+    // always-on display: 0 off, 1 while charging, 2 always
+    in-out property <int> aod: 0;
     // how strong the ticks of buttons and keys are: 0 light, 1 medium, 2 strong
     in-out property <int> vib-level: 1;
     in-out property <bool> boost: false;
@@ -402,6 +404,11 @@ export global Shell {
     in-out property <bool> volume-more: false;
     // a screenshot was just taken: the screen flashes white
     in-out property <bool> shot-flash: false;
+    // the always-on clock is on the (otherwise dark) screen, and where it
+    // stands this minute
+    in-out property <bool> aod: false;
+    in-out property <int> aod-step: 0;
+    callback aod-wake();
     // the camera was opened over a locked screen: leaving it locks again
     in-out property <bool> camera-only: false;
     // the screen is being recorded, and for how long

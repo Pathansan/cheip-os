@@ -1379,6 +1379,14 @@ fn main() {
         ctx.advance(500);
         ctx.shot("chrome-keyboard-words");
         ui.global::<cheip_shell::Kbd>().set_typing(false);
+        // the always-on clock over the dark screen
+        ui.global::<Shell>().set_aod(true);
+        ui.global::<Shell>().set_screen_off(true);
+        ctx.advance(500);
+        ctx.shot("chrome-always-on");
+        ui.global::<Shell>().set_screen_off(false);
+        ui.global::<Shell>().set_aod(false);
+        ctx.advance(500);
         // the emoji: the first page (nothing used yet: the faces), the flags,
         // and one in ordinary text, as in a message that came in
         let kbd = ui.global::<cheip_shell::Kbd>();

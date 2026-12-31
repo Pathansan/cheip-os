@@ -592,6 +592,10 @@ export component SettingsApp inherits Rectangle {
         }
         SwitchItem { last: !Sys.has-tap-wake; label: @tr("Adaptive brightness"); detail: Sys.has-light ? @tr("Follows the light around you") : @tr("Bright by day, dim at night"); on: Sys.auto-bright; toggled(v) => { Settings.row-toggled("x:autobright", v); } }
         if Sys.has-tap-wake: SwitchItem { last: true; label: @tr("Double tap to wake"); detail: @tr("Two taps turn the dark screen on"); on: Sys.tap-wake; toggled(v) => { Settings.row-toggled("x:tapwake", v); } }
+        Header { text: @tr("Always-on display"); }
+        RadioRow { first: true; label: @tr("Off"); on: Sys.aod == 0; clicked => { Sys.pref("aod", 0); } }
+        RadioRow { label: @tr("While charging"); on: Sys.aod == 1; clicked => { Sys.pref("aod", 1); } }
+        RadioRow { last: true; label: @tr("Always (uses more battery)"); on: Sys.aod == 2; clicked => { Sys.pref("aod", 2); } }
         Header { text: @tr("Rotation"); }
         SwitchItem {
             first: true; last: true; label: @tr("Auto-rotate screen");

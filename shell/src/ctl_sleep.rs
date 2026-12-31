@@ -45,6 +45,8 @@ fn busy(ui: &AppWindow, st: &Shared) -> bool {
     let in_use = !s.screen_off || s.call.is_some() || s.ring_timer.is_some();
     drop(s);
     in_use
+        // the always-on clock is on the screen
+        || ui.global::<crate::Shell>().get_aod()
         || ui.global::<Clock>().get_ringing()
         || ui.global::<Files>().get_playing()
         || ui.global::<Sys>().get_update_progress() >= 0.0

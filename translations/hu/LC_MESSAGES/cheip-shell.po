@@ -362,27 +362,27 @@ msgstr "Leállítás"
 msgid "Snooze"
 msgstr "Szundi"
 
-#: shell/ui/data.slint:623
+#: shell/ui/data.slint:630
 msgid "Home"
 msgstr ""
 
-#: shell/ui/data.slint:624
+#: shell/ui/data.slint:631
 msgid "Work"
 msgstr ""
 
-#: shell/ui/data.slint:625
+#: shell/ui/data.slint:632
 msgid "Other"
 msgstr ""
 
-#: shell/ui/data.slint:626
+#: shell/ui/data.slint:633
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:1054 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:1061 shell/ui/files.slint:142 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Fájlok"
 
-#: shell/ui/data.slint:1185 shell/ui/ps2.slint:74 shell/ui/ps2.slint:130
+#: shell/ui/data.slint:1192 shell/ui/ps2.slint:74 shell/ui/ps2.slint:130
 msgid "Settings"
 msgstr "Beállítások"
 
@@ -454,7 +454,7 @@ msgstr "A kilépéshez tartsd lenyomva"
 msgid "Tap for the night clock, hold to leave"
 msgstr "Az éjszakai órához koppints, kilépéshez tartsd lenyomva"
 
-#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1217
+#: shell/ui/files.slint:87 shell/ui/phone.slint:485 shell/ui/settings.slint:1221
 msgid "Name"
 msgstr "Név"
 
@@ -558,7 +558,7 @@ msgstr "Új mappa"
 msgid "No preview for this file type"
 msgstr "Ehhez a fájltípushoz nincs előnézet"
 
-#: shell/ui/files.slint:735 shell/ui/settings.slint:903 shell/ui/store.slint:36
+#: shell/ui/files.slint:735 shell/ui/settings.slint:907 shell/ui/store.slint:36
 msgid "Open"
 msgstr "Megnyitás"
 
@@ -566,7 +566,7 @@ msgstr "Megnyitás"
 msgid "Updating…"
 msgstr "Frissítés…"
 
-#: shell/ui/files.slint:738 shell/src/controller.rs:3059
+#: shell/ui/files.slint:738 shell/src/controller.rs:3063
 msgid "Installing…"
 msgstr "Telepítés…"
 
@@ -858,7 +858,7 @@ msgstr "Indítsd újra az eszközt: phone a frissítés befejezéséhez. Az alka
 msgid "Later"
 msgstr "Később"
 
-#: shell/ui/main.slint:1166 shell/ui/settings.slint:868
+#: shell/ui/main.slint:1166 shell/ui/settings.slint:872
 msgid "Restart now"
 msgstr "Újraindítás most"
 
@@ -1182,7 +1182,7 @@ msgstr ""
 msgid "Skip work when a game is slow"
 msgstr ""
 
-#: shell/ui/ps2.slint:56 shell/ui/screens.slint:2008 shell/src/calendar.rs
+#: shell/ui/ps2.slint:56 shell/ui/screens.slint:2008 shell/ui/settings.slint:596
 msgid "Off"
 msgstr "Ki"
 
@@ -1618,11 +1618,11 @@ msgstr "Hozzáadás a dokkhoz"
 msgid "Remove from dock"
 msgstr "Eltávolítás a dokkból"
 
-#: shell/ui/screens.slint:1794 shell/ui/settings.slint:889
+#: shell/ui/screens.slint:1794 shell/ui/settings.slint:893
 msgid "App info"
 msgstr "Alkalmazásadatok"
 
-#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:904
+#: shell/ui/screens.slint:1798 shell/ui/screens.slint:1836 shell/ui/settings.slint:908
 msgid "Uninstall"
 msgstr "Eltávolítás"
 
@@ -1810,7 +1810,7 @@ msgstr "Megjelenítés és érintés"
 msgid "Brightness, navigation, screen timeout"
 msgstr "Fényerő, navigáció, képernyő időkorlátja"
 
-#: shell/ui/settings.slint:370 shell/ui/settings.slint:937
+#: shell/ui/settings.slint:370 shell/ui/settings.slint:941
 msgid "Wallpaper & home"
 msgstr "Háttérkép és kezdőképernyő"
 
@@ -1842,31 +1842,31 @@ msgstr "Tartózkodási hely"
 msgid "GPS"
 msgstr "GPS"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:799 shell/ui/settings.slint:805
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:803 shell/ui/settings.slint:809
 msgid "Android apps"
 msgstr "Android-alkalmazások"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Downloading"
 msgstr "Letöltés"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Setting up"
 msgstr "Beállítás"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Starting"
 msgstr "Indítás"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Running"
 msgstr "Fut"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Suspended"
 msgstr "Felfüggesztve"
 
-#: shell/ui/settings.slint:376 shell/ui/settings.slint:817
+#: shell/ui/settings.slint:376 shell/ui/settings.slint:821
 msgid "Not set up"
 msgstr "Nincs beállítva"
 
@@ -1878,7 +1878,7 @@ msgstr "Rendszer"
 msgid "Languages, time, reset"
 msgstr "Nyelvek, idő, visszaállítás"
 
-#: shell/ui/settings.slint:378 shell/ui/settings.slint:852 shell/src/ctl_settings.rs:845
+#: shell/ui/settings.slint:378 shell/ui/settings.slint:856 shell/src/ctl_settings.rs:845
 msgid "System update"
 msgstr "Rendszerfrissítés"
 
@@ -2062,7 +2062,7 @@ msgstr "Enyhe rezgés minden leütésnél"
 msgid "Vibration strength"
 msgstr ""
 
-#: shell/ui/settings.slint:554 shell/ui/settings.slint:1112
+#: shell/ui/settings.slint:554 shell/ui/settings.slint:1116
 msgid "Light"
 msgstr "Világos"
 
@@ -2155,458 +2155,470 @@ msgid "Two taps turn the dark screen on"
 msgstr ""
 
 #: shell/ui/settings.slint:595
+msgid "Always-on display"
+msgstr ""
+
+#: shell/ui/settings.slint:597
+msgid "While charging"
+msgstr ""
+
+#: shell/ui/settings.slint:598
+msgid "Always (uses more battery)"
+msgstr ""
+
+#: shell/ui/settings.slint:599
 msgid "Rotation"
 msgstr "Forgatás"
 
-#: shell/ui/settings.slint:597 shell/src/ctl_settings.rs:776 shell/src/ctl_settings.rs:776
+#: shell/ui/settings.slint:601 shell/src/ctl_settings.rs:776 shell/src/ctl_settings.rs:776
 msgid "Auto-rotate screen"
 msgstr "Automatikus képernyőforgatás"
 
-#: shell/ui/settings.slint:599
+#: shell/ui/settings.slint:603
 msgid "Apps turn with the tablet, the home stays upright"
 msgstr "Forgatás az eszközzel együtt. Eszköz: tablet; a kezdőképernyő álló marad"
 
-#: shell/ui/settings.slint:599 shell/src/ctl_settings.rs:776 shell/src/ctl_settings.rs:776
+#: shell/ui/settings.slint:603 shell/src/ctl_settings.rs:776 shell/src/ctl_settings.rs:776
 msgid "Apps turn with the phone, the home stays upright"
 msgstr "Az alkalmazások együtt fordulnak a telefonnal, a kezdőképernyő álló marad"
 
-#: shell/ui/settings.slint:599 shell/src/ctl_settings.rs:776
+#: shell/ui/settings.slint:603 shell/src/ctl_settings.rs:776
 msgid "Needs a sensor driver"
 msgstr "Érzékelő-illesztőprogram szükséges"
 
-#: shell/ui/settings.slint:602 shell/ui/settings.slint:603 shell/src/controller.rs:332
+#: shell/ui/settings.slint:606 shell/ui/settings.slint:607 shell/src/controller.rs:332
 msgid "Night Light"
 msgstr "Éjszakai fény"
 
-#: shell/ui/settings.slint:603
+#: shell/ui/settings.slint:607
 msgid "Tints the screen amber, easier on the eyes"
 msgstr "Melegebb színárnyalat a szem kíméléséhez"
 
-#: shell/ui/settings.slint:604
+#: shell/ui/settings.slint:608
 msgid "Night Light settings"
 msgstr "Éjszakai fény beállításai"
 
-#: shell/ui/settings.slint:604
+#: shell/ui/settings.slint:608
 msgid "Intensity and schedule"
 msgstr "Intenzitás és ütemezés"
 
-#: shell/ui/settings.slint:605
+#: shell/ui/settings.slint:609
 msgid "Screen recording"
 msgstr ""
 
-#: shell/ui/settings.slint:607
+#: shell/ui/settings.slint:611
 msgid "Record the microphone"
 msgstr ""
 
-#: shell/ui/settings.slint:607
+#: shell/ui/settings.slint:611
 msgid "Videos started with Record screen in quick settings"
 msgstr ""
 
-#: shell/ui/settings.slint:608 shell/src/ctl_settings.rs:778 shell/src/ctl_settings.rs:919
+#: shell/ui/settings.slint:612 shell/src/ctl_settings.rs:778 shell/src/ctl_settings.rs:919
 msgid "System navigation"
 msgstr "Rendszernavigáció"
 
-#: shell/ui/settings.slint:609 shell/src/ctl_settings.rs:920
+#: shell/ui/settings.slint:613 shell/src/ctl_settings.rs:920
 msgid "3-button navigation"
 msgstr "Háromgombos navigáció"
 
-#: shell/ui/settings.slint:610 shell/src/ctl_settings.rs:921
+#: shell/ui/settings.slint:614 shell/src/ctl_settings.rs:921
 msgid "Gesture navigation"
 msgstr "Gesztusvezérlés"
 
-#: shell/ui/settings.slint:612 shell/src/ctl_settings.rs:925
+#: shell/ui/settings.slint:616 shell/src/ctl_settings.rs:925
 msgid "Hardware keys"
 msgstr ""
 
-#: shell/ui/settings.slint:613 shell/src/ctl_settings.rs:779 shell/src/ctl_settings.rs:842
+#: shell/ui/settings.slint:617 shell/src/ctl_settings.rs:779 shell/src/ctl_settings.rs:842
 msgid "Gestures"
 msgstr "Gesztusok"
 
-#: shell/ui/settings.slint:613 shell/src/ctl_settings.rs:779
+#: shell/ui/settings.slint:617 shell/src/ctl_settings.rs:779
 msgid "What pressing power twice opens"
 msgstr "Mit nyisson meg a bekapcsológomb kétszeri megnyomása"
 
-#: shell/ui/settings.slint:614 shell/src/ctl_settings.rs:786 shell/src/ctl_settings.rs:787
+#: shell/ui/settings.slint:618 shell/src/ctl_settings.rs:786 shell/src/ctl_settings.rs:787
 msgid "Screen resolution"
 msgstr "Képernyőfelbontás"
 
-#: shell/ui/settings.slint:620
+#: shell/ui/settings.slint:624
 msgid "Display size"
 msgstr "Megjelenítési méret"
 
-#: shell/ui/settings.slint:622 shell/ui/settings.slint:1066 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_settings.rs:782
 msgid "Small"
 msgstr "Kicsi"
 
-#: shell/ui/settings.slint:622 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:626 shell/src/ctl_settings.rs:782
 msgid "Default"
 msgstr "Alapértelmezett"
 
-#: shell/ui/settings.slint:622 shell/ui/settings.slint:1066 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_settings.rs:782
 msgid "Large"
 msgstr "Nagy"
 
-#: shell/ui/settings.slint:627 shell/src/ctl_settings.rs:789
+#: shell/ui/settings.slint:631 shell/src/ctl_settings.rs:789
 msgid "Screen timeout"
 msgstr "Képernyő időkorlátja"
 
-#: shell/ui/settings.slint:628
+#: shell/ui/settings.slint:632
 msgid "15 seconds"
 msgstr "15 másodperc"
 
-#: shell/ui/settings.slint:628
+#: shell/ui/settings.slint:632
 msgid "30 seconds"
 msgstr "30 másodperc"
 
-#: shell/ui/settings.slint:628
+#: shell/ui/settings.slint:632
 msgid "1 minute"
 msgstr "1 perc"
 
-#: shell/ui/settings.slint:628
+#: shell/ui/settings.slint:632
 msgid "2 minutes"
 msgstr "2 perc"
 
-#: shell/ui/settings.slint:628
+#: shell/ui/settings.slint:632
 msgid "5 minutes"
 msgstr "5 perc"
 
-#: shell/ui/settings.slint:628 shell/ui/settings.slint:709
+#: shell/ui/settings.slint:632 shell/ui/settings.slint:713
 msgid "Never"
 msgstr "Soha"
 
-#: shell/ui/settings.slint:633 shell/src/ctl_settings.rs:790
+#: shell/ui/settings.slint:637 shell/src/ctl_settings.rs:790
 msgid "Frame rate"
 msgstr "Képfrissítési gyakoriság"
 
-#: shell/ui/settings.slint:660 shell/src/ctl_settings.rs:860
+#: shell/ui/settings.slint:664 shell/src/ctl_settings.rs:860
 msgid "Battery Saver on"
 msgstr "Akkumulátorkímélő mód bekapcsolva"
 
-#: shell/ui/settings.slint:660
+#: shell/ui/settings.slint:664
 msgid "On battery"
 msgstr "Akkumulátorról működik"
 
-#: shell/ui/settings.slint:672
+#: shell/ui/settings.slint:676
 msgid "Since last charge"
 msgstr "Az utolsó töltés óta"
 
-#: shell/ui/settings.slint:681
+#: shell/ui/settings.slint:685
 msgid "Use the tablet on battery for a while to see the apps here"
 msgstr "Használd ezt az eszközt: tablet egy ideig akkumulátorról, hogy itt megjelenjenek az alkalmazások"
 
-#: shell/ui/settings.slint:681
+#: shell/ui/settings.slint:685
 msgid "Use the phone on battery for a while to see the apps here"
 msgstr "Használd ezt az eszközt: phone egy ideig akkumulátorról, hogy itt megjelenjenek az alkalmazások"
 
-#: shell/ui/settings.slint:698 shell/ui/settings.slint:700 shell/src/controller.rs:331
+#: shell/ui/settings.slint:702 shell/ui/settings.slint:704 shell/src/controller.rs:331
 msgid "Battery Saver"
 msgstr "Akkumulátorkímélő mód"
 
-#: shell/ui/settings.slint:701
+#: shell/ui/settings.slint:705
 msgid "slower graphics"
 msgstr "lassabb grafika"
 
-#: shell/ui/settings.slint:706
+#: shell/ui/settings.slint:710
 msgid "Turn on automatically"
 msgstr "Automatikus bekapcsolás"
 
-#: shell/ui/settings.slint:709
+#: shell/ui/settings.slint:713
 msgid "At "
 msgstr "Bekapcsolás: "
 
-#: shell/ui/settings.slint:709
+#: shell/ui/settings.slint:713
 msgid "%, off again on the charger"
 msgstr "%-nál, töltéskor kikapcsol"
 
-#: shell/ui/settings.slint:718
+#: shell/ui/settings.slint:722
 msgid "Alerts"
 msgstr "Figyelmeztetések"
 
-#: shell/ui/settings.slint:721
+#: shell/ui/settings.slint:725
 msgid "Low battery warning"
 msgstr "Figyelmeztetés alacsony töltöttségnél"
 
-#: shell/ui/settings.slint:724
+#: shell/ui/settings.slint:728
 msgid "A notification at "
 msgstr "Értesítés ennél a töltöttségnél: "
 
-#: shell/ui/settings.slint:733
+#: shell/ui/settings.slint:737
 msgid "Standby"
 msgstr "Készenlét"
 
-#: shell/ui/settings.slint:735
+#: shell/ui/settings.slint:739
 msgid "Close apps in standby"
 msgstr "Alkalmazások bezárása készenlétben"
 
-#: shell/ui/settings.slint:736
+#: shell/ui/settings.slint:740
 msgid "A minute after the screen goes off"
 msgstr "Egy perccel a képernyő kikapcsolása után"
 
-#: shell/ui/settings.slint:741
+#: shell/ui/settings.slint:745
 msgid "Keep running"
 msgstr "Futtatás a háttérben"
 
-#: shell/ui/settings.slint:749
+#: shell/ui/settings.slint:753
 msgid "Battery health"
 msgstr "Akkumulátor állapota"
 
-#: shell/ui/settings.slint:750
+#: shell/ui/settings.slint:754
 msgid "Health"
 msgstr "Állapot"
 
-#: shell/ui/settings.slint:751
+#: shell/ui/settings.slint:755
 msgid "Charge cycles"
 msgstr "Töltési ciklusok"
 
-#: shell/ui/settings.slint:767
+#: shell/ui/settings.slint:771
 msgid "used of "
 msgstr "használatban, összesen: "
 
-#: shell/ui/settings.slint:784
+#: shell/ui/settings.slint:788
 msgid "What uses the space"
 msgstr "Tárhelyhasználat"
 
-#: shell/ui/settings.slint:790
+#: shell/ui/settings.slint:794
 msgid "Measuring apps and files"
 msgstr "Alkalmazások és fájlok méretének kiszámítása"
 
-#: shell/ui/settings.slint:798
+#: shell/ui/settings.slint:802
 msgid "Memory (RAM)"
 msgstr "Memória (RAM)"
 
-#: shell/ui/settings.slint:798
+#: shell/ui/settings.slint:802
 msgid "{} of {} MB in use"
 msgstr "{} / {} MB használatban"
 
-#: shell/ui/settings.slint:817
+#: shell/ui/settings.slint:821
 msgid "Suspending"
 msgstr "Felfüggesztés"
 
-#: shell/ui/settings.slint:817
+#: shell/ui/settings.slint:821
 msgid "Set up failed"
 msgstr "Sikertelen beállítás"
 
-#: shell/ui/settings.slint:834
+#: shell/ui/settings.slint:838
 msgid "Please wait…"
 msgstr "Kérjük, várj…"
 
-#: shell/ui/settings.slint:834
+#: shell/ui/settings.slint:838
 msgid "Set up"
 msgstr "Beállítás"
 
-#: shell/ui/settings.slint:834
+#: shell/ui/settings.slint:838
 msgid "Suspend"
 msgstr "Felfüggesztés"
 
-#: shell/ui/settings.slint:834 apps/maps/ui/app.slint:444
+#: shell/ui/settings.slint:838 apps/maps/ui/app.slint:444
 msgid "Start"
 msgstr "Indítás"
 
-#: shell/ui/settings.slint:842
+#: shell/ui/settings.slint:846
 msgid "Ready at start"
 msgstr "Indításkor készen áll"
 
-#: shell/ui/settings.slint:843
+#: shell/ui/settings.slint:847
 msgid "Android starts by itself after the tablet turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
 msgstr "Eszköz: tablet Bekapcsol, majd alvó állapotba lép. Az első Android-alkalmazás körülbelül egy perc helyett másodpercek alatt nyílik meg, de az Android lefoglalja a memóriát"
 
-#: shell/ui/settings.slint:843
+#: shell/ui/settings.slint:847
 msgid "Android starts by itself after the phone turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
 msgstr "Eszköz: phone Bekapcsol, majd alvó állapotba lép. Az első Android-alkalmazás körülbelül egy perc helyett másodpercek alatt nyílik meg, de az Android lefoglalja a memóriát"
 
-#: shell/ui/settings.slint:865 shell/ui/settings.slint:866 apps/code/src/ui.rs:943
+#: shell/ui/settings.slint:869 shell/ui/settings.slint:870 apps/code/src/ui.rs:943
 msgid "Checking…"
 msgstr "Ellenőrzés…"
 
-#: shell/ui/settings.slint:868
+#: shell/ui/settings.slint:872
 msgid "Download and install"
 msgstr "Letöltés és telepítés"
 
-#: shell/ui/settings.slint:868
+#: shell/ui/settings.slint:872
 msgid "Check for update"
 msgstr "Frissítések keresése"
 
-#: shell/ui/settings.slint:906
+#: shell/ui/settings.slint:910
 msgid "Managed by Android"
 msgstr "Az Android kezeli"
 
-#: shell/ui/settings.slint:906
+#: shell/ui/settings.slint:910
 msgid "Installed from the Linux repositories"
 msgstr "A Linux tárolókból telepítve"
 
-#: shell/ui/settings.slint:906
+#: shell/ui/settings.slint:910
 msgid "Part of Cheip OS"
 msgstr "A Cheip OS része"
 
-#: shell/ui/settings.slint:907
+#: shell/ui/settings.slint:911
 msgid "Version"
 msgstr "Verzió"
 
-#: shell/ui/settings.slint:907
+#: shell/ui/settings.slint:911
 msgid "From Android"
 msgstr "Androidból"
 
-#: shell/ui/settings.slint:907
+#: shell/ui/settings.slint:911
 msgid "Updated with the system"
 msgstr "A rendszerrel együtt frissül"
 
-#: shell/ui/settings.slint:910 shell/ui/store.slint:159
+#: shell/ui/settings.slint:914 shell/ui/store.slint:159
 msgid "Permissions"
 msgstr "Engedélyek"
 
-#: shell/ui/settings.slint:1059
+#: shell/ui/settings.slint:1063
 msgid "Home screen"
 msgstr "Kezdőképernyő"
 
-#: shell/ui/settings.slint:1060
+#: shell/ui/settings.slint:1064
 msgid "App names"
 msgstr "Alkalmazásnevek"
 
-#: shell/ui/settings.slint:1060
+#: shell/ui/settings.slint:1064
 msgid "Show the name under each app"
 msgstr "Név megjelenítése az alkalmazások alatt"
 
-#: shell/ui/settings.slint:1061
+#: shell/ui/settings.slint:1065
 msgid "Home widgets"
 msgstr "Kezdőképernyő moduljai"
 
-#: shell/ui/settings.slint:1061
+#: shell/ui/settings.slint:1065
 msgid "Hold an empty spot on the home to add or move them"
 msgstr "Hozzáadáshoz vagy áthelyezéshez tarts lenyomva egy üres területet"
 
-#: shell/ui/settings.slint:1064 shell/ui/settings.slint:1065 shell/src/ctl_settings.rs:791
+#: shell/ui/settings.slint:1068 shell/ui/settings.slint:1069 shell/src/ctl_settings.rs:791
 msgid "Home grid"
 msgstr "Kezdőképernyő rácsa"
 
-#: shell/ui/settings.slint:1064
+#: shell/ui/settings.slint:1068
 msgid " (columns x rows)"
 msgstr " (oszlop x sor)"
 
-#: shell/ui/settings.slint:1064 shell/ui/settings.slint:1065
+#: shell/ui/settings.slint:1068 shell/ui/settings.slint:1069
 msgid " columns"
 msgstr " oszlop"
 
-#: shell/ui/settings.slint:1065 shell/src/calendar.rs
+#: shell/ui/settings.slint:1069 shell/src/calendar.rs
 msgid "As many columns as fit"
 msgstr "Ahány oszlop elfér"
 
-#: shell/ui/settings.slint:1065
+#: shell/ui/settings.slint:1069
 msgid ", next to the big clock"
 msgstr ", a nagy óra mellett"
 
-#: shell/ui/settings.slint:1066 shell/src/ctl_settings.rs:792
+#: shell/ui/settings.slint:1070 shell/src/ctl_settings.rs:792
 msgid "Icon size"
 msgstr "Ikonméret"
 
-#: shell/ui/settings.slint:1066
+#: shell/ui/settings.slint:1070
 msgid "Normal"
 msgstr "Normál"
 
-#: shell/ui/settings.slint:1067
+#: shell/ui/settings.slint:1071
 msgid "Wallpaper"
 msgstr "Háttérkép"
 
-#: shell/ui/settings.slint:1080
+#: shell/ui/settings.slint:1084
 msgid "Color palette"
 msgstr "Színpaletta"
 
-#: shell/ui/settings.slint:1101
+#: shell/ui/settings.slint:1105
 msgid "Color style"
 msgstr "Színstílus"
 
-#: shell/ui/settings.slint:1102
+#: shell/ui/settings.slint:1106
 msgid "Tonal"
 msgstr "Tónusos"
 
-#: shell/ui/settings.slint:1102
+#: shell/ui/settings.slint:1106
 msgid "Vibrant"
 msgstr "Élénk"
 
-#: shell/ui/settings.slint:1102
+#: shell/ui/settings.slint:1106
 msgid "Expressive"
 msgstr "Kifejező"
 
-#: shell/ui/settings.slint:1102
+#: shell/ui/settings.slint:1106
 msgid "Neutral"
 msgstr "Semleges"
 
-#: shell/ui/settings.slint:1102
+#: shell/ui/settings.slint:1106
 msgid "Mono"
 msgstr "Mono"
 
-#: shell/ui/settings.slint:1107
+#: shell/ui/settings.slint:1111
 msgid "AMOLED black"
 msgstr "AMOLED-fekete"
 
-#: shell/ui/settings.slint:1107
+#: shell/ui/settings.slint:1111
 msgid "Black everywhere, wallpaper included, with Lumia colours"
 msgstr "Fekete felület és háttérkép, Lumia-színekkel"
 
-#: shell/ui/settings.slint:1111
+#: shell/ui/settings.slint:1115
 msgid "Theme"
 msgstr "Téma"
 
-#: shell/ui/settings.slint:1112
+#: shell/ui/settings.slint:1116
 msgid "Dark"
 msgstr "Sötét"
 
-#: shell/ui/settings.slint:1112
+#: shell/ui/settings.slint:1116
 msgid "Auto"
 msgstr "Auto"
 
-#: shell/ui/settings.slint:1113
+#: shell/ui/settings.slint:1117
 msgid "Icon shape"
 msgstr "Ikon alakja"
 
-#: shell/ui/settings.slint:1129
+#: shell/ui/settings.slint:1133
 msgid "Icon pack"
 msgstr "Ikoncsomag"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Themed"
 msgstr "Témához illő"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Icons follow your wallpaper colors"
 msgstr "Az ikonok a háttérkép színeit követik"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Colorful"
 msgstr "Színes"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Each app with its own color"
 msgstr "Minden alkalmazás a saját színével"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Monochrome"
 msgstr "Egyszínű"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Neutral icons, no color"
 msgstr "Semleges ikonok, szín nélkül"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Outline"
 msgstr "Körvonalas"
 
-#: shell/ui/settings.slint:1130
+#: shell/ui/settings.slint:1134
 msgid "Thin outline, transparent"
 msgstr "Vékony körvonal, átlátszó"
 
-#: shell/ui/settings.slint:1167
+#: shell/ui/settings.slint:1171
 msgid "Keep running in standby"
 msgstr "Futtatás készenléti módban"
 
-#: shell/ui/settings.slint:1168
+#: shell/ui/settings.slint:1172
 msgid "The others close a minute after the screen goes off"
 msgstr "A többi alkalmazás bezárul egy perccel a képernyő kikapcsolása után"
 
-#: shell/ui/settings.slint:1181
+#: shell/ui/settings.slint:1185
 msgid "  ·  always"
 msgstr "  · mindig"
 
-#: shell/ui/settings.slint:1266
+#: shell/ui/settings.slint:1270
 msgid "Changing language…"
 msgstr "Nyelv módosítása…"
 
@@ -4350,7 +4362,7 @@ msgstr "A felvételhez tartsd lenyomva a mikrofont, a küldéshez engedd el"
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3036 shell/src/ctl_store.rs:1072
+#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3040 shell/src/ctl_store.rs:1072
 msgid "Downloading…"
 msgstr "Letöltés…"
 
@@ -4386,95 +4398,95 @@ msgstr ""
 msgid "Saved in Videos"
 msgstr ""
 
-#: shell/src/controller.rs:1574
+#: shell/src/controller.rs:1577
 msgid "%1 of %2 MB"
 msgstr ""
 
-#: shell/src/controller.rs:2684
+#: shell/src/controller.rs:2688
 msgid "All day"
 msgstr ""
 
-#: shell/src/controller.rs:2940 shell/src/controller.rs:2968 shell/src/controller.rs:3007
+#: shell/src/controller.rs:2944 shell/src/controller.rs:2972 shell/src/controller.rs:3011
 msgid "You're up to date"
 msgstr "A rendszer naprakész"
 
-#: shell/src/controller.rs:2949
+#: shell/src/controller.rs:2953
 msgid "Online updates are off on this phone"
 msgstr ""
 
-#: shell/src/controller.rs:3009
+#: shell/src/controller.rs:3013
 msgid "Server unreachable"
 msgstr "A kiszolgáló nem érhető el"
 
-#: shell/src/controller.rs:3033 shell/src/controller.rs:3100
+#: shell/src/controller.rs:3037 shell/src/controller.rs:3104
 msgid "Installed, restart to finish"
 msgstr "Telepítve, indítsd újra a befejezéshez"
 
-#: shell/src/controller.rs:3102
+#: shell/src/controller.rs:3106
 msgid "Install failed, try again"
 msgstr "A telepítés nem sikerült, próbáld újra"
 
-#: shell/src/controller.rs:3600
+#: shell/src/controller.rs:3608
 msgid "Tap Check to look for updates"
 msgstr "Koppints az Ellenőrzésre a frissítésekhez"
 
-#: shell/src/controller.rs:907
+#: shell/src/controller.rs:908
 msgid "Couldn't take a screenshot"
 msgstr "Nem sikerült képernyőképet készíteni"
 
-#: shell/src/controller.rs:935
+#: shell/src/controller.rs:936
 msgid "Couldn't save the screenshot"
 msgstr "Nem sikerült menteni a képernyőképet"
 
-#: shell/src/controller.rs:2021
+#: shell/src/controller.rs:2024
 msgid "Charging: Battery Saver off"
 msgstr "Töltés: akkumulátorkímélő mód kikapcsolva"
 
-#: shell/src/controller.rs:3087
+#: shell/src/controller.rs:3091
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Alkalmazások frissítve. A képernyő hamarosan visszatér."
 
-#: shell/src/controller.rs:3247 shell/src/controller.rs:3275
+#: shell/src/controller.rs:3255 shell/src/controller.rs:3283
 msgid "The screen comes back in a moment with the new size"
 msgstr "A képernyő hamarosan visszatér az új mérettel"
 
-#: shell/src/controller.rs:3797
+#: shell/src/controller.rs:3805
 msgid "Could not change it"
 msgstr "Nem sikerült módosítani"
 
-#: shell/src/controller.rs:3805
+#: shell/src/controller.rs:3813
 msgid "Android is not part of this system image"
 msgstr "Az Android nem része ennek a rendszerképnek"
 
-#: shell/src/controller.rs:3810
+#: shell/src/controller.rs:3818
 msgid "Android is busy, wait a moment"
 msgstr "Az Android foglalt, várj egy kicsit"
 
-#: shell/src/controller.rs:3816
+#: shell/src/controller.rs:3824
 msgid "Downloading Android, about 1.1 GB. Follow it in the notifications"
 msgstr ""
 
-#: shell/src/controller.rs:3818
+#: shell/src/controller.rs:3826
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Android letöltése, kb. 600 MB. Az értesítések között követheted."
 
-#: shell/src/controller.rs:3829
+#: shell/src/controller.rs:3837
 msgid "Starting Android"
 msgstr "Android indítása"
 
-#: shell/src/controller.rs:4107
+#: shell/src/controller.rs:4115
 msgid "Three at most: take one off first"
 msgstr "Legfeljebb három lehet. Előbb távolíts el egyet."
 
-#: shell/src/controller.rs:4159
+#: shell/src/controller.rs:4167
 msgid "Add the app from the Store first"
 msgstr "Először telepítsd az alkalmazást az Áruházból"
 
-#: shell/src/controller.rs:4494
+#: shell/src/controller.rs:4505
 msgid "Give the event a title"
 msgstr "Adj címet az eseménynek"
 
-#: shell/src/controller.rs:4518
+#: shell/src/controller.rs:4529
 msgid "Event deleted"
 msgstr "Esemény törölve"
 
@@ -5658,11 +5670,11 @@ msgstr "Nincs kapcsolat az időjárási szolgáltatással. Az utolsó előrejelz
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Még nincs GPS-jel. Menj a szabadba vagy egy ablak közelébe, majd koppints újra."
 
-#: shell/src/lib.rs:160
+#: shell/src/lib.rs:161
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:161
+#: shell/src/lib.rs:162
 msgid "Mostly sunny"
 msgstr "Többnyire napos"
 
