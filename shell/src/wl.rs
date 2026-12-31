@@ -131,6 +131,8 @@ pub enum ToUi {
     /// the buffer type the shell's image takes (no copy on the UI side)
     Frame { id: u32, buf: slint::SharedPixelBuffer<slint::Rgba8Pixel> },
     Closed { id: u32 },
+    /// Two apps at once: the one touched last (keyboard, back)
+    Front { id: u32 },
     /// The window asked for the whole screen, or gave it back
     Fullscreen { id: u32, on: bool },
     /// The app wants text (a field got focus) or not any more
@@ -167,6 +169,10 @@ pub enum ToWl {
     Back { id: u32 },
     /// Window size in points (the space under the status bar)
     Size { w: i32, h: i32 },
+    /// Two apps at once: this window shares the screen with the shown one,
+    /// the upper (or left) one gets `part` (0 to 1) of it; `low`: the shown
+    /// one is the lower. None: alone
+    Split(Option<(u32, f32, bool)>),
     /// Ask the app to close the window
     Close { id: u32 },
     /// The shell shows this window (frames are made only for it)
@@ -390,6 +396,43 @@ struct Need {
     tries: u8,
 }
 
+/// The room a window has on the screen; `full` is its size without the keyboard
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    full: (i32, i32),
+}
+
+impl Area {
+    fn whole(size: (i32, i32), full: (i32, i32)) -> Area {
+        Area { x: 0, y: 0, w: size.0, h: size.1, full }
+    }
+
+    fn has(&self, x: f64, y: f64) -> bool {
+        x >= self.x as f64 && y >= self.y as f64 && x < (self.x + self.w) as f64 && y < (self.y + self.h) as f64
+    }
+}
+
+/// The strip between two apps, where the shell draws the handle (points)
+pub const SPLIT_GAP: i32 = 14;
+
+/// Two apps at once: one above the other, side by side on a screen turned
+/// sideways. The first gets `part` of the room, never less than a quarter
+fn halves(room: (i32, i32), part: f32) -> [Area; 2] {
+    let wide = room.0 > room.1;
+    let long = (if wide { room.0 } else { room.1 } - SPLIT_GAP).max(2);
+    let a = ((long as f32 * part.clamp(0.25, 0.75)).round() as i32).clamp(1, long - 1);
+    let (b, from) = (long - a, a + SPLIT_GAP);
+    if wide {
+        [Area { x: 0, y: 0, w: a, h: room.1, full: (a, room.1) }, Area { x: from, y: 0, w: b, h: room.1, full: (b, room.1) }]
+    } else {
+        [Area { x: 0, y: 0, w: room.0, h: a, full: (room.0, a) }, Area { x: 0, y: from, w: room.0, h: b, full: (room.0, b) }]
+    }
+}
+
 /// Never smaller than this: an app that needs more is cut off
 const MIN_ZOOM: f64 = 0.25;
 
@@ -457,6 +500,11 @@ struct State {
     over: Vec<(ToplevelSurface, bool)>,
     next_id: u32,
     shown: Option<u32>,
+    /// the second window on the screen, the part of the upper one, and
+    /// whether that is the second one
+    split: Option<(u32, f32, bool)>,
+    /// of two, the one touched last
+    front: Option<u32>,
     /// the room for a window now, and without the keyboard
     size: (i32, i32),
     full: (i32, i32),
@@ -536,7 +584,8 @@ impl CompositorHandler for State {
         with_states(surface, |s| tell_scale(surface, s, 1.0));
     }
     fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
-        let zoom = zoom_for(need_of(&root_of(parent)), self.full);
+        let root = root_of(parent);
+        let zoom = zoom_for(need_of(&root), self.area_of(&root).full);
         with_states(surface, |s| tell_scale(surface, s, zoom));
     }
     fn commit(&mut self, surface: &WlSurface) {
@@ -787,7 +836,7 @@ impl XdgShellHandler for State {
         surface.with_pending_state(|s| s.geometry = g);
         let _ = surface.send_configure();
         if let Some(w) = surface.get_parent_surface().and_then(|p| self.window_of(&p)) {
-            let zoom = zoom_for(need_of(w.top.wl_surface()), self.full);
+            let zoom = zoom_for(need_of(w.top.wl_surface()), self.area(w.id).full);
             with_states(surface.wl_surface(), |s| tell_scale(surface.wl_surface(), s, zoom));
         }
         // the popup belongs to the window its parent surface is part of
@@ -1430,10 +1479,124 @@ impl State {
         self.wins.iter().find(|w| w.top.wl_surface() == surface || w.under.iter().any(|u| u.wl_surface() == surface))
     }
 
+    /// The two windows on the screen, when there are two, the upper one first
+    fn pair(&self) -> Option<([u32; 2], f32)> {
+        let (a, (b, part, low)) = (self.shown?, self.split?);
+        (a != b && [a, b].iter().all(|id| self.wins.iter().any(|w| w.id == *id))).then_some((if low { [b, a] } else { [a, b] }, part))
+    }
+
+    /// The window that gets keys and text: of two the one touched last
+    fn front_id(&self) -> Option<u32> {
+        match self.pair() {
+            Some((ids, _)) => self.front.filter(|f| ids.contains(f)).or(Some(ids[0])),
+            None => self.shown,
+        }
+    }
+
+    /// The windows on the screen, bottom first. The keyboard takes half of it
+    /// already: with it open the app typed in has the rest alone. Android's
+    /// keyboard and questions are drawn with its app: that one comes last
+    fn visible(&self) -> Vec<u32> {
+        let Some((ids, _)) = self.pair() else { return self.shown.into_iter().collect() };
+        if self.size.1 < self.full.1 {
+            return self.front_id().into_iter().collect();
+        }
+        let mut ids = ids.to_vec();
+        ids.sort_by_key(|id| self.wins.iter().any(|w| w.id == *id && is_android(&w.app_id)));
+        ids
+    }
+
+    /// The room of a window
+    fn area(&self, id: u32) -> Area {
+        let whole = Area::whole(self.size, self.full);
+        let Some((ids, part)) = self.pair() else { return whole };
+        let Some(i) = ids.iter().position(|w| *w == id) else { return whole };
+        if self.size.1 < self.full.1 && self.front_id() == Some(id) {
+            return whole;
+        }
+        halves(self.full, part)[i]
+    }
+
+    fn area_of(&self, surface: &WlSurface) -> Area {
+        let id = self.window_of(surface).map(|w| w.id).or_else(|| self.fresh.iter().find(|f| f.top.wl_surface() == surface).and_then(|f| f.over));
+        id.map(|id| self.area(id)).unwrap_or(Area::whole(self.size, self.full))
+    }
+
+    /// Every window hears its size. `anew`: what it needed in a room of
+    /// another shape says nothing about this one
+    fn size_all(&mut self, anew: bool) {
+        let all: Vec<ToplevelSurface> = self.wins.iter().flat_map(|w| w.under.iter().chain(std::iter::once(&w.top))).chain(self.fresh.iter().map(|f| &f.top)).cloned().collect();
+        for top in all {
+            if anew {
+                let need = need_of(top.wl_surface());
+                if need.w > 0 || need.h > 0 {
+                    let need = Need { w: need.w, h: 0, tries: 0 };
+                    set_need(top.wl_surface(), need);
+                    self.send_scale(top.wl_surface(), zoom_for(need, self.area_of(top.wl_surface()).full));
+                }
+            }
+            if top.is_initial_configure_sent() {
+                self.ask(&top, false);
+            }
+        }
+        for w in self.wins.iter_mut() {
+            w.dirty = true;
+        }
+    }
+
+    /// The shell has no picture of this window (any more): all of it again
+    fn send_anew(&mut self, id: u32) {
+        self.last_layout.clear();
+        let Some(w) = self.wins.iter_mut().find(|w| w.id == id) else { return };
+        w.dirty = true;
+        // GPU buffers too: "the picture you have" is one the shell no
+        // longer has. A terminal draws nothing by itself when it comes
+        // back, and stayed an empty page until the first touch
+        let Some(w) = self.wins.iter().find(|w| w.id == id) else { return };
+        for (root, _, _) in self.roots(w) {
+            with_surface_tree_upward(
+                &root,
+                (),
+                |_, _, _| TraversalAction::DoChildren(()),
+                |_, st, _| {
+                    if let Some(slot) = st.data_map.get::<Mutex<Option<SurfaceDma>>>() {
+                        if let Some(d) = slot.lock().unwrap().as_mut() {
+                            d.fresh = true;
+                        }
+                    }
+                },
+                |_, _, _| true,
+            );
+        }
+    }
+
+    /// The window under a point of the screen (of two, the one it falls on)
+    fn window_at(&self, x: f64, y: f64) -> Option<u32> {
+        let ids = self.visible();
+        if ids.len() < 2 {
+            return ids.first().copied();
+        }
+        ids.into_iter().find(|id| self.area(*id).has(x, y))
+    }
+
+    /// Of two windows this one was touched: keys and text go there now
+    fn to_front(&mut self, id: u32) {
+        if self.pair().is_none() || self.front_id() == Some(id) {
+            self.front = Some(id);
+            return;
+        }
+        self.front = Some(id);
+        // it has been on the screen for a while: how it takes its input is known
+        self.input_of = Some((id, Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now), None));
+        self.input_tick();
+        (self.ui)(ToUi::Front { id });
+    }
+
     /// Ask a window to fill the screen: a phone's windows always have the
     /// whole app area
     fn ask(&self, top: &ToplevelSurface, first: bool) {
-        let size = size_at(self.size, zoom_for(need_of(top.wl_surface()), self.full));
+        let area = self.area_of(top.wl_surface());
+        let size = size_at((area.w, area.h), zoom_for(need_of(top.wl_surface()), area.full));
         top.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Activated);
             s.states.set(xdg_toplevel::State::Maximized);
@@ -1487,9 +1650,10 @@ impl State {
                 .and_then(|c| c.get_data::<ClientState>().map(|c| (c.pid, c.group, c.ended.clone())))
                 .unwrap_or_default();
             self.output.enter(surface);
+            let owner = self.owner(&top, &app_id, group);
+            self.fresh[i].over = owner;
             self.ask(&top, true);
-            if let Some(id) = self.owner(&top, &app_id, group) {
-                self.fresh[i].over = Some(id);
+            if owner.is_some() {
                 return;
             }
             self.fresh.remove(i);
@@ -1514,6 +1678,10 @@ impl State {
                 (self.ui)(ToUi::Opened { id, app_id, title, pid });
             }
             (self.ui)(ToUi::Fullscreen { id, on: full });
+            // one of two apps opened its window anew: its half, not all of it
+            if self.pair().is_some() {
+                self.size_all(false);
+            }
             return;
         }
         if with_states(surface, |s| picture_size(s).is_none()) {
@@ -1541,7 +1709,8 @@ impl State {
         }
         // too tall only counts without the keyboard, or the whole app would
         // shrink each time it opens (see `view`)
-        if h > asked.h + 1 && self.size.1 >= self.full.1 {
+        let area = self.area_of(surface);
+        if h > asked.h + 1 && area.h >= area.full.1 {
             need.h = need.h.max(h);
         }
         if need == old || need.tries >= 4 {
@@ -1549,7 +1718,7 @@ impl State {
         }
         need.tries += 1;
         set_need(surface, need);
-        let zoom = zoom_for(need, self.full);
+        let zoom = zoom_for(need, area.full);
         if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
             eprintln!("wl fit: asked {}x{}, came out {w}x{h}, zoom {zoom:.3}", asked.w, asked.h);
         }
@@ -1572,19 +1741,21 @@ impl State {
     /// with its own size) is in the middle. One taller than what the keyboard
     /// leaves shows the part around the last tap: the field being filled in
     fn view(&self, top: &ToplevelSurface) -> View {
-        let zoom = zoom_for(need_of(top.wl_surface()), self.full);
-        let Some((w, h)) = window_size(top.wl_surface()) else { return View { zoom, x: 0.0, y: 0.0 } };
+        let area = self.area_of(top.wl_surface());
+        let zoom = zoom_for(need_of(top.wl_surface()), area.full);
+        let (ax, ay) = (area.x as f64, area.y as f64);
+        let Some((w, h)) = window_size(top.wl_surface()) else { return View { zoom, x: ax, y: ay } };
         let (w, h) = (w as f64 * zoom, h as f64 * zoom);
-        let (sw, sh) = (self.size.0 as f64, self.size.1 as f64);
+        let (sw, sh) = (area.w as f64, area.h as f64);
         let x = if w < sw - 1.0 { ((sw - w) / 2.0).round() } else { 0.0 };
         let y = if h < sh - 1.0 {
             ((sh - h) / 2.0).round()
-        } else if h > sh + 1.0 && self.size.1 < self.full.1 {
+        } else if h > sh + 1.0 && area.h < area.full.1 {
             -(self.tap_y * zoom - sh / 2.0).clamp(0.0, h - sh).round()
         } else {
             0.0
         };
-        View { zoom, x, y }
+        View { zoom, x: ax + x, y: ay + y }
     }
 
     /// Where a popup starts, in the window's points: a submenu sits on its
@@ -1602,13 +1773,19 @@ impl State {
     }
 
     /// The surfaces of a window to draw, bottom first: the window, its
-    /// popups; where each one's picture starts, in the window's points
-    fn roots(&self, w: &Win) -> Vec<(WlSurface, Point<i32, Logical>)> {
-        let own = |s: &WlSurface, at: Point<i32, Logical>| (s.clone(), at - geometry_offset(s));
+    /// popups; where each one's picture starts, in the window's points, and
+    /// where that window is on the screen (Android's keyboard has all of it)
+    fn roots(&self, w: &Win) -> Vec<(WlSurface, Point<i32, Logical>, View)> {
+        let view = self.view(&w.top);
+        let own = |s: &WlSurface, at: Point<i32, Logical>| (s.clone(), at - geometry_offset(s), view);
         let mut out = vec![own(w.top.wl_surface(), (0, 0).into())];
         out.extend(self.popups.iter().filter(|(_, id)| *id == w.id).map(|(p, _)| own(p.wl_surface(), self.popup_place(p))));
         if is_android(&w.app_id) {
-            out.extend(self.over.iter().map(|(t, _)| own(t.wl_surface(), (0, 0).into())));
+            let split = self.pair().is_some();
+            out.extend(self.over.iter().map(|(t, _)| {
+                let (s, at, view) = own(t.wl_surface(), (0, 0).into());
+                (s, at, if split { self.view(t) } else { view })
+            }));
         }
         out
     }
@@ -1648,12 +1825,18 @@ impl State {
         self.taken.store(true, Ordering::Release);
         self.awaiting = None;
         let t = now_ms();
-        send_frames(w_surface(&self.wins, id).as_ref(), t);
+        let mut ids = self.visible();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+        for id in &ids {
+            send_frames(w_surface(&self.wins, *id).as_ref(), t);
+        }
         for (top, _) in &self.over {
             send_frames(Some(top.wl_surface()), t);
         }
         for (p, pid) in &self.popups {
-            if *pid == id {
+            if ids.contains(pid) {
                 send_frames(Some(p.wl_surface()), t);
             }
         }
@@ -1665,10 +1848,16 @@ impl State {
         if self.awaiting.is_some() || !self.taken.load(Ordering::Acquire) {
             return;
         }
-        let Some(w) = self.wins.iter_mut().find(|w| w.id == id && w.dirty) else { return };
-        w.dirty = false;
+        let ids = self.visible();
+        let mut dirty = false;
+        for w in self.wins.iter_mut().filter(|w| ids.contains(&w.id)) {
+            dirty |= std::mem::take(&mut w.dirty);
+        }
+        if !dirty {
+            return;
+        }
         if self.gpu {
-            let sent = self.compose_scene(id);
+            let sent = self.compose_scene(id, &ids);
             self.awaiting = Some((id, Instant::now(), sent));
             return;
         }
@@ -1676,15 +1865,15 @@ impl State {
         // drawn straight into the buffer the shell's image takes: no copy on
         // the UI side
         let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(ow as u32, oh as u32);
-        let Some(w) = self.wins.iter().find(|w| w.id == id) else { return };
-        let view = self.view(&w.top);
-        if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
-            eprintln!("wl view: {view:?}");
-            debug_tree(w.top.wl_surface(), geometry_offset(w.top.wl_surface()));
-        }
         let out = buf.make_mut_bytes();
-        for (surface, at) in self.roots(w) {
-            paint_tree(&surface, at, &view, out, ow, oh);
+        for w in ids.iter().filter_map(|id| self.wins.iter().find(|w| w.id == *id)) {
+            if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
+                eprintln!("wl view: {:?}", self.view(&w.top));
+                debug_tree(w.top.wl_surface(), geometry_offset(w.top.wl_surface()));
+            }
+            for (surface, at, view) in self.roots(w) {
+                paint_tree(&surface, at, &view, out, ow, oh);
+            }
         }
         self.taken.store(false, Ordering::Release);
         (self.ui)(ToUi::Frame { id, buf });
@@ -1693,13 +1882,14 @@ impl State {
 
     /// GPU path: every surface of the window as its own layer. Returns false
     /// when nothing on screen changed (nothing sent to the shell)
-    fn compose_scene(&mut self, id: u32) -> bool {
-        let Some(w) = self.wins.iter().find(|w| w.id == id) else { return false };
-        let view = self.view(&w.top);
-        let roots = self.roots(w);
+    fn compose_scene(&mut self, id: u32, ids: &[u32]) -> bool {
+        // (the numbers of surfaces are counted by each app for itself: the
+        // window's own number keeps those of two apps apart)
+        let roots: Vec<(WlSurface, Point<i32, Logical>, View, u32)> =
+            ids.iter().filter_map(|id| self.wins.iter().find(|w| w.id == *id)).flat_map(|w| self.roots(w).into_iter().map(|(s, at, v)| (s, at, v, w.id))).collect();
         // surfaces in drawing order (bottom first, as in paint_tree) with their place
-        let mut list: Vec<(WlSurface, Point<i32, Logical>)> = Vec::new();
-        for (root, at) in &roots {
+        let mut list: Vec<(WlSurface, Point<i32, Logical>, View, u32)> = Vec::new();
+        for (root, at, view, win) in &roots {
             with_surface_tree_upward(
                 root,
                 *at,
@@ -1715,7 +1905,7 @@ impl State {
                     if states.role == Some("subsurface") {
                         loc += states.cached_state.get::<SubsurfaceCachedState>().current().location;
                     }
-                    list.push((surf.clone(), loc));
+                    list.push((surf.clone(), loc, *view, *win));
                 },
                 |_, _, _| true,
             );
@@ -1723,8 +1913,8 @@ impl State {
         let mut layers = Vec::new();
         let mut layout = Vec::with_capacity(list.len());
         let mut changed = false;
-        for (surf, loc) in &list {
-            let key = surf.id().protocol_id() as u64;
+        for (surf, loc, view, win) in &list {
+            let key = (*win as u64) << 32 | surf.id().protocol_id() as u64;
             let layer = with_states(surf, |st| {
                 if let Some(slot) = st.data_map.get::<Mutex<Option<SurfaceDma>>>() {
                     let mut slot = slot.lock().unwrap();
@@ -1819,8 +2009,9 @@ impl State {
         // the parent is the window itself, or another popup of it
         let from = self.popups.iter().find(|(p, _)| p.wl_surface() == &parent).map(|(p, _)| self.popup_place(p)).unwrap_or_default();
         let view = self.view(&w.top);
-        let corner = view.window_point(0.0, 0.0);
-        let room = size_at(self.size, view.zoom);
+        let area = self.area(w.id);
+        let corner = view.window_point(area.x as f64, area.y as f64);
+        let room = size_at((area.w, area.h), view.zoom);
         let target = Rectangle::new((corner.x.ceil() as i32 - from.x, corner.y.ceil() as i32 - from.y).into(), room.into());
         positioner.get_unconstrained_geometry(target)
     }
@@ -1828,6 +2019,18 @@ impl State {
     /// The surface of window `id` under a point of the screen, where that
     /// surface starts (window points), and how the window is shown
     fn surface_at(&self, id: u32, x: f64, y: f64) -> Option<(WlSurface, Point<f64, Logical>, View)> {
+        // two apps, one of them Android's: its keyboard lies over both
+        if self.pair().is_some() && self.visible().iter().any(|v| self.wins.iter().any(|w| w.id == *v && is_android(&w.app_id))) {
+            for (k, _) in self.over.iter().rev() {
+                let view = self.view(k);
+                let corner = Point::from((0, 0)) - geometry_offset(k.wl_surface());
+                let (surface, corner) = touched(k.wl_surface(), corner, view.window_point(x, y));
+                if &surface != k.wl_surface() {
+                    return Some((surface, corner.to_f64(), view));
+                }
+            }
+        }
+        let id = if self.pair().is_some() { self.window_at(x, y).unwrap_or(id) } else { id };
         let w = self.wins.iter().find(|w| w.id == id)?;
         let view = self.view(&w.top);
         let at = view.window_point(x, y);
@@ -1842,7 +2045,7 @@ impl State {
             }
         }
         // Android's keyboard and questions lie over its app
-        for (k, _) in self.over.iter().rev().filter(|_| is_android(&w.app_id)) {
+        for (k, _) in self.over.iter().rev().filter(|_| is_android(&w.app_id) && self.pair().is_none()) {
             let corner = Point::from((0, 0)) - geometry_offset(k.wl_surface());
             let (surface, corner) = touched(k.wl_surface(), corner, at);
             if &surface != k.wl_surface() {
@@ -1882,6 +2085,15 @@ impl State {
 
     fn handle(&mut self, msg: ToWl) {
         let t = now_ms();
+        // the first finger down on one of two apps: that one is in front
+        if let ToWl::Touch { kind: 0, x, y, .. } = msg {
+            if self.touch_focus.is_empty() && self.mouse_at.is_empty() && self.pair().is_some() {
+                match self.window_at(x, y) {
+                    Some(id) => self.to_front(id),
+                    None => return,
+                }
+            }
+        }
         match msg {
             ToWl::TouchFrame => {
                 self.flush_moves(false);
@@ -1972,6 +2184,11 @@ impl State {
                 }
             }
             ToWl::Back { id } => {
+                let two = self.pair().is_some();
+                let id = if two { self.front_id().unwrap_or(id) } else { id };
+                if two && self.wins.iter().any(|w| w.id == id && is_android(&w.app_id)) {
+                    return self.key(158, false, t);
+                }
                 if let Some((p, _)) = self.popups.iter().rev().find(|(_, pid)| *pid == id) {
                     p.send_popup_done();
                 } else if let Some(w) = self.wins.iter().find(|w| w.id == id && !w.under.is_empty()) {
@@ -1989,22 +2206,24 @@ impl State {
                 let turned = w != self.size.0;
                 self.full = if turned { (w, h) } else { (w, h.max(self.full.1)) };
                 self.size = (w, h);
-                let all: Vec<ToplevelSurface> = self.wins.iter().flat_map(|w| w.under.iter().chain(std::iter::once(&w.top))).chain(self.fresh.iter().map(|f| &f.top)).cloned().collect();
-                for top in all {
-                    if turned {
-                        let need = need_of(top.wl_surface());
-                        if need.w > 0 || need.h > 0 {
-                            let need = Need { w: need.w, h: 0, tries: 0 };
-                            set_need(top.wl_surface(), need);
-                            self.send_scale(top.wl_surface(), zoom_for(need, self.full));
-                        }
+                self.size_all(turned);
+            }
+            ToWl::Split(to) => {
+                let to = to.filter(|(id, _, _)| self.wins.iter().any(|w| w.id == *id));
+                let other = to.map(|t| t.0) != self.split.map(|t| t.0);
+                self.split = to;
+                self.size_all(true);
+                if other {
+                    self.front = to.map(|t| t.0);
+                    for id in self.visible() {
+                        self.send_anew(id);
                     }
-                    if top.is_initial_configure_sent() {
-                        self.ask(&top, false);
+                    if let Some(s) = self.front_id().and_then(|id| w_surface(&self.wins, id)) {
+                        self.focus(s);
                     }
-                }
-                for w in self.wins.iter_mut() {
-                    w.dirty = true;
+                    if let (Some(_), Some(id)) = (self.pair(), self.front_id()) {
+                        (self.ui)(ToUi::Front { id });
+                    }
                 }
             }
             ToWl::Close { id } => {
@@ -2030,28 +2249,8 @@ impl State {
                 // the shell dropped its textures when it hid the window: the
                 // next scene goes out even if the app changed nothing
                 self.last_layout.clear();
-                if let Some(w) = id.and_then(|id| self.wins.iter_mut().find(|w| w.id == id)) {
-                    w.dirty = true;
-                }
-                // GPU buffers too: "the picture you have" is one the shell no
-                // longer has. A terminal draws nothing by itself when it comes
-                // back, and stayed an empty page until the first touch
-                if let Some(w) = id.and_then(|id| self.wins.iter().find(|w| w.id == id)) {
-                    for (root, _) in self.roots(w) {
-                        with_surface_tree_upward(
-                            &root,
-                            (),
-                            |_, _, _| TraversalAction::DoChildren(()),
-                            |_, st, _| {
-                                if let Some(slot) = st.data_map.get::<Mutex<Option<SurfaceDma>>>() {
-                                    if let Some(d) = slot.lock().unwrap().as_mut() {
-                                        d.fresh = true;
-                                    }
-                                }
-                            },
-                            |_, _, _| true,
-                        );
-                    }
+                for id in self.visible() {
+                    self.send_anew(id);
                 }
             }
         }
@@ -2062,7 +2261,7 @@ impl State {
     /// no touch (some games and tools) gets a mouse, moved and pressed by the
     /// finger; one that never says when it wants text is told to the shell
     fn input_tick(&mut self) {
-        let Some(id) = self.shown else { return };
+        let Some(id) = self.front_id() else { return };
         if self.input_of.map(|i| i.0) != Some(id) {
             self.input_of = Some((id, Instant::now(), None));
         }
@@ -2152,7 +2351,8 @@ impl State {
     /// Tell the shell whether the window on the screen wants it to stay on
     fn keep_on(&mut self) {
         self.awake.retain(|s| s.is_alive());
-        let on = self.shown.is_some() && self.awake.iter().any(|s| self.window_of(&root_of(s)).map(|w| Some(w.id) == self.shown).unwrap_or(false));
+        let ids = self.visible();
+        let on = self.awake.iter().any(|s| self.window_of(&root_of(s)).is_some_and(|w| ids.contains(&w.id)));
         KEEP_ON.store(on, Ordering::Relaxed);
     }
 
@@ -2477,6 +2677,8 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
                 over: Vec::new(),
                 next_id: 0,
                 shown: None,
+                split: None,
+                front: None,
                 size: (360, 612),
                 full: (360, 612),
                 tap_y: 0.0,
@@ -2561,6 +2763,24 @@ pub fn start(scale: i32, exact: f32, ui: impl Fn(ToUi) + Send + 'static) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_apps_share_the_screen() {
+        // upright: one above the other, the strip between them is nobody's
+        let [a, b] = halves((360, 612), 0.5);
+        assert_eq!((a.x, a.y, a.w, a.h), (0, 0, 360, 299));
+        assert_eq!((b.x, b.y, b.w, b.h), (0, 313, 360, 299));
+        assert!(a.has(10.0, 298.0) && !a.has(10.0, 300.0) && !b.has(10.0, 312.0) && b.has(10.0, 313.0) && b.has(359.0, 611.0));
+        // sideways: beside each other, all of it used
+        let [a, b] = halves((640, 332), 0.3);
+        assert_eq!((a.h, b.h, b.x), (332, 332, a.w + SPLIT_GAP));
+        assert_eq!(a.w + SPLIT_GAP + b.w, 640);
+        // never next to nothing
+        let [a, _] = halves((360, 612), 0.0);
+        assert!(a.h > 140);
+        let [a, b] = halves((1, 1), 0.5);
+        assert!(a.h > 0 && b.h > 0);
+    }
 
     #[test]
     fn a_new_window_takes_only_its_own_apps_place() {

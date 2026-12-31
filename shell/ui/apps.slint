@@ -946,6 +946,39 @@ export component WlView inherits Rectangle {
         }
         moved => { Shell.wl-touch(1, 0, self.mouse-x, self.mouse-y); }
     }
+    // Two apps at once: the handle in the strip between them (14 points, as in
+    // wl.rs). With the keyboard open the app typed in has the room alone
+    if Shell.wl-split && Shell.wl-has-frame && !Shell.wl-kb: Rectangle {
+        property <bool> wide: root.aw > root.ah;
+        property <length> long: (self.wide ? root.aw : root.ah) - 14px;
+        property <float> at: grab.pressed ? max(0.06, min(0.94, grab.to)) : Shell.wl-part;
+        x: self.wide ? self.long * self.at : 0px;
+        y: root.top + (self.wide ? 0px : self.long * self.at);
+        width: self.wide ? 14px : root.aw;
+        height: self.wide ? root.ah : 14px;
+        background: Theme.surface;
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: parent.wide ? 5px : grab.pressed ? 72px : 52px;
+            height: parent.wide ? (grab.pressed ? 72px : 52px) : 5px;
+            border-radius: 2.5px;
+            background: grab.pressed ? Theme.primary : Theme.on-surface-variant;
+        }
+        // (a finger is wider than the strip)
+        grab := TouchArea {
+            property <float> to: 0.5;
+            x: parent.wide ? -9px : 0px; y: parent.wide ? 0px : -9px;
+            width: parent.width + (parent.wide ? 18px : 0px); height: parent.height + (parent.wide ? 0px : 18px);
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { self.to = Shell.wl-part; }
+                if (e.kind == PointerEventKind.up) { Shell.wl-split-to(self.to); }
+            }
+            moved => {
+                self.to = (parent.wide ? (self.absolute-position.x - root.absolute-position.x + self.mouse-x) / parent.long
+                                       : (self.absolute-position.y - root.absolute-position.y - root.top + self.mouse-y) / parent.long);
+            }
+        }
+    }
     // No keyboard button here: most Linux apps and the browser ask for the
     // keyboard themselves (text-input), Android shows its own on a text field.
     // For the others there is a key in the navigation bar (main.slint)

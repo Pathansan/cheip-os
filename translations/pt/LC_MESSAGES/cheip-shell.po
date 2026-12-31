@@ -362,27 +362,27 @@ msgstr "Parar"
 msgid "Snooze"
 msgstr "Soneca"
 
-#: shell/ui/data.slint:628
+#: shell/ui/data.slint:636
 msgid "Home"
 msgstr ""
 
-#: shell/ui/data.slint:629
+#: shell/ui/data.slint:637
 msgid "Work"
 msgstr ""
 
-#: shell/ui/data.slint:630
+#: shell/ui/data.slint:638
 msgid "Other"
 msgstr ""
 
-#: shell/ui/data.slint:631
+#: shell/ui/data.slint:639
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:1029 shell/ui/files.slint:312 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:1037 shell/ui/files.slint:312 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Arquivos"
 
-#: shell/ui/data.slint:1160 shell/ui/ps2.slint:418 shell/ui/settings.slint:328
+#: shell/ui/data.slint:1168 shell/ui/ps2.slint:418 shell/ui/settings.slint:328
 msgid "Settings"
 msgstr "Configurações"
 
@@ -566,7 +566,7 @@ msgstr "Abrir"
 msgid "Updating…"
 msgstr "Atualizando…"
 
-#: shell/ui/files.slint:743 shell/src/controller.rs:3072
+#: shell/ui/files.slint:743 shell/src/controller.rs:3089
 msgid "Installing…"
 msgstr "Instalando…"
 
@@ -818,7 +818,7 @@ msgstr "Escreva uma resposta"
 msgid "Power off"
 msgstr "Desligar"
 
-#: shell/ui/main.slint:1129 shell/ui/screens.slint:2366 shell/src/ctl_ps2.rs:1525
+#: shell/ui/main.slint:1129 shell/ui/screens.slint:2366 shell/src/ctl_ps2.rs:1549
 msgid "Restart"
 msgstr "Reiniciar"
 
@@ -1178,7 +1178,7 @@ msgstr ""
 msgid "Flip"
 msgstr ""
 
-#: shell/ui/photos.slint:514 shell/ui/screens.slint:2031 shell/src/ctl_ps2.rs:1505
+#: shell/ui/photos.slint:514 shell/ui/screens.slint:2031 shell/src/ctl_ps2.rs:1529
 msgid "Reset"
 msgstr "Redefinir"
 
@@ -1266,7 +1266,7 @@ msgstr "Nenhuma pasta aqui"
 msgid "Nothing in this folder"
 msgstr "Nada nesta pasta"
 
-#: shell/ui/picker.slint:90 shell/src/ctl_ps2.rs:1111
+#: shell/ui/picker.slint:90 shell/src/ctl_ps2.rs:1135
 msgid "Save here"
 msgstr "Salvar aqui"
 
@@ -1278,7 +1278,7 @@ msgstr "Enviar "
 msgid "Saved {}"
 msgstr ""
 
-#: shell/ui/ps2.slint:276 apps/pipe/ui/app.slint:572 shell/src/ctl_ps2.rs:1452
+#: shell/ui/ps2.slint:276 apps/pipe/ui/app.slint:572 shell/src/ctl_ps2.rs:1476
 msgid "Library"
 msgstr ""
 
@@ -1298,7 +1298,7 @@ msgstr ""
 msgid "Nothing found"
 msgstr "Nada encontrado"
 
-#: shell/ui/ps2.slint:296 shell/src/ctl_ps2.rs:1336
+#: shell/ui/ps2.slint:296 shell/src/ctl_ps2.rs:1360
 msgid "No games yet"
 msgstr ""
 
@@ -1330,7 +1330,7 @@ msgstr ""
 msgid "Games"
 msgstr ""
 
-#: shell/ui/ps2.slint:419 shell/src/ctl_ps2.rs:1301
+#: shell/ui/ps2.slint:419 shell/src/ctl_ps2.rs:1325
 msgid "Manage"
 msgstr ""
 
@@ -1450,7 +1450,7 @@ msgstr "Canal"
 msgid "Choose your TV"
 msgstr "Escolha sua TV"
 
-#: shell/ui/screens.slint:147 shell/src/ctl_ps2.rs:1440
+#: shell/ui/screens.slint:147 shell/src/ctl_ps2.rs:1464
 msgid "Play"
 msgstr "Reproduzir"
 
@@ -1754,7 +1754,7 @@ msgstr "Nenhuma notificação"
 msgid "Notifications"
 msgstr "Notificações"
 
-#: shell/ui/screens.slint:2305 shell/ui/screens.slint:2741
+#: shell/ui/screens.slint:2305 shell/ui/screens.slint:2796
 msgid "Clear all"
 msgstr "Limpar tudo"
 
@@ -1801,6 +1801,18 @@ msgstr " MB usados"
 #: shell/ui/screens.slint:2735
 msgid "Swap "
 msgstr "Swap "
+
+#: shell/ui/screens.slint:2746
+msgid "Two at once"
+msgstr ""
+
+#: shell/ui/screens.slint:2761
+msgid "Choose the second app"
+msgstr ""
+
+#: shell/ui/screens.slint:2765
+msgid "No other app can share the screen with this one"
+msgstr ""
 
 #: shell/ui/settings.slint:309
 msgid "Pick a setting on the left"
@@ -2138,7 +2150,7 @@ msgstr "Uma vibração leve em cada tecla"
 msgid "Vibration strength"
 msgstr ""
 
-#: shell/ui/settings.slint:556 shell/src/ctl_ps2.rs:1458 shell/src/ps2_set.rs:254
+#: shell/ui/settings.slint:556 shell/src/ctl_ps2.rs:1482 shell/src/ps2_set.rs:254
 msgid "Medium"
 msgstr ""
 
@@ -2314,7 +2326,7 @@ msgstr "Resolução do ecrã"
 msgid "Display size"
 msgstr "Tamanho da exibição"
 
-#: shell/ui/settings.slint:628 shell/ui/settings.slint:1065 shell/src/ctl_ps2.rs:1458
+#: shell/ui/settings.slint:628 shell/ui/settings.slint:1065 shell/src/ctl_ps2.rs:1482
 msgid "Small"
 msgstr "Pequeno"
 
@@ -2322,7 +2334,7 @@ msgstr "Pequeno"
 msgid "Default"
 msgstr "Padrão"
 
-#: shell/ui/settings.slint:628 shell/ui/settings.slint:1065 shell/src/ctl_ps2.rs:1458
+#: shell/ui/settings.slint:628 shell/ui/settings.slint:1065 shell/src/ctl_ps2.rs:1482
 msgid "Large"
 msgstr "Grande"
 
@@ -3126,7 +3138,7 @@ msgstr "Trocar número"
 msgid "Start over"
 msgstr "Recomeçar"
 
-#: apps/novagram/ui/app.slint:368 shell/src/ctl_ps2.rs:1436
+#: apps/novagram/ui/app.slint:368 shell/src/ctl_ps2.rs:1460
 msgid "Continue"
 msgstr "Continuar"
 
@@ -3534,7 +3546,7 @@ msgstr "Localizar"
 msgid "Replace with"
 msgstr "Substituir por"
 
-#: apps/code/ui/app.slint:543 shell/src/ctl_ps2.rs:1510
+#: apps/code/ui/app.slint:543 shell/src/ctl_ps2.rs:1534
 msgid "Replace"
 msgstr "Substituir"
 
@@ -3854,7 +3866,7 @@ msgstr ""
 msgid "Don't show notifications"
 msgstr ""
 
-#: shell/src/calendar.rs shell/src/ctl_ps2.rs:1197 shell/src/ctl_ps2.rs:1311
+#: shell/src/calendar.rs shell/src/ctl_ps2.rs:1221 shell/src/ctl_ps2.rs:1335
 msgid "None"
 msgstr ""
 
@@ -4530,7 +4542,7 @@ msgstr "Segure o microfone para gravar, solte para enviar"
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3049 shell/src/ctl_store.rs:1072
+#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3066 shell/src/ctl_store.rs:1072
 msgid "Downloading…"
 msgstr "Baixando…"
 
@@ -4570,31 +4582,31 @@ msgstr ""
 msgid "%1 of %2 MB"
 msgstr ""
 
-#: shell/src/controller.rs:2697
+#: shell/src/controller.rs:2714
 msgid "All day"
 msgstr ""
 
-#: shell/src/controller.rs:2953 shell/src/controller.rs:2981 shell/src/controller.rs:3020
+#: shell/src/controller.rs:2970 shell/src/controller.rs:2998 shell/src/controller.rs:3037
 msgid "You're up to date"
 msgstr "Tudo atualizado"
 
-#: shell/src/controller.rs:2962
+#: shell/src/controller.rs:2979
 msgid "Online updates are off on this phone"
 msgstr ""
 
-#: shell/src/controller.rs:3022
+#: shell/src/controller.rs:3039
 msgid "Server unreachable"
 msgstr "Servidor inacessível"
 
-#: shell/src/controller.rs:3046 shell/src/controller.rs:3113
+#: shell/src/controller.rs:3063 shell/src/controller.rs:3130
 msgid "Installed, restart to finish"
 msgstr "Instalado, reinicie para concluir"
 
-#: shell/src/controller.rs:3115
+#: shell/src/controller.rs:3132
 msgid "Install failed, try again"
 msgstr "A instalação falhou, tente de novo"
 
-#: shell/src/controller.rs:3617
+#: shell/src/controller.rs:3634
 msgid "Tap Check to look for updates"
 msgstr "Toque em Verificar para buscar atualizações"
 
@@ -4610,51 +4622,51 @@ msgstr "Não foi possível salvar a captura de tela"
 msgid "Charging: Battery Saver off"
 msgstr "Carregando: Economia de bateria desativada"
 
-#: shell/src/controller.rs:3100
+#: shell/src/controller.rs:3117
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Apps atualizados. A tela volta em um instante"
 
-#: shell/src/controller.rs:3264 shell/src/controller.rs:3292
+#: shell/src/controller.rs:3281 shell/src/controller.rs:3309
 msgid "The screen comes back in a moment with the new size"
 msgstr "A tela volta em um instante com o novo tamanho"
 
-#: shell/src/controller.rs:3814
+#: shell/src/controller.rs:3831
 msgid "Could not change it"
 msgstr "Não foi possível alterar"
 
-#: shell/src/controller.rs:3822
+#: shell/src/controller.rs:3839
 msgid "Android is not part of this system image"
 msgstr "O Android não faz parte desta imagem do sistema"
 
-#: shell/src/controller.rs:3827
+#: shell/src/controller.rs:3844
 msgid "Android is busy, wait a moment"
 msgstr "O Android está ocupado, aguarde um instante"
 
-#: shell/src/controller.rs:3833
+#: shell/src/controller.rs:3850
 msgid "Downloading Android, about 1.1 GB. Follow it in the notifications"
 msgstr ""
 
-#: shell/src/controller.rs:3835
+#: shell/src/controller.rs:3852
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Baixando o Android, cerca de 600 MB. Acompanhe nas notificações"
 
-#: shell/src/controller.rs:3846
+#: shell/src/controller.rs:3863
 msgid "Starting Android"
 msgstr "Iniciando o Android"
 
-#: shell/src/controller.rs:4126
+#: shell/src/controller.rs:4143
 msgid "Three at most: take one off first"
 msgstr "No máximo três: tire um primeiro"
 
-#: shell/src/controller.rs:4178
+#: shell/src/controller.rs:4195
 msgid "Add the app from the Store first"
 msgstr "Adicione o app pela Loja primeiro"
 
-#: shell/src/controller.rs:4516
+#: shell/src/controller.rs:4530
 msgid "Give the event a title"
 msgstr "Dê um título ao evento"
 
-#: shell/src/controller.rs:4540
+#: shell/src/controller.rs:4554
 msgid "Event deleted"
 msgstr "Evento excluído"
 
@@ -5058,7 +5070,7 @@ msgstr ""
 msgid "Pixels"
 msgstr ""
 
-#: shell/src/ctl_photos.rs:678 shell/src/ctl_ps2.rs:1316
+#: shell/src/ctl_photos.rs:678 shell/src/ctl_ps2.rs:1340
 msgid "Folder"
 msgstr ""
 
@@ -5102,323 +5114,323 @@ msgstr ""
 msgid "By region"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1094
+#: shell/src/ctl_ps2.rs:1118
 msgid "Saved when closing"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1095
+#: shell/src/ctl_ps2.rs:1119
 msgid "Saved by the emulator"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1096
+#: shell/src/ctl_ps2.rs:1120
 msgid "Place %1"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1113 shell/src/ctl_ps2.rs:1515
+#: shell/src/ctl_ps2.rs:1137 shell/src/ctl_ps2.rs:1539
 msgid "Load"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1115 shell/src/ctl_ps2.rs:1497
+#: shell/src/ctl_ps2.rs:1139 shell/src/ctl_ps2.rs:1521
 msgid "Continue here"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1153
+#: shell/src/ctl_ps2.rs:1177
 msgid "On the screen"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1154 shell/src/ctl_ps2.rs:1187
+#: shell/src/ctl_ps2.rs:1178 shell/src/ctl_ps2.rs:1211
 msgid "Touch controller"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1154
+#: shell/src/ctl_ps2.rs:1178
 msgid "The buttons drawn over the game"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1156
+#: shell/src/ctl_ps2.rs:1180
 msgid "The controller is the same for all games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1166 shell/src/ctl_ps2.rs:1240
+#: shell/src/ctl_ps2.rs:1190 shell/src/ctl_ps2.rs:1264
 msgid "Start this game once: the emulator then knows its number, and it can have settings of its own"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1175
+#: shell/src/ctl_ps2.rs:1199
 msgid "Go on playing"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1176
+#: shell/src/ctl_ps2.rs:1200
 msgid "Fast forward"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1177
+#: shell/src/ctl_ps2.rs:1201
 msgid "Slow motion"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1178
+#: shell/src/ctl_ps2.rs:1202
 msgid "Take a picture"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1179 shell/src/ctl_ps2.rs:1203 shell/src/ctl_ps2.rs:1338
+#: shell/src/ctl_ps2.rs:1203 shell/src/ctl_ps2.rs:1227 shell/src/ctl_ps2.rs:1362
 msgid "Saved places"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1182
+#: shell/src/ctl_ps2.rs:1206
 msgid "The saved places of this game show when the emulator knows its number: in a minute"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1186 shell/src/ctl_settings.rs:903 shell/src/ps2_set.rs:268
+#: shell/src/ctl_ps2.rs:1210 shell/src/ctl_settings.rs:903 shell/src/ps2_set.rs:268
 msgid "More"
 msgstr "Mais"
 
-#: shell/src/ctl_ps2.rs:1188
+#: shell/src/ctl_ps2.rs:1212
 msgid "Change the disc"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1188
+#: shell/src/ctl_ps2.rs:1212
 msgid "In the emulator's own menu, with everything else it has"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1189
+#: shell/src/ctl_ps2.rs:1213
 msgid "Restart the game"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1190
+#: shell/src/ctl_ps2.rs:1214
 msgid "Close the game"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1199
+#: shell/src/ctl_ps2.rs:1223
 msgid "Your console"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1200 shell/src/ctl_ps2.rs:1306
+#: shell/src/ctl_ps2.rs:1224 shell/src/ctl_ps2.rs:1330
 msgid "BIOS"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1200
+#: shell/src/ctl_ps2.rs:1224
 msgid "None found"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1201 shell/src/ctl_ps2.rs:1320 shell/src/ps2_set.rs:199
+#: shell/src/ctl_ps2.rs:1225 shell/src/ctl_ps2.rs:1344 shell/src/ps2_set.rs:199
 msgid "Memory cards"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1202
+#: shell/src/ctl_ps2.rs:1226
 msgid "Your games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1203
+#: shell/src/ctl_ps2.rs:1227
 msgid "Continue from one, or delete it"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1204 shell/src/ctl_ps2.rs:1338 shell/src/ctl_ps2.rs:1352
+#: shell/src/ctl_ps2.rs:1228 shell/src/ctl_ps2.rs:1362 shell/src/ctl_ps2.rs:1376
 msgid "Cheats and patches"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1204
+#: shell/src/ctl_ps2.rs:1228
 msgid "Switch the parts of your own .pnach files"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1205 shell/src/ctl_ps2.rs:1463
+#: shell/src/ctl_ps2.rs:1229 shell/src/ctl_ps2.rs:1487
 msgid "Download covers"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1205 shell/src/ctl_ps2.rs:1463
+#: shell/src/ctl_ps2.rs:1229 shell/src/ctl_ps2.rs:1487
 msgid "Asks a public collection on github.com, with the number of the disc and nothing else"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1206
+#: shell/src/ctl_ps2.rs:1230
 msgid "%1 games. Images of your own discs are found in every folder of the storage. A picture with the same name beside a game is its cover"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1251
+#: shell/src/ctl_ps2.rs:1275
 msgid "Without named parts: all of it counts while cheats are on"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1251
+#: shell/src/ctl_ps2.rs:1275
 msgid "Without named parts: all of it counts"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1260
+#: shell/src/ctl_ps2.rs:1284
 msgid "Found in your storage"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1261
+#: shell/src/ctl_ps2.rs:1285
 msgid "Copy it to the cheats of the emulator"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1264
+#: shell/src/ctl_ps2.rs:1288
 msgid "No cheat file for this game. Put one in the storage, with a name that begins with %1_ and ends with .pnach, then refresh the library"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1266
+#: shell/src/ctl_ps2.rs:1290
 msgid "Counts from the next start"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1294
+#: shell/src/ctl_ps2.rs:1318
 msgid "Nothing differs from all games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1295
+#: shell/src/ctl_ps2.rs:1319
 msgid "%1 settings of its own"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1305
+#: shell/src/ctl_ps2.rs:1329
 msgid "The BIOS is copied from your own PS2: a .bin file of 4 MB, anywhere in the storage"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1311 shell/src/ctl_ps2.rs:1486
+#: shell/src/ctl_ps2.rs:1335 shell/src/ctl_ps2.rs:1510
 msgid "Slot %1"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1313
+#: shell/src/ctl_ps2.rs:1337
 msgid "All cards"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1319
+#: shell/src/ctl_ps2.rs:1343
 msgid "New empty card"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1319
+#: shell/src/ctl_ps2.rs:1343
 msgid "8 MB, as the one of the console. A game formats it when it first saves"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1336 shell/src/ctl_ps2.rs:1345
+#: shell/src/ctl_ps2.rs:1360 shell/src/ctl_ps2.rs:1369
 msgid "Nothing is saved yet. The menu over a game has ten places for each"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1392
+#: shell/src/ctl_ps2.rs:1416
 msgid "Counts for all games, from the moment you go on playing. What this game has of its own is changed for it alone"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1437
+#: shell/src/ctl_ps2.rs:1461
 msgid "Start from the beginning"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1443
+#: shell/src/ctl_ps2.rs:1467
 msgid "Settings for this game"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1446
+#: shell/src/ctl_ps2.rs:1470
 msgid "Show in the library"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1446
+#: shell/src/ctl_ps2.rs:1470
 msgid "Hide from the library"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1453
+#: shell/src/ctl_ps2.rs:1477
 msgid "Order"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1455
+#: shell/src/ctl_ps2.rs:1479
 msgid "Look"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1460
+#: shell/src/ctl_ps2.rs:1484
 msgid "Size of the covers"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1462
+#: shell/src/ctl_ps2.rs:1486
 msgid "Names under the covers"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1465
+#: shell/src/ctl_ps2.rs:1489
 msgid "Show hidden games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1468
+#: shell/src/ctl_ps2.rs:1492
 msgid "Empty the recent games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1468
+#: shell/src/ctl_ps2.rs:1492
 msgid "The games and their saves stay"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1473
+#: shell/src/ctl_ps2.rs:1497
 msgid "Reset %1"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1474
+#: shell/src/ctl_ps2.rs:1498
 msgid "Reset all settings of this game"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1474
+#: shell/src/ctl_ps2.rs:1498
 msgid "Reset all settings"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1490
+#: shell/src/ctl_ps2.rs:1514
 msgid "No card"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1503
+#: shell/src/ctl_ps2.rs:1527
 msgid "Reset all settings?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1503
+#: shell/src/ctl_ps2.rs:1527
 msgid "Reset %1?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1504
+#: shell/src/ctl_ps2.rs:1528
 msgid "The game goes back to the settings of all games"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1504
+#: shell/src/ctl_ps2.rs:1528
 msgid "Back to the values of the emulator. What games have of their own stays"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1508
+#: shell/src/ctl_ps2.rs:1532
 msgid "Replace this save?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1513
+#: shell/src/ctl_ps2.rs:1537
 msgid "Load this save?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1514
+#: shell/src/ctl_ps2.rs:1538
 msgid "%1. What you played since your last save is lost"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1518
+#: shell/src/ctl_ps2.rs:1542
 msgid "Close the game?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1519
+#: shell/src/ctl_ps2.rs:1543
 msgid "What a game saved on its memory card stays in any case"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1520
+#: shell/src/ctl_ps2.rs:1544
 msgid "Save the place and close"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1520
+#: shell/src/ctl_ps2.rs:1544
 msgid "Close without saving"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1523
+#: shell/src/ctl_ps2.rs:1547
 msgid "Restart the game?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1524
+#: shell/src/ctl_ps2.rs:1548
 msgid "What you played since your last save is lost"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1528
+#: shell/src/ctl_ps2.rs:1552
 msgid "Delete this save?"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1529
+#: shell/src/ctl_ps2.rs:1553
 msgid "It cannot be brought back"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:872
+#: shell/src/ctl_ps2.rs:877
 msgid "Add the BIOS of your PS2 first"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:972
+#: shell/src/ctl_ps2.rs:996
 msgid "Saved in Pictures, PlayStation 2"
 msgstr ""
 
-#: shell/src/ctl_ps2.rs:1832
+#: shell/src/ctl_ps2.rs:1856
 msgid "Couldn't delete it"
 msgstr ""
 

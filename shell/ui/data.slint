@@ -7,7 +7,7 @@ export struct MiniIcon { glyph: string, picture: image, has-picture: bool, tone:
 export struct AppEntry { id: string, name: string, initial: string, android: bool, glyph: string, picture: image, has-picture: bool, badge: int, tone: color, tone-on: color, removable: bool, running: bool, folder: bool, kids: [MiniIcon] }
 export struct NotifItem { id: int, app: string, app-id: string, glyph: string, time: string, text: string, android: bool, progress: float, actions: int }
 export struct ToggleItem { id: string, label: string, glyph: string, on: bool }
-export struct RecentItem { id: string, name: string, glyph: string, mem: int, state: string, android: bool, shot: image, has-shot: bool }
+export struct RecentItem { id: string, name: string, glyph: string, mem: int, state: string, android: bool, shot: image, has-shot: bool, pair: bool }
 export struct DayCell { n: int, col: int, row: int, in-month: bool, today: bool, selected: bool, has-events: bool }
 // readonly: from a calendar link (source: its name); end: "" when not known
 export struct EventItem { id: int, h: int, m: int, time: string, title: string, remind: int, remind-label: string, day: string, past: bool, end: string, all-day: bool, place: string, readonly: bool, source: string }
@@ -346,6 +346,15 @@ export global Shell {
     // back inside the outside app (Android back key, browser history)
     callback wl-back();
     callback wl-size(length, length);
+    // two apps at once: both have their window, the upper (left) one's part
+    // of the screen, the handle let go at a new part
+    in-out property <bool> wl-split: false;
+    in-out property <float> wl-part: 0.5;
+    callback wl-split-to(float);
+    // the first app and the second; the apps that can be the second of one
+    callback wl-pair(string, string);
+    callback wl-pair-apps(string);
+    in-out property <[AppEntry]> pair-apps;
     in-out property <string> app-id: "";
     // icon of the app being opened, for the splash while its window grows
     in-out property <string> app-glyph: "";

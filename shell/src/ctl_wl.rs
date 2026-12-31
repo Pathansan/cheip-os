@@ -57,6 +57,18 @@ struct Wl {
     pending: Option<String>,
     shown: Option<u32>,
     android_shown: bool,
+    /// two apps at once: the other one
+    second: Option<Second>,
+    /// ... of the two, the window touched last
+    front: Option<u32>,
+}
+
+/// The app that shares the screen with the shown one
+struct Second {
+    app: String,
+    android: bool,
+    /// its window, once there is one
+    id: Option<u32>,
 }
 
 thread_local! {
@@ -556,10 +568,18 @@ pub fn start(ui: &AppWindow) {
         // Android: its own back key; a Linux app: its open menu or dialog
         // closes, else Alt+Left like a browser
         let android = WL.with(|w| w.borrow().android_shown);
-        send_shown(|id| if android { ToWl::Key(158) } else { ToWl::Back { id } });
+        let two = WL.with(|w| w.borrow().second.as_ref().is_some_and(|s| s.id.is_some()));
+        send_shown(|id| if android && !two { ToWl::Key(158) } else { ToWl::Back { id } });
     });
     g.on_wl_size(|w, h| {
         send(ToWl::Size { w: w.round() as i32, h: h.round() as i32 });
+    });
+    g.on_wl_pair(|first, second| pair(first.as_str(), second.as_str()));
+    g.on_wl_split_to(split_to);
+    g.on_wl_pair_apps(|first| {
+        if let Some(ui) = crate::controller::ui_handle() {
+            ui.global::<Shell>().set_pair_apps(slint::ModelRc::new(slint::VecModel::from(pair_apps(&ui, first.as_str()))));
+        }
     });
     g.on_kb_top(|y| {
         KB_TOP.with(|k| k.set(y));
@@ -627,6 +647,14 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     if g.get_app_open() && g.get_app_id().as_str() == app {
                         w.shown = Some(id);
                         show = true;
+                    }
+                    // the second of two apps is there
+                    if let Some(s) = w.second.as_mut().filter(|s| s.app == app && s.id.is_none()) {
+                        s.id = Some(id);
+                        if s.android {
+                            WAITING.set(None);
+                        }
+                        slint::Timer::single_shot(std::time::Duration::ZERO, tell_split);
                     }
                 }
             });
@@ -781,6 +809,10 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             frame_taken(visible && !same);
         }
         ToUi::Title { .. } => {}
+        ToUi::Front { id } => {
+            WL.with(|w| w.borrow_mut().front = Some(id));
+            KB_WANT.with(|k| k.set(false));
+        }
         ToUi::Fullscreen { id, on } => {
             WL.with(|w| {
                 let full = &mut w.borrow_mut().full;
@@ -805,7 +837,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
         }
         ToUi::KnowsText(knows) => {
             let app = g.get_app_id();
-            let hand = app.starts_with("linux.") && WL.with(|w| w.borrow().shown.and_then(|id| w.borrow().pids.get(&id).copied())).is_some_and(|p| by_hand(p, knows));
+            let hand = app.starts_with("linux.") && WL.with(|w| w.borrow().front.or(w.borrow().shown).and_then(|id| w.borrow().pids.get(&id).copied())).is_some_and(|p| by_hand(p, knows));
             BY_HAND.with(|h| h.set(hand));
             // Esc, Tab, Ctrl, the arrows in place of the edit bar: at once
             // where they are what the keyboard is for
@@ -861,6 +893,19 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     was_shown = true;
                 }
             });
+            // one of two apps closed: the other has the screen again
+            let other = WL.with(|w| w.borrow().second.as_ref().map(|s| (s.app.clone(), s.id)));
+            match other {
+                Some((_, Some(b))) if b == id => {
+                    end_pair(false);
+                    return;
+                }
+                Some((app, Some(_))) if was_shown && g.get_app_open() => {
+                    alone(ui, &app);
+                    return;
+                }
+                _ => {}
+            }
             if was_shown {
                 g.set_wl_has_frame(false);
                 if g.get_app_open() && !crate::controller::ui_handle().is_some_and(|ui| crate::ctl_ps2::ended(&ui)) {
@@ -944,8 +989,185 @@ fn follow(pkg: String) {
     });
 }
 
+// ---- two apps at once ----
+
+thread_local! {
+    /// chosen, opened as soon as the first one is
+    static PAIR_NEXT: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// how much of the screen the upper one has
+    static PART: std::cell::Cell<f32> = const { std::cell::Cell::new(0.5) };
+}
+
+/// Apps with a window of their own can share the screen: the browser, those
+/// from the Store and Android's. Not games that take all of it, and not the
+/// apps the shell draws itself. One Android app at a time, as everywhere
+fn can_pair(app: &str, android: bool) -> bool {
+    if app.starts_with("linux.") {
+        return app != "linux.armsx2-cheip" && crate::linux_apps::by_id(app).is_some_and(|a| !a.full);
+    }
+    if android { android_ready() } else { program(app).is_some() }
+}
+
+pub fn pairable(app: &str, android: bool) -> bool {
+    can_pair(app, android)
+}
+
+fn pair_apps(ui: &AppWindow, first: &str) -> Vec<crate::AppEntry> {
+    let cat = crate::controller::catalog();
+    let first_android = cat.iter().any(|c| c.0 == first && c.2);
+    let ids: Vec<String> = cat.iter().filter(|c| c.0 != first && !(first_android && c.2) && can_pair(&c.0, c.2)).map(|c| c.0.clone()).collect();
+    crate::controller::entries_for(ui, &ids)
+}
+
+fn pair(first: &str, second: &str) {
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    PAIR_NEXT.with(|p| *p.borrow_mut() = Some(second.to_string()));
+    PART.with(|p| p.set(0.5));
+    let w = ui.window().size().to_logical(ui.window().scale_factor());
+    ui.global::<Shell>().invoke_open_app(first.into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
+}
+
+/// The second app, next to the one that has just been opened
+fn open_second(ui: &AppWindow, app: &str) {
+    let Some((_, _, android, _)) = crate::controller::catalog().into_iter().find(|c| c.0 == app) else { return };
+    let (first_android, win, socket) = WL.with(|w| {
+        let w = w.borrow();
+        (w.android_shown, w.windows.get(app).copied(), w.handle.as_ref().map(|h| h.socket.clone()))
+    });
+    let Some(socket) = socket else { return };
+    if !can_pair(app, android) || (android && first_android) || ui.global::<Shell>().get_app_id().as_str() == app {
+        return;
+    }
+    if android {
+        ANDROID_SHOWN.store(true, Ordering::Relaxed);
+        if ANDROID_FROZEN.load(Ordering::Relaxed) {
+            std::thread::spawn(|| android_freeze(false));
+        }
+        let others = crate::controller::other_android_apps(app);
+        if !others.is_empty() {
+            for o in &others {
+                crate::ctl_mem::mark_killed(o);
+            }
+            stop_android_apps(others, false);
+        }
+    }
+    if app == "browser" {
+        crate::ctl_browser::connect();
+        crate::ctl_browser::wake();
+    }
+    pause_app(app, false);
+    BG_GEN.fetch_add(1, Ordering::Relaxed);
+    WL.with(|w| w.borrow_mut().second = Some(Second { app: app.to_string(), android, id: win }));
+    crate::controller::add_recent(app);
+    if win.is_some() {
+        tell_split();
+    } else if android {
+        WAITING.set(Some(app.to_string()));
+        android_launch(socket, app.to_string());
+    } else if app.starts_with("linux.") {
+        if let Some(argv) = crate::linux_apps::command(app).filter(|a| !a.is_empty()) {
+            spawn_app(app, &argv[0], &argv[1..], &socket);
+        }
+    } else if let Some(prog) = program(app) {
+        spawn_app(app, prog, &[], &socket);
+    }
+}
+
+/// The compositor and the shell's page hear of the two windows
+fn tell_split() {
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    let g = ui.global::<Shell>();
+    let part = PART.with(|p| p.get());
+    // the browser's own bar is at the bottom of the screen: its page is there too
+    let low = g.get_app_id().as_str() == "browser";
+    let to = WL.with(|w| w.borrow().second.as_ref().and_then(|s| s.id)).map(|id| (id, part, low));
+    g.set_wl_part(part);
+    g.set_wl_split(to.is_some());
+    send(ToWl::Split(to));
+}
+
+/// Not two apps any more: the second one leaves the screen. `rest`: it goes
+/// to the background (false: it has closed itself)
+fn end_pair(rest: bool) {
+    let Some(s) = WL.with(|w| {
+        let mut w = w.borrow_mut();
+        w.front = None;
+        w.second.take()
+    }) else {
+        return;
+    };
+    tell_split();
+    if s.android {
+        WAITING.with_pending(|p| p.as_deref() == Some(s.app.as_str())).then(|| WAITING.set(None));
+        if !WL.with(|w| w.borrow().android_shown) {
+            android_left();
+        }
+    } else if rest {
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || pause_in_background(s.app));
+    }
+}
+
+/// The second of two apps has the whole screen now
+fn alone(ui: &AppWindow, app: &str) {
+    let g = ui.global::<Shell>();
+    let first = g.get_app_id().to_string();
+    let android = WL.with(|w| {
+        let mut w = w.borrow_mut();
+        w.second = None;
+        w.front = None;
+        std::mem::take(&mut w.android_shown)
+    });
+    tell_split();
+    let w = ui.window().size().to_logical(ui.window().scale_factor());
+    g.invoke_open_app(app.into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
+    if android {
+        android_left();
+    } else {
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || pause_in_background(first));
+    }
+}
+
+/// The handle between the two was let go here. Pushed to an edge, the app
+/// there leaves
+fn split_to(part: f32) {
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    let Some(app) = WL.with(|w| w.borrow().second.as_ref().map(|s| s.app.clone())) else { return };
+    let low = ui.global::<Shell>().get_app_id().as_str() == "browser";
+    if (0.15..=0.85).contains(&part) {
+        PART.with(|p| p.set(part.clamp(0.25, 0.75)));
+        tell_split();
+    } else if (part < 0.15) != low {
+        alone(&ui, &app);
+    } else {
+        end_pair(true);
+    }
+}
+
 /// The shell opens `app`: show its window, start it if it isn't running
 pub fn open(ui: &AppWindow, app: &str, android: bool) {
+    // (an app opened over two goes alone; the second of them has the screen
+    // to itself when it is that one)
+    let next = PAIR_NEXT.with(|p| p.borrow_mut().take());
+    if WL.with(|w| w.borrow().second.as_ref().map(|s| s.app == app)).unwrap_or(false) {
+        WL.with(|w| w.borrow_mut().second = None);
+        tell_split();
+    } else {
+        end_pair(true);
+    }
+    open_one(ui, app, android);
+    if let Some(next) = next {
+        // once the page of the first one is there
+        slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
+            let Some(ui) = crate::controller::ui_handle() else { return };
+            let g = ui.global::<Shell>();
+            if g.get_app_open() && g.get_wl_app() {
+                open_second(&ui, &next);
+            }
+        });
+    }
+}
+
+fn open_one(ui: &AppWindow, app: &str, android: bool) {
     let g = ui.global::<Shell>();
     // PlayStation 2: its games first, the emulator when one is chosen
     if crate::ctl_ps2::takes(ui, app) {
@@ -1218,7 +1440,8 @@ pub fn standby_leave() {
     });
     for a in paused {
         // (a PlayStation 2 game waits on behind its open menu)
-        if shown_app.as_deref() == Some(a.as_str()) && !crate::ctl_ps2::waits(&a) {
+        let second = WL.with(|w| w.borrow().second.as_ref().is_some_and(|s| s.app == a)) && shown_app.is_some();
+        if (second || shown_app.as_deref() == Some(a.as_str())) && !crate::ctl_ps2::waits(&a) {
             pause_app(&a, false);
         }
     }
@@ -1374,7 +1597,8 @@ fn trim_background_apps() {
         w.shown.and_then(|id| w.windows.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone()))
     });
     let mut pids = PIDS.lock().unwrap_or_else(|e| e.into_inner());
-    let (keep, close): (Vec<_>, Vec<_>) = pids.drain(..).partition(|(app, _)| Some(app) == shown.as_ref());
+    let second = WL.with(|w| w.borrow().second.as_ref().map(|s| s.app.clone()));
+    let (keep, close): (Vec<_>, Vec<_>) = pids.drain(..).partition(|(app, _)| Some(app) == shown.as_ref() || Some(app) == second.as_ref());
     *pids = keep;
     for (app, pid) in close {
         eprintln!("wayland: low memory, closing {app} ({pid})");
@@ -1822,7 +2046,7 @@ fn pause_in_background(app: String) {
     fn on_screen(app: &str) -> bool {
         WL.with(|w| {
             let w = w.borrow();
-            w.shown.is_some() && w.windows.get(app).copied() == w.shown
+            w.shown.is_some() && (w.windows.get(app).copied() == w.shown || w.second.as_ref().is_some_and(|s| s.app == app))
         })
     }
     if on_screen(&app) || crate::controller::standby_kept().contains(&app) {
@@ -1855,12 +2079,52 @@ fn pause_in_background(app: String) {
     });
 }
 
+/// No Android app on the screen any more: a little later all of it sleeps
+fn android_left() {
+    // 8 seconds out of Android (no app of it on screen, none being
+    // opened, none kept awake): Android freezes, no CPU and its memory
+    // free to go to swap. It never did before: Android kept running
+    // behind the browser and the native apps (04/12)
+    WL.with(|w| w.borrow_mut().android_shown = false);
+    ANDROID_SHOWN.store(false, Ordering::Relaxed);
+    let kept = crate::controller::kept_android();
+    // its apps stop first: each one held its own graphics buffers, and a
+    // frozen Android still held 120 MB of graphics memory, the shell ran
+    // out and the home lost its icons (04/12)
+    let apps = crate::controller::other_android_apps("");
+    std::thread::spawn(move || {
+        // 8 s: back in time for a quick switch, out of the way of the
+        // app in front (it shared the 738 MB with a busy Android, 04/12)
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        after_the_music(|| !ANDROID_SHOWN.load(Ordering::Relaxed));
+        if !ANDROID_SHOWN.load(Ordering::Relaxed) && !android_pending() && android_session() && !ANDROID_FROZEN.load(Ordering::Relaxed) {
+            // the apps stay (frozen with Android, back as they were) unless
+            // graphics memory is short: then they stop and free it
+            let short = gpu_free_mb().map(|f| f < 40).unwrap_or(true);
+            let apps = if short { apps } else { Vec::new() };
+            for p in &apps {
+                crate::system::helper(&["android", "force-stop", p]);
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                for p in &apps {
+                    crate::ctl_mem::mark_killed(p);
+                }
+            });
+            if !kept {
+                eprintln!("android: nothing on screen for 8 s, Android frozen");
+                android_sleep_empty();
+            }
+        }
+    });
+}
+
 /// The app window closed or went to the background
 pub fn hide(ui: &AppWindow) {
     let g = ui.global::<Shell>();
     if !g.get_wl_app() {
         return;
     }
+    end_pair(true);
     // the app that goes to the background (Android: the whole of Android
     // sleeps a little later, below)
     let android_left = WL.with(|w| w.borrow().shown.is_some() && w.borrow().android_shown);
@@ -1873,41 +2137,7 @@ pub fn hide(ui: &AppWindow) {
         w.windows.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
     });
     if android_left {
-        // 8 seconds out of Android (no app of it on screen, none being
-        // opened, none kept awake): Android freezes, no CPU and its memory
-        // free to go to swap. It never did before: Android kept running
-        // behind the browser and the native apps (04/12)
-        WL.with(|w| w.borrow_mut().android_shown = false);
-        ANDROID_SHOWN.store(false, Ordering::Relaxed);
-        let kept = crate::controller::kept_android();
-        // its apps stop first: each one held its own graphics buffers, and a
-        // frozen Android still held 120 MB of graphics memory, the shell ran
-        // out and the home lost its icons (04/12)
-        let apps = crate::controller::other_android_apps("");
-        std::thread::spawn(move || {
-            // 8 s: back in time for a quick switch, out of the way of the
-            // app in front (it shared the 738 MB with a busy Android, 04/12)
-            std::thread::sleep(std::time::Duration::from_secs(8));
-            after_the_music(|| !ANDROID_SHOWN.load(Ordering::Relaxed));
-            if !ANDROID_SHOWN.load(Ordering::Relaxed) && !android_pending() && android_session() && !ANDROID_FROZEN.load(Ordering::Relaxed) {
-                // the apps stay (frozen with Android, back as they were) unless
-                // graphics memory is short: then they stop and free it
-                let short = gpu_free_mb().map(|f| f < 40).unwrap_or(true);
-                let apps = if short { apps } else { Vec::new() };
-                for p in &apps {
-                    crate::system::helper(&["android", "force-stop", p]);
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    for p in &apps {
-                        crate::ctl_mem::mark_killed(p);
-                    }
-                });
-                if !kept {
-                    eprintln!("android: nothing on screen for 8 s, Android frozen");
-                    android_sleep_empty();
-                }
-            }
-        });
+        self::android_left();
     }
     // The state is taken while an app opens or closes, which is when this
     // runs: which apps are kept awake is asked right after. Asked here, the

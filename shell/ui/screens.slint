@@ -2735,9 +2735,64 @@ export component SwitcherScreen inherits Rectangle {
         text: @tr("Swap ") + Sys.swap-used + @tr(" MB");
         color: #ffffffb0; font-family: Theme.body; font-size: 11px;
     }
+    // two apps at once: the one in the middle and another one
+    property <int> mid: max(0, min(root.n - 1, round(root.pos)));
+    property <bool> can-pair: root.n > 0 && Shell.recents[root.mid].pair;
+    property <string> pair-first: "";
+    property <bool> choosing: false;
+    if root.can-pair: PillButton {
+        z: 300;
+        x: root.width / 2 + 6px; y: root.height - root.bottom-pad - 72px; height: 52px;
+        label: @tr("Two at once"); icon: Icons.apps; active: true;
+        clicked => {
+            root.pair-first = Shell.recents[root.mid].id;
+            Shell.wl-pair-apps(root.pair-first);
+            root.choosing = true;
+        }
+    }
+    choose := BottomSheet {
+        z: 400;
+        width: root.width; height: root.height;
+        open: root.choosing && root.open;
+        sheet-height: min(root.height * 0.72, 480px);
+        closed => { root.choosing = false; }
+        Text {
+            x: 24px; y: 30px; width: root.width - 48px;
+            text: @tr("Choose the second app"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide;
+        }
+        if Shell.pair-apps.length == 0: Text {
+            x: 24px; y: 72px; width: root.width - 48px; wrap: word-wrap;
+            text: @tr("No other app can share the screen with this one"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+        }
+        Flickable {
+            x: 12px; y: 74px; width: root.width - 24px; height: choose.panel-h - 74px;
+            property <int> cols: max(4, floor(self.width / 100px));
+            viewport-height: ceil(Shell.pair-apps.length / self.cols) * 100px + root.bottom-pad + 12px;
+            for a[i] in Shell.pair-apps: Rectangle {
+                property <int> cols: max(4, floor((root.width - 24px) / 100px));
+                x: mod(i, self.cols) * self.width; y: floor(i / self.cols) * 100px;
+                width: (root.width - 24px) / self.cols; height: 100px;
+                AppIcon {
+                    x: (parent.width - self.width) / 2; y: 8px;
+                    app: a; size: 56px; interactive: false; pressed: pick.pressed;
+                }
+                Text {
+                    x: 4px; y: 70px; width: parent.width - 8px;
+                    text: a.name; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; overflow: elide;
+                }
+                pick := TouchArea {
+                    clicked => {
+                        root.choosing = false;
+                        Shell.screen = ScreenId.home;
+                        Shell.wl-pair(root.pair-first, a.id);
+                    }
+                }
+            }
+        }
+    }
     if root.n > 0: PillButton {
         z: 300;
-        x: (root.width - self.width) / 2; y: root.height - root.bottom-pad - 72px; height: 52px;
+        x: root.can-pair ? root.width / 2 - self.width - 6px : (root.width - self.width) / 2; y: root.height - root.bottom-pad - 72px; height: 52px;
         label: @tr("Clear all"); icon: Icons.close; active: true;
         clicked => { root.clearing = true; }
     }

@@ -2612,6 +2612,19 @@ fn capture_app(ui: &AppWindow) {
     });
 }
 
+/// The second of two apps is one of the open ones too, right after the first
+#[cfg(feature = "native")]
+pub fn add_recent(id: &str) {
+    let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
+    let Some((_, name, android, _)) = catalog().into_iter().find(|c| c.0 == id) else { return };
+    let Ok(mut s) = st.try_borrow_mut() else { return };
+    s.recents.retain(|r| r.id != id);
+    crate::ctl_mem::revived(id);
+    let at = s.recents.len().min(1);
+    s.recents.insert(at, Recent { id: id.to_string(), name, android });
+    push_recents(&ui, &s);
+}
+
 pub fn push_recents(ui: &AppWindow, st: &State) {
     let v = st
         .recents
@@ -2626,6 +2639,10 @@ pub fn push_recents(ui: &AppWindow, st: &State) {
             android: r.android,
             shot: SHOTS.with(|m| m.borrow().get(&r.id).cloned()).unwrap_or_default(),
             has_shot: SHOTS.with(|m| m.borrow().contains_key(&r.id)),
+            #[cfg(feature = "native")]
+            pair: st.live && crate::ctl_wl::pairable(&r.id, r.android),
+            #[cfg(not(feature = "native"))]
+            pair: matches!(r.id.as_str(), "browser") || r.android,
         })
         .collect();
     ui.global::<Shell>().set_recents(model(v));
