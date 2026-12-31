@@ -846,7 +846,7 @@ pub fn menu(ui: &AppWindow, open: bool) {
     if open {
         st(|s| s.menu_tab = 0);
         now_saves();
-        p.set_cur(1);
+        p.set_cur(0);
     }
     p.set_menu(open);
     if open {
@@ -907,6 +907,8 @@ fn quit(ui: &AppWindow, save: bool) {
         if let Err(e) = tell(list) {
             eprintln!("ps2: the emulator did not take the settings: {e}");
         }
+        // a packed disc closed before its number was learnt: asked now
+        let serial = if serial.is_empty() { pine(&[0x0c]).map(|a| pine_text(&a)).unwrap_or_default() } else { serial };
         if save && !save_first(&dir, &serial) {
             // nothing is closed that was not saved
             let _ = slint::invoke_from_event_loop(|| st(|s| s.again = false));
