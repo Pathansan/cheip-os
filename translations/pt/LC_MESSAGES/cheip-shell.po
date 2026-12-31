@@ -114,7 +114,7 @@ msgstr "Lembrete"
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: shell/ui/apps.slint:215 shell/ui/phone.slint:463 shell/ui/ps2.slint:181
+#: shell/ui/apps.slint:215 shell/ui/phone.slint:463 shell/ui/ps2.slint:182
 msgid "Save"
 msgstr "Salvar"
 
@@ -378,11 +378,11 @@ msgstr ""
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:1065 shell/ui/files.slint:312 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:1033 shell/ui/files.slint:312 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Arquivos"
 
-#: shell/ui/data.slint:1196 shell/ui/ps2.slint:74 shell/ui/ps2.slint:130
+#: shell/ui/data.slint:1164 shell/ui/ps2.slint:418 shell/ui/settings.slint:326
 msgid "Settings"
 msgstr "Configurações"
 
@@ -794,79 +794,79 @@ msgstr "      Mover para"
 msgid "Sign out of "
 msgstr "Sair de "
 
-#: shell/ui/main.slint:51
+#: shell/ui/main.slint:53
 msgid "Log"
 msgstr "Registro"
 
-#: shell/ui/main.slint:52
+#: shell/ui/main.slint:54
 msgid "What the tablet is doing, updated every few seconds"
 msgstr "O que o tablet está fazendo, atualizado a cada poucos segundos"
 
-#: shell/ui/main.slint:52
+#: shell/ui/main.slint:54
 msgid "What the phone is doing, updated every few seconds"
 msgstr "O que o phone está fazendo, atualizado a cada poucos segundos"
 
-#: shell/ui/main.slint:167 shell/ui/settings.slint:402 shell/ui/splash.slint:74
+#: shell/ui/main.slint:169 shell/ui/settings.slint:402 shell/ui/splash.slint:74
 msgid "Cheip OS"
 msgstr "Cheip OS"
 
-#: shell/ui/main.slint:913
+#: shell/ui/main.slint:915
 msgid "Write an answer"
 msgstr "Escreva uma resposta"
 
-#: shell/ui/main.slint:1111
+#: shell/ui/main.slint:1113
 msgid "Power off"
 msgstr "Desligar"
 
-#: shell/ui/main.slint:1112 shell/ui/screens.slint:2366
+#: shell/ui/main.slint:1114 shell/ui/screens.slint:2366 shell/src/ctl_ps2.rs:1525
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: shell/ui/main.slint:1113
+#: shell/ui/main.slint:1115
 msgid "Lock"
 msgstr "Bloquear"
 
-#: shell/ui/main.slint:1114
+#: shell/ui/main.slint:1116
 msgid "Screenshot"
 msgstr "Captura de tela"
 
-#: shell/ui/main.slint:1141
+#: shell/ui/main.slint:1143
 msgid "Restarting"
 msgstr "Reiniciando"
 
-#: shell/ui/main.slint:1141
+#: shell/ui/main.slint:1143
 msgid "Powering off"
 msgstr "Desligando"
 
-#: shell/ui/main.slint:1160 shell/ui/screens.slint:2356 shell/ui/settings.slint:378
+#: shell/ui/main.slint:1162 shell/ui/screens.slint:2356 shell/ui/settings.slint:378
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1160
+#: shell/ui/main.slint:1162
 msgid " is ready"
 msgstr " está pronto"
 
-#: shell/ui/main.slint:1165
+#: shell/ui/main.slint:1167
 msgid "Restart the tablet to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o tablet para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1165
+#: shell/ui/main.slint:1167
 msgid "Restart the phone to finish the update. Your apps and data stay as they are."
 msgstr "Reinicie o phone para concluir a atualização. Seus apps e dados continuam como estão."
 
-#: shell/ui/main.slint:1170
+#: shell/ui/main.slint:1172
 msgid "Later"
 msgstr "Depois"
 
-#: shell/ui/main.slint:1171 shell/ui/settings.slint:872
+#: shell/ui/main.slint:1173 shell/ui/settings.slint:872
 msgid "Restart now"
 msgstr "Reiniciar agora"
 
-#: shell/ui/main.slint:1193 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1195 shell/ui/screens.slint:964
 msgid "Charging · "
 msgstr "Carregando · "
 
-#: shell/ui/main.slint:1193 shell/ui/screens.slint:703 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1195 shell/ui/screens.slint:703 shell/ui/screens.slint:964
 msgid "Charging"
 msgstr "Carregando"
 
@@ -1042,7 +1042,7 @@ msgstr "Bloquear"
 msgid "Delete contact"
 msgstr "Excluir contato"
 
-#: shell/ui/phone.slint:440
+#: shell/ui/phone.slint:440 shell/src/ps2_set.rs:264
 msgid "Keep"
 msgstr "Manter"
 
@@ -1162,7 +1162,7 @@ msgstr "Claro"
 msgid "Free"
 msgstr ""
 
-#: shell/ui/photos.slint:504 shell/ui/ps2.slint:51
+#: shell/ui/photos.slint:504 shell/src/ps2_set.rs:231 shell/src/ps2_set.rs:264
 msgid "Original"
 msgstr ""
 
@@ -1178,7 +1178,7 @@ msgstr ""
 msgid "Flip"
 msgstr ""
 
-#: shell/ui/photos.slint:514 shell/ui/screens.slint:2031
+#: shell/ui/photos.slint:514 shell/ui/screens.slint:2031 shell/src/ctl_ps2.rs:1505
 msgid "Reset"
 msgstr "Redefinir"
 
@@ -1186,7 +1186,7 @@ msgstr "Redefinir"
 msgid "Brightness"
 msgstr "Brilho"
 
-#: shell/ui/photos.slint:521
+#: shell/ui/photos.slint:521 shell/src/ps2_set.rs:251
 msgid "Contrast"
 msgstr ""
 
@@ -1266,7 +1266,7 @@ msgstr "Nenhuma pasta aqui"
 msgid "Nothing in this folder"
 msgstr "Nada nesta pasta"
 
-#: shell/ui/picker.slint:90
+#: shell/ui/picker.slint:90 shell/src/ctl_ps2.rs:1111
 msgid "Save here"
 msgstr "Salvar aqui"
 
@@ -1274,116 +1274,68 @@ msgstr "Salvar aqui"
 msgid "Send "
 msgstr "Enviar "
 
-#: shell/ui/ps2.slint:49 apps/pipe/ui/app.slint:421 apps/pipe/ui/app.slint:667
-msgid "Picture"
-msgstr ""
-
-#: shell/ui/ps2.slint:50
-msgid "Sharpness"
-msgstr ""
-
-#: shell/ui/ps2.slint:52
-msgid "Shape"
-msgstr ""
-
-#: shell/ui/ps2.slint:53 shell/ui/ps2.slint:113
-msgid "Automatic"
-msgstr ""
-
-#: shell/ui/ps2.slint:53
-msgid "Wide"
-msgstr ""
-
-#: shell/ui/ps2.slint:53
-msgid "Fill"
-msgstr ""
-
-#: shell/ui/ps2.slint:54
-msgid "Speed"
-msgstr ""
-
-#: shell/ui/ps2.slint:55
-msgid "Skip work when a game is slow"
-msgstr ""
-
-#: shell/ui/ps2.slint:56 shell/ui/screens.slint:2008 shell/ui/settings.slint:596
-msgid "Off"
-msgstr "Desativado"
-
-#: shell/ui/ps2.slint:56
-msgid "A little"
-msgstr ""
-
-#: shell/ui/ps2.slint:56 shell/src/ctl_settings.rs:902
-msgid "More"
-msgstr "Mais"
-
-#: shell/ui/ps2.slint:57
-msgid "Show pictures per second"
-msgstr ""
-
-#: shell/ui/ps2.slint:58
-msgid "Show the speed of the game"
-msgstr ""
-
-#: shell/ui/ps2.slint:83
-msgid "No games yet"
-msgstr ""
-
-#: shell/ui/ps2.slint:84
-msgid "Put your PS2 games (.iso or .chd) in any folder of the storage, then refresh"
-msgstr ""
-
-#: shell/ui/ps2.slint:90
-msgid "Games need the BIOS of your own PS2. Put its .bin file in the storage, then refresh"
-msgstr ""
-
-#: shell/ui/ps2.slint:112
-msgid "Drawing"
-msgstr ""
-
-#: shell/ui/ps2.slint:113 shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:984
-msgid "Processor"
-msgstr "Processador"
-
-#: shell/ui/ps2.slint:115
-msgid "None found. Put the .bin file of your own PS2 in the storage"
-msgstr ""
-
-#: shell/ui/ps2.slint:130 shell/src/ctl_store.rs:367
-msgid "Games"
-msgstr ""
-
-#: shell/ui/ps2.slint:147
+#: shell/ui/ps2.slint:100 shell/ui/ps2.slint:100
 msgid "Saved {}"
 msgstr ""
 
-#: shell/ui/ps2.slint:150 shell/ui/ps2.slint:171 apps/novagram/ui/app.slint:368
-msgid "Continue"
-msgstr "Continuar"
-
-#: shell/ui/ps2.slint:151
-msgid "From the start"
+#: shell/ui/ps2.slint:276 apps/pipe/ui/app.slint:572 shell/src/ctl_ps2.rs:1452
+msgid "Library"
 msgstr ""
 
-#: shell/ui/ps2.slint:151 shell/ui/screens.slint:147
-msgid "Play"
-msgstr "Reproduzir"
-
-#: shell/ui/ps2.slint:172
-msgid "Close the game"
+#: shell/ui/ps2.slint:277
+msgid "Looking for games…"
 msgstr ""
 
-#: shell/ui/ps2.slint:174
-msgid "Saved places"
+#: shell/ui/ps2.slint:277
+msgid "{n} game"
 msgstr ""
 
-#: shell/ui/ps2.slint:177
-msgid "Place {}"
+#: shell/ui/ps2.slint:287
+msgid "Search the games"
 msgstr ""
 
-#: shell/ui/ps2.slint:180
-msgid "Load"
+#: shell/ui/ps2.slint:296 shell/ui/ps2.slint:400 shell/ui/store.slint:308
+msgid "Nothing found"
+msgstr "Nada encontrado"
+
+#: shell/ui/ps2.slint:296 shell/src/ctl_ps2.rs:1336
+msgid "No games yet"
+msgstr ""
+
+#: shell/ui/ps2.slint:297
+msgid "Put the images of your own discs (.iso or .chd) in any folder of the storage, then refresh"
+msgstr ""
+
+#: shell/ui/ps2.slint:322
+msgid "Games need the BIOS of your own PS2. Put its .bin file in the storage, then refresh"
+msgstr ""
+
+#: shell/ui/ps2.slint:324
+msgid "Recently played"
+msgstr ""
+
+#: shell/ui/ps2.slint:334 shell/ui/ps2.slint:366
+msgid "All games"
+msgstr ""
+
+#: shell/ui/ps2.slint:366
+msgid "This game"
+msgstr ""
+
+#: shell/ui/ps2.slint:372
+msgid "Search the settings"
+msgstr ""
+
+#: shell/ui/ps2.slint:417 shell/src/ctl_store.rs:367
+msgid "Games"
+msgstr ""
+
+#: shell/ui/ps2.slint:419 shell/src/ctl_ps2.rs:1301
+msgid "Manage"
+msgstr ""
+
+#: shell/ui/ps2.slint:492
+msgid "Show the menu"
 msgstr ""
 
 #: shell/ui/remote.slint:25
@@ -1486,7 +1438,7 @@ msgstr "Controle da TV"
 msgid "Delete this TV"
 msgstr "Excluir esta TV"
 
-#: shell/ui/remote.slint:266 shell/ui/settings.slint:506
+#: shell/ui/remote.slint:266 shell/ui/settings.slint:506 shell/src/ps2_set.rs:279
 msgid "Volume"
 msgstr "Volume"
 
@@ -1497,6 +1449,10 @@ msgstr "Canal"
 #: shell/ui/remote.slint:284
 msgid "Choose your TV"
 msgstr "Escolha sua TV"
+
+#: shell/ui/screens.slint:147 shell/src/ctl_ps2.rs:1440
+msgid "Play"
+msgstr "Reproduzir"
 
 #: shell/ui/screens.slint:272
 msgid "They don't match, try again"
@@ -1766,9 +1722,13 @@ msgstr "Solte para colocar na tela inicial"
 msgid "Hold an app and drag it out"
 msgstr "Segure um app e arraste para fora"
 
-#: shell/ui/screens.slint:2008 shell/src/calendar.rs
+#: shell/ui/screens.slint:2008 shell/src/calendar.rs shell/src/ps2_set.rs:166
 msgid "On"
 msgstr "Ativado"
+
+#: shell/ui/screens.slint:2008 shell/ui/settings.slint:596 shell/src/calendar.rs
+msgid "Off"
+msgstr "Desativado"
 
 #: shell/ui/screens.slint:2029
 msgid "Edit tiles"
@@ -2178,11 +2138,11 @@ msgstr "Uma vibração leve em cada tecla"
 msgid "Vibration strength"
 msgstr ""
 
-#: shell/ui/settings.slint:554
+#: shell/ui/settings.slint:554 shell/src/ctl_ps2.rs:1458 shell/src/ps2_set.rs:254
 msgid "Medium"
 msgstr ""
 
-#: shell/ui/settings.slint:554
+#: shell/ui/settings.slint:554 shell/src/ps2_set.rs:321
 msgid "Strong"
 msgstr ""
 
@@ -2354,7 +2314,7 @@ msgstr "Resolução do ecrã"
 msgid "Display size"
 msgstr "Tamanho da exibição"
 
-#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_ps2.rs:1458
 msgid "Small"
 msgstr "Pequeno"
 
@@ -2362,7 +2322,7 @@ msgstr "Pequeno"
 msgid "Default"
 msgstr "Padrão"
 
-#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_settings.rs:782
+#: shell/ui/settings.slint:626 shell/ui/settings.slint:1070 shell/src/ctl_ps2.rs:1458
 msgid "Large"
 msgstr "Grande"
 
@@ -2618,7 +2578,7 @@ msgstr ", ao lado do relógio grande"
 msgid "Icon size"
 msgstr "Tamanho dos ícones"
 
-#: shell/ui/settings.slint:1070
+#: shell/ui/settings.slint:1070 shell/src/ps2_set.rs:319 shell/src/ps2_set.rs:321
 msgid "Normal"
 msgstr "Normal"
 
@@ -2882,10 +2842,6 @@ msgstr "Nenhum app ainda"
 msgid "Connect to Wi-Fi and open the Store again"
 msgstr "Conecte ao Wi-Fi e abra a Loja de novo"
 
-#: shell/ui/store.slint:308
-msgid "Nothing found"
-msgstr "Nada encontrado"
-
 #: shell/ui/store.slint:309
 msgid "Try another name or a category"
 msgstr "Tente outro nome ou uma categoria"
@@ -3065,6 +3021,10 @@ msgstr "Trocar número"
 #: apps/novagram/ui/app.slint:365
 msgid "Start over"
 msgstr "Recomeçar"
+
+#: apps/novagram/ui/app.slint:368 shell/src/ctl_ps2.rs:1436
+msgid "Continue"
+msgstr "Continuar"
 
 #: apps/novagram/ui/app.slint:368
 msgid "Sending…"
@@ -3470,7 +3430,7 @@ msgstr "Localizar"
 msgid "Replace with"
 msgstr "Substituir por"
 
-#: apps/code/ui/app.slint:543
+#: apps/code/ui/app.slint:543 shell/src/ctl_ps2.rs:1510
 msgid "Replace"
 msgstr "Substituir"
 
@@ -3502,7 +3462,7 @@ msgstr "Este arquivo tem alterações não salvas."
 msgid "Discard"
 msgstr "Descartar"
 
-#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:661
+#: apps/pipe/ui/app.slint:265 apps/pipe/ui/app.slint:661 shell/src/ps2_set.rs:128
 msgid "Sound"
 msgstr ""
 
@@ -3548,6 +3508,10 @@ msgstr ""
 
 #: apps/pipe/ui/app.slint:367
 msgid "More comments"
+msgstr ""
+
+#: apps/pipe/ui/app.slint:421 apps/pipe/ui/app.slint:667
+msgid "Picture"
 msgstr ""
 
 #: apps/pipe/ui/app.slint:435
@@ -3644,10 +3608,6 @@ msgstr ""
 
 #: apps/pipe/ui/app.slint:562 apps/pipe/ui/app.slint:594
 msgid "Search YouTube"
-msgstr ""
-
-#: apps/pipe/ui/app.slint:572
-msgid "Library"
 msgstr ""
 
 #: apps/pipe/ui/app.slint:619
@@ -3794,7 +3754,7 @@ msgstr ""
 msgid "Don't show notifications"
 msgstr ""
 
-#: shell/src/calendar.rs
+#: shell/src/calendar.rs shell/src/ctl_ps2.rs:1197 shell/src/ctl_ps2.rs:1311
 msgid "None"
 msgstr ""
 
@@ -4978,7 +4938,7 @@ msgstr ""
 msgid "Pixels"
 msgstr ""
 
-#: shell/src/ctl_photos.rs:678
+#: shell/src/ctl_photos.rs:678 shell/src/ctl_ps2.rs:1316
 msgid "Folder"
 msgstr ""
 
@@ -5004,6 +4964,342 @@ msgstr ""
 
 #: shell/src/ctl_pipe.rs:168
 msgid "Choose the file with your channels"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:329
+msgid "By name"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:330
+msgid "Last played first"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:331
+msgid "Most played first"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:332
+msgid "By region"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1094
+msgid "Saved when closing"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1095
+msgid "Saved by the emulator"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1096
+msgid "Place %1"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1113 shell/src/ctl_ps2.rs:1515
+msgid "Load"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1115 shell/src/ctl_ps2.rs:1497
+msgid "Continue here"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1153
+msgid "On the screen"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1154 shell/src/ctl_ps2.rs:1187
+msgid "Touch controller"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1154
+msgid "The buttons drawn over the game"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1156
+msgid "The controller is the same for all games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1166 shell/src/ctl_ps2.rs:1240
+msgid "Start this game once: the emulator then knows its number, and it can have settings of its own"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1175
+msgid "Go on playing"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1176
+msgid "Fast forward"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1177
+msgid "Slow motion"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1178
+msgid "Take a picture"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1179 shell/src/ctl_ps2.rs:1203 shell/src/ctl_ps2.rs:1338
+msgid "Saved places"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1182
+msgid "The saved places of this game show when the emulator knows its number: in a minute"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1186 shell/src/ctl_settings.rs:902 shell/src/ps2_set.rs:268
+msgid "More"
+msgstr "Mais"
+
+#: shell/src/ctl_ps2.rs:1188
+msgid "Change the disc"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1188
+msgid "In the emulator's own menu, with everything else it has"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1189
+msgid "Restart the game"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1190
+msgid "Close the game"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1199
+msgid "Your console"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1200 shell/src/ctl_ps2.rs:1306
+msgid "BIOS"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1200
+msgid "None found"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1201 shell/src/ctl_ps2.rs:1320 shell/src/ps2_set.rs:199
+msgid "Memory cards"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1202
+msgid "Your games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1203
+msgid "Continue from one, or delete it"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1204 shell/src/ctl_ps2.rs:1338 shell/src/ctl_ps2.rs:1352
+msgid "Cheats and patches"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1204
+msgid "Switch the parts of your own .pnach files"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1205 shell/src/ctl_ps2.rs:1463
+msgid "Download covers"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1205 shell/src/ctl_ps2.rs:1463
+msgid "Asks a public collection on github.com, with the number of the disc and nothing else"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1206
+msgid "%1 games. Images of your own discs are found in every folder of the storage. A picture with the same name beside a game is its cover"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1251
+msgid "Without named parts: all of it counts while cheats are on"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1251
+msgid "Without named parts: all of it counts"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1260
+msgid "Found in your storage"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1261
+msgid "Copy it to the cheats of the emulator"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1264
+msgid "No cheat file for this game. Put one in the storage, with a name that begins with %1_ and ends with .pnach, then refresh the library"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1266
+msgid "Counts from the next start"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1294
+msgid "Nothing differs from all games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1295
+msgid "%1 settings of its own"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1305
+msgid "The BIOS is copied from your own PS2: a .bin file of 4 MB, anywhere in the storage"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1311 shell/src/ctl_ps2.rs:1486
+msgid "Slot %1"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1313
+msgid "All cards"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1319
+msgid "New empty card"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1319
+msgid "8 MB, as the one of the console. A game formats it when it first saves"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1336 shell/src/ctl_ps2.rs:1345
+msgid "Nothing is saved yet. The menu over a game has ten places for each"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1392
+msgid "Counts for all games, from the moment you go on playing. What this game has of its own is changed for it alone"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1437
+msgid "Start from the beginning"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1443
+msgid "Settings for this game"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1446
+msgid "Show in the library"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1446
+msgid "Hide from the library"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1453
+msgid "Order"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1455
+msgid "Look"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1460
+msgid "Size of the covers"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1462
+msgid "Names under the covers"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1465
+msgid "Show hidden games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1468
+msgid "Empty the recent games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1468
+msgid "The games and their saves stay"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1473
+msgid "Reset %1"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1474
+msgid "Reset all settings of this game"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1474
+msgid "Reset all settings"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1490
+msgid "No card"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1503
+msgid "Reset all settings?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1503
+msgid "Reset %1?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1504
+msgid "The game goes back to the settings of all games"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1504
+msgid "Back to the values of the emulator. What games have of their own stays"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1508
+msgid "Replace this save?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1513
+msgid "Load this save?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1514
+msgid "%1. What you played since your last save is lost"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1518
+msgid "Close the game?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1519
+msgid "What a game saved on its memory card stays in any case"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1520
+msgid "Save the place and close"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1520
+msgid "Close without saving"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1523
+msgid "Restart the game?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1524
+msgid "What you played since your last save is lost"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1528
+msgid "Delete this save?"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1529
+msgid "It cannot be brought back"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:872
+msgid "Add the BIOS of your PS2 first"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:972
+msgid "Saved in Pictures, PlayStation 2"
+msgstr ""
+
+#: shell/src/ctl_ps2.rs:1832
+msgid "Couldn't delete it"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:34
@@ -5406,11 +5702,15 @@ msgstr "Velocidades máximas maiores para este processador. Esquenta mais e gast
 msgid "Not available on this processor"
 msgstr "Indisponível neste processador"
 
+#: shell/src/ctl_settings.rs:877 shell/src/ctl_settings.rs:984 shell/src/ps2_set.rs:205
+msgid "Processor"
+msgstr "Processador"
+
 #: shell/src/ctl_settings.rs:878
 msgid "Cores"
 msgstr "Núcleos"
 
-#: shell/src/ctl_settings.rs:879
+#: shell/src/ctl_settings.rs:879 shell/src/ps2_set.rs:114 shell/src/ps2_set.rs:126
 msgid "Graphics"
 msgstr "Gráficos"
 
@@ -5814,13 +6114,1061 @@ msgstr "Sem conexão com o serviço de clima. Mostrando a última previsão"
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Ainda sem sinal de GPS. Tente ao ar livre ou perto de uma janela e toque de novo"
 
-#: shell/src/lib.rs:164
+#: shell/src/lib.rs:170
 msgid "Sesto Calende"
 msgstr "Sesto Calende"
 
-#: shell/src/lib.rs:165
+#: shell/src/lib.rs:171
 msgid "Mostly sunny"
 msgstr "Sol com poucas nuvens"
+
+#: shell/src/ps2_set.rs:113
+msgid "General"
+msgstr ""
+
+#: shell/src/ps2_set.rs:116
+msgid "Audio"
+msgstr ""
+
+#: shell/src/ps2_set.rs:117 shell/src/ps2_set.rs:129
+msgid "Overlay"
+msgstr ""
+
+#: shell/src/ps2_set.rs:118 shell/src/ps2_set.rs:130
+msgid "Controls"
+msgstr ""
+
+#: shell/src/ps2_set.rs:119 shell/src/ps2_set.rs:131
+msgid "Fixes"
+msgstr ""
+
+#: shell/src/ps2_set.rs:125
+msgid "Session"
+msgstr ""
+
+#: shell/src/ps2_set.rs:127
+msgid "Speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:166 shell/src/ps2_set.rs:230 shell/src/ps2_set.rs:232
+msgid "Automatic"
+msgstr ""
+
+#: shell/src/ps2_set.rs:167 shell/src/ps2_set.rs:238
+msgid "Nearest"
+msgstr ""
+
+#: shell/src/ps2_set.rs:167
+msgid "Down"
+msgstr ""
+
+#: shell/src/ps2_set.rs:167
+msgid "Up"
+msgstr ""
+
+#: shell/src/ps2_set.rs:167
+msgid "Towards zero"
+msgstr ""
+
+#: shell/src/ps2_set.rs:198
+msgid "Starting and closing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:200
+msgid "Display and resolution"
+msgstr ""
+
+#: shell/src/ps2_set.rs:201
+msgid "Textures and filtering"
+msgstr ""
+
+#: shell/src/ps2_set.rs:202
+msgid "Display effects"
+msgstr ""
+
+#: shell/src/ps2_set.rs:203
+msgid "Blending and advanced"
+msgstr ""
+
+#: shell/src/ps2_set.rs:204
+msgid "Emulation speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:206
+msgid "Threads"
+msgstr ""
+
+#: shell/src/ps2_set.rs:207
+msgid "Advanced speed hacks"
+msgstr ""
+
+#: shell/src/ps2_set.rs:209
+msgid "Shown over the game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:210
+msgid "Size and place"
+msgstr ""
+
+#: shell/src/ps2_set.rs:211
+msgid "Sticks and triggers"
+msgstr ""
+
+#: shell/src/ps2_set.rs:212
+msgid "Vibration"
+msgstr ""
+
+#: shell/src/ps2_set.rs:213
+msgid "Display fixes"
+msgstr ""
+
+#: shell/src/ps2_set.rs:214
+msgid "Upscaling fixes"
+msgstr ""
+
+#: shell/src/ps2_set.rs:215
+msgid "Hardware fixes"
+msgstr ""
+
+#: shell/src/ps2_set.rs:216
+msgid "Game fixes"
+msgstr ""
+
+#: shell/src/ps2_set.rs:217
+msgid "Rounding and clamping"
+msgstr ""
+
+#: shell/src/ps2_set.rs:218
+msgid "Recompilers"
+msgstr ""
+
+#: shell/src/ps2_set.rs:222
+msgid "Fast boot"
+msgstr ""
+
+#: shell/src/ps2_set.rs:222
+msgid "Skips the start picture of the console"
+msgstr ""
+
+#: shell/src/ps2_set.rs:223
+msgid "Start at full speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:223
+msgid "Fast forward until the game itself starts"
+msgstr ""
+
+#: shell/src/ps2_set.rs:224
+msgid "Read the disc into memory first"
+msgstr ""
+
+#: shell/src/ps2_set.rs:224
+msgid "Needs as much memory as the game is big: too much for most phones"
+msgstr ""
+
+#: shell/src/ps2_set.rs:225
+msgid "Keep a copy of a replaced save"
+msgstr ""
+
+#: shell/src/ps2_set.rs:226
+msgid "Cheats"
+msgstr ""
+
+#: shell/src/ps2_set.rs:226
+msgid "Uses the cheat files you put in the cheats folder"
+msgstr ""
+
+#: shell/src/ps2_set.rs:227
+msgid "Memory card 1"
+msgstr ""
+
+#: shell/src/ps2_set.rs:228
+msgid "Memory card 2"
+msgstr ""
+
+#: shell/src/ps2_set.rs:230
+msgid "Graphics driver"
+msgstr ""
+
+#: shell/src/ps2_set.rs:230
+msgid "Automatic is right for most phones. The processor is slow but exact"
+msgstr ""
+
+#: shell/src/ps2_set.rs:231 shell/src/ps2_set.rs:289
+msgid "Resolution"
+msgstr ""
+
+#: shell/src/ps2_set.rs:231
+msgid "Higher is sharper and needs a faster phone"
+msgstr ""
+
+#: shell/src/ps2_set.rs:232
+msgid "Shape of the picture"
+msgstr ""
+
+#: shell/src/ps2_set.rs:232
+msgid "Fill the screen"
+msgstr ""
+
+#: shell/src/ps2_set.rs:233
+msgid "Shape of films"
+msgstr ""
+
+#: shell/src/ps2_set.rs:233
+msgid "While a film plays inside a game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:233
+msgid "As the game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:234
+msgid "Vertical stretch"
+msgstr ""
+
+#: shell/src/ps2_set.rs:235
+msgid "Widescreen patches"
+msgstr ""
+
+#: shell/src/ps2_set.rs:235
+msgid "Real 16:9 in games that have a patch for it"
+msgstr ""
+
+#: shell/src/ps2_set.rs:236
+msgid "Patches against interlacing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:236
+msgid "Whole pictures in games that have a patch for it"
+msgstr ""
+
+#: shell/src/ps2_set.rs:237
+msgid "Deinterlacing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:237
+msgid "How a picture of half lines is put together. Automatic is safest"
+msgstr ""
+
+#: shell/src/ps2_set.rs:238
+msgid "Texture filtering"
+msgstr ""
+
+#: shell/src/ps2_set.rs:238
+msgid "As the PS2 is safest; the others smooth more"
+msgstr ""
+
+#: shell/src/ps2_set.rs:238 shell/src/ps2_set.rs:255 shell/src/ps2_set.rs:257
+msgid "As the PS2"
+msgstr ""
+
+#: shell/src/ps2_set.rs:238
+msgid "All but sprites"
+msgstr ""
+
+#: shell/src/ps2_set.rs:238 shell/src/ps2_set.rs:327
+msgid "Everything"
+msgstr ""
+
+#: shell/src/ps2_set.rs:239
+msgid "Load textures ahead"
+msgstr ""
+
+#: shell/src/ps2_set.rs:239
+msgid "Some"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "Reading the picture back"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "Some effects need it. The faster choices can break them"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240 shell/src/ps2_set.rs:329
+msgid "Exact"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "Exact, everything"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "Without waiting (experimental)"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "Not in step"
+msgstr ""
+
+#: shell/src/ps2_set.rs:240
+msgid "No reading back"
+msgstr ""
+
+#: shell/src/ps2_set.rs:241
+msgid "Sharpen textures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:241
+msgid "Larger copies are made by the processor in the background"
+msgstr ""
+
+#: shell/src/ps2_set.rs:242
+msgid "Use texture packs"
+msgstr ""
+
+#: shell/src/ps2_set.rs:242
+msgid "From the textures folder of the emulator"
+msgstr ""
+
+#: shell/src/ps2_set.rs:243
+msgid "Load packs in the background"
+msgstr ""
+
+#: shell/src/ps2_set.rs:244
+msgid "Fitting to the screen"
+msgstr ""
+
+#: shell/src/ps2_set.rs:244 shell/src/ps2_set.rs:322
+msgid "Raw pixels"
+msgstr ""
+
+#: shell/src/ps2_set.rs:244 shell/src/ps2_set.rs:322
+msgid "Smooth"
+msgstr ""
+
+#: shell/src/ps2_set.rs:244
+msgid "Sharp"
+msgstr ""
+
+#: shell/src/ps2_set.rs:245
+msgid "Old television"
+msgstr ""
+
+#: shell/src/ps2_set.rs:245
+msgid "Lines"
+msgstr ""
+
+#: shell/src/ps2_set.rs:245
+msgid "Diagonal"
+msgstr ""
+
+#: shell/src/ps2_set.rs:245
+msgid "Triangles"
+msgstr ""
+
+#: shell/src/ps2_set.rs:245
+msgid "Waves"
+msgstr ""
+
+#: shell/src/ps2_set.rs:246
+msgid "Smooth edges (FXAA)"
+msgstr ""
+
+#: shell/src/ps2_set.rs:246
+msgid "A light blur over jagged edges"
+msgstr ""
+
+#: shell/src/ps2_set.rs:247
+msgid "Sharpening (CAS)"
+msgstr ""
+
+#: shell/src/ps2_set.rs:247
+msgid "Sharpen"
+msgstr ""
+
+#: shell/src/ps2_set.rs:247
+msgid "Sharpen and resize"
+msgstr ""
+
+#: shell/src/ps2_set.rs:248
+msgid "Strength of the sharpening"
+msgstr ""
+
+#: shell/src/ps2_set.rs:249
+msgid "Change the colours"
+msgstr ""
+
+#: shell/src/ps2_set.rs:250 shell/src/ps2_set.rs:251 shell/src/ps2_set.rs:252
+msgid "50 is normal"
+msgstr ""
+
+#: shell/src/ps2_set.rs:252
+msgid "Saturation"
+msgstr ""
+
+#: shell/src/ps2_set.rs:253
+msgid "Gamma"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "Exactness of blending"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "Higher repairs effects and costs speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "Lowest"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "Basic"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "High"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254 shell/src/ps2_set.rs:320 shell/src/ps2_set.rs:349
+msgid "Full"
+msgstr ""
+
+#: shell/src/ps2_set.rs:254
+msgid "Highest"
+msgstr ""
+
+#: shell/src/ps2_set.rs:255
+msgid "Trilinear filtering"
+msgstr ""
+
+#: shell/src/ps2_set.rs:255
+msgid "Always"
+msgstr ""
+
+#: shell/src/ps2_set.rs:256
+msgid "Anisotropic filtering"
+msgstr ""
+
+#: shell/src/ps2_set.rs:256
+msgid "Sharper textures seen at an angle"
+msgstr ""
+
+#: shell/src/ps2_set.rs:257
+msgid "Dithering"
+msgstr ""
+
+#: shell/src/ps2_set.rs:257
+msgid "Fewer bands in colour gradients"
+msgstr ""
+
+#: shell/src/ps2_set.rs:257
+msgid "Scaled"
+msgstr ""
+
+#: shell/src/ps2_set.rs:257
+msgid "32 bit colours"
+msgstr ""
+
+#: shell/src/ps2_set.rs:258
+msgid "Mipmaps"
+msgstr ""
+
+#: shell/src/ps2_set.rs:258
+msgid "Against shimmering textures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:259
+msgid "Edges as the PS2 draws them (AA1)"
+msgstr ""
+
+#: shell/src/ps2_set.rs:261
+msgid "Normal speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:261
+msgid "Of the whole game, sound included"
+msgstr ""
+
+#: shell/src/ps2_set.rs:262
+msgid "Fast forward speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:263
+msgid "Slow motion speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:264
+msgid "Resolution in fast forward"
+msgstr ""
+
+#: shell/src/ps2_set.rs:265
+msgid "In step with the screen"
+msgstr ""
+
+#: shell/src/ps2_set.rs:265
+msgid "No torn pictures, a little more delay"
+msgstr ""
+
+#: shell/src/ps2_set.rs:266
+msgid "Skip repeated pictures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:266
+msgid "Saves battery"
+msgstr ""
+
+#: shell/src/ps2_set.rs:267
+msgid "Speed of the PS2 processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:267
+msgid "Lower helps a slow phone, higher helps a slow game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:268
+msgid "Skip work when a game is slow"
+msgstr ""
+
+#: shell/src/ps2_set.rs:268
+msgid "Can make a game stutter"
+msgstr ""
+
+#: shell/src/ps2_set.rs:268
+msgid "A little"
+msgstr ""
+
+#: shell/src/ps2_set.rs:268
+msgid "Most"
+msgstr ""
+
+#: shell/src/ps2_set.rs:269
+msgid "Own thread for VU1"
+msgstr ""
+
+#: shell/src/ps2_set.rs:269
+msgid "Automatic lets the emulator choose for each game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:270
+msgid "Own thread for sound and disc"
+msgstr ""
+
+#: shell/src/ps2_set.rs:271
+msgid "Two threads for drawing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:272
+msgid "Improve VU1 programs in the background"
+msgstr ""
+
+#: shell/src/ps2_set.rs:272
+msgid "Keeps them, so the next start is smoother"
+msgstr ""
+
+#: shell/src/ps2_set.rs:273
+msgid "Instant VU1"
+msgstr ""
+
+#: shell/src/ps2_set.rs:273
+msgid "A large gain, rarely a small fault"
+msgstr ""
+
+#: shell/src/ps2_set.rs:274
+msgid "VU flag hack"
+msgstr ""
+
+#: shell/src/ps2_set.rs:274 shell/src/ps2_set.rs:275
+msgid "Safe for almost all games"
+msgstr ""
+
+#: shell/src/ps2_set.rs:275
+msgid "INTC detection"
+msgstr ""
+
+#: shell/src/ps2_set.rs:276
+msgid "Wait loop detection"
+msgstr ""
+
+#: shell/src/ps2_set.rs:276
+msgid "Safe for most games"
+msgstr ""
+
+#: shell/src/ps2_set.rs:277
+msgid "Fast disc"
+msgstr ""
+
+#: shell/src/ps2_set.rs:277
+msgid "Shorter loading; a few games break"
+msgstr ""
+
+#: shell/src/ps2_set.rs:280
+msgid "Volume in fast forward"
+msgstr ""
+
+#: shell/src/ps2_set.rs:282
+msgid "When a game is too slow"
+msgstr ""
+
+#: shell/src/ps2_set.rs:282
+msgid "Stretching keeps the sound clean"
+msgstr ""
+
+#: shell/src/ps2_set.rs:282
+msgid "Stretch the sound"
+msgstr ""
+
+#: shell/src/ps2_set.rs:282
+msgid "Leave gaps"
+msgstr ""
+
+#: shell/src/ps2_set.rs:283
+msgid "Sound kept ready"
+msgstr ""
+
+#: shell/src/ps2_set.rs:283
+msgid "More is steadier, less follows the game closer"
+msgstr ""
+
+#: shell/src/ps2_set.rs:284
+msgid "Lighter sound"
+msgstr ""
+
+#: shell/src/ps2_set.rs:284
+msgid "Leaves out some effects to save work"
+msgstr ""
+
+#: shell/src/ps2_set.rs:286
+msgid "Pictures per second"
+msgstr ""
+
+#: shell/src/ps2_set.rs:287
+msgid "Screen changes per second"
+msgstr ""
+
+#: shell/src/ps2_set.rs:288
+msgid "Speed of the game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:290
+msgid "Load of the processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:291
+msgid "Load of the graphics"
+msgstr ""
+
+#: shell/src/ps2_set.rs:292
+msgid "Drawing statistics"
+msgstr ""
+
+#: shell/src/ps2_set.rs:293
+msgid "Curve of picture times"
+msgstr ""
+
+#: shell/src/ps2_set.rs:294
+msgid "Names of processor and graphics"
+msgstr ""
+
+#: shell/src/ps2_set.rs:295
+msgid "Version of the emulator"
+msgstr ""
+
+#: shell/src/ps2_set.rs:296
+msgid "Settings in use"
+msgstr ""
+
+#: shell/src/ps2_set.rs:297
+msgid "Buttons pressed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:298
+msgid "Signs for fast forward and pause"
+msgstr ""
+
+#: shell/src/ps2_set.rs:299
+msgid "Size of the text"
+msgstr ""
+
+#: shell/src/ps2_set.rs:300
+msgid "Place of the numbers"
+msgstr ""
+
+#: shell/src/ps2_set.rs:301
+msgid "Place of the messages"
+msgstr ""
+
+#: shell/src/ps2_set.rs:303
+msgid "Turn round the left stick"
+msgstr ""
+
+#: shell/src/ps2_set.rs:304
+msgid "Turn round the right stick"
+msgstr ""
+
+#: shell/src/ps2_set.rs:305
+msgid "Dead zone of the sticks"
+msgstr ""
+
+#: shell/src/ps2_set.rs:305
+msgid "Movement near the middle that does not count"
+msgstr ""
+
+#: shell/src/ps2_set.rs:306
+msgid "Reach of the sticks"
+msgstr ""
+
+#: shell/src/ps2_set.rs:307
+msgid "Dead zone of the triggers"
+msgstr ""
+
+#: shell/src/ps2_set.rs:308
+msgid "Strong motor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:309
+msgid "Light motor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:311
+msgid "Known fixes for each game"
+msgstr ""
+
+#: shell/src/ps2_set.rs:311
+msgid "From the emulator's own list. Leave it on"
+msgstr ""
+
+#: shell/src/ps2_set.rs:312
+msgid "Against blur"
+msgstr ""
+
+#: shell/src/ps2_set.rs:313
+msgid "Offsets of the screen"
+msgstr ""
+
+#: shell/src/ps2_set.rs:313
+msgid "Places the picture as a television does"
+msgstr ""
+
+#: shell/src/ps2_set.rs:314
+msgid "Show the edges"
+msgstr ""
+
+#: shell/src/ps2_set.rs:314
+msgid "Parts a television hid"
+msgstr ""
+
+#: shell/src/ps2_set.rs:315
+msgid "No offset between half pictures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:315
+msgid "Can stop a shaking picture"
+msgstr ""
+
+#: shell/src/ps2_set.rs:316
+msgid "Whole steps of size only"
+msgstr ""
+
+#: shell/src/ps2_set.rs:316
+msgid "Even pixels, with a border"
+msgstr ""
+
+#: shell/src/ps2_set.rs:317
+msgid "Exact transparency test"
+msgstr ""
+
+#: shell/src/ps2_set.rs:317
+msgid "Repairs holes and edges, costs speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:318
+msgid "Fixes by hand"
+msgstr ""
+
+#: shell/src/ps2_set.rs:318
+msgid "Turns off the automatic picture fixes: the ones below count instead"
+msgstr ""
+
+#: shell/src/ps2_set.rs:319
+msgid "Half pixel offset"
+msgstr ""
+
+#: shell/src/ps2_set.rs:319
+msgid "Against blur and doubled edges in higher resolutions"
+msgstr ""
+
+#: shell/src/ps2_set.rs:319
+msgid "Special"
+msgstr ""
+
+#: shell/src/ps2_set.rs:319
+msgid "Special, strong"
+msgstr ""
+
+#: shell/src/ps2_set.rs:319
+msgid "Original, with textures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:320
+msgid "Round sprites"
+msgstr ""
+
+#: shell/src/ps2_set.rs:320
+msgid "Against lines in flat pictures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:320
+msgid "Half"
+msgstr ""
+
+#: shell/src/ps2_set.rs:321
+msgid "Effects in the original size"
+msgstr ""
+
+#: shell/src/ps2_set.rs:321
+msgid "Normal, enlarged"
+msgstr ""
+
+#: shell/src/ps2_set.rs:321
+msgid "Strong, enlarged"
+msgstr ""
+
+#: shell/src/ps2_set.rs:322
+msgid "Filtering of enlarged pictures"
+msgstr ""
+
+#: shell/src/ps2_set.rs:323
+msgid "Align sprites"
+msgstr ""
+
+#: shell/src/ps2_set.rs:323
+msgid "Against upright lines"
+msgstr ""
+
+#: shell/src/ps2_set.rs:324
+msgid "Join sprites"
+msgstr ""
+
+#: shell/src/ps2_set.rs:325
+msgid "Sprites on even places"
+msgstr ""
+
+#: shell/src/ps2_set.rs:326
+msgid "Palettes in the original size"
+msgstr ""
+
+#: shell/src/ps2_set.rs:327
+msgid "Automatic flush"
+msgstr ""
+
+#: shell/src/ps2_set.rs:327
+msgid "Repairs some light effects, costs speed"
+msgstr ""
+
+#: shell/src/ps2_set.rs:327
+msgid "Sprites only"
+msgstr ""
+
+#: shell/src/ps2_set.rs:328
+msgid "Textures from the picture"
+msgstr ""
+
+#: shell/src/ps2_set.rs:328 shell/src/ps2_set.rs:329
+msgid "Inside"
+msgstr ""
+
+#: shell/src/ps2_set.rs:328
+msgid "Joined"
+msgstr ""
+
+#: shell/src/ps2_set.rs:329
+msgid "Palettes from the graphics"
+msgstr ""
+
+#: shell/src/ps2_set.rs:330
+msgid "Limit the depth to 24 bit"
+msgstr ""
+
+#: shell/src/ps2_set.rs:330
+msgid "Upper part"
+msgstr ""
+
+#: shell/src/ps2_set.rs:330
+msgid "Lower part"
+msgstr ""
+
+#: shell/src/ps2_set.rs:331
+msgid "Palettes made by the graphics"
+msgstr ""
+
+#: shell/src/ps2_set.rs:332
+msgid "Convert pictures with the processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:333
+msgid "Read pictures when they close"
+msgstr ""
+
+#: shell/src/ps2_set.rs:334
+msgid "Load the last picture first"
+msgstr ""
+
+#: shell/src/ps2_set.rs:335
+msgid "Estimate the part of a texture"
+msgstr ""
+
+#: shell/src/ps2_set.rs:336
+msgid "No partial renewal"
+msgstr ""
+
+#: shell/src/ps2_set.rs:337
+msgid "No depth"
+msgstr ""
+
+#: shell/src/ps2_set.rs:337
+msgid "Faster, but most games break"
+msgstr ""
+
+#: shell/src/ps2_set.rs:338
+msgid "Films drawn by the processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:339
+msgid "Skip films"
+msgstr ""
+
+#: shell/src/ps2_set.rs:339
+msgid "For a game that hangs in them"
+msgstr ""
+
+#: shell/src/ps2_set.rs:340
+msgid "Processor timing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:341
+msgid "Instant DMA"
+msgstr ""
+
+#: shell/src/ps2_set.rs:342
+msgid "VU in step"
+msgstr ""
+
+#: shell/src/ps2_set.rs:343
+msgid "VU addition"
+msgstr ""
+
+#: shell/src/ps2_set.rs:344
+msgid "FPU multiplication"
+msgstr ""
+
+#: shell/src/ps2_set.rs:345
+msgid "XGKick timing"
+msgstr ""
+
+#: shell/src/ps2_set.rs:346
+msgid "OPH flag"
+msgstr ""
+
+#: shell/src/ps2_set.rs:347
+msgid "DMA busy"
+msgstr ""
+
+#: shell/src/ps2_set.rs:348
+msgid "Count pictures by copies"
+msgstr ""
+
+#: shell/src/ps2_set.rs:349
+msgid "Clamping, main processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:349 shell/src/ps2_set.rs:364
+msgid "Extra"
+msgstr ""
+
+#: shell/src/ps2_set.rs:350
+msgid "Clamping, VU0"
+msgstr ""
+
+#: shell/src/ps2_set.rs:351
+msgid "Clamping, VU1"
+msgstr ""
+
+#: shell/src/ps2_set.rs:352
+msgid "Rounding, main processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:353
+msgid "Rounding, VU0"
+msgstr ""
+
+#: shell/src/ps2_set.rs:354
+msgid "Rounding, VU1"
+msgstr ""
+
+#: shell/src/ps2_set.rs:355
+msgid "Main processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:355
+msgid "Off is very slow: only to find a fault"
+msgstr ""
+
+#: shell/src/ps2_set.rs:356
+msgid "Sound and disc processor"
+msgstr ""
+
+#: shell/src/ps2_set.rs:359
+msgid "Fast memory"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Hidden"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Top left"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Top middle"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Top right"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Middle left"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Middle"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Middle right"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Bottom left"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Bottom middle"
+msgstr ""
+
+#: shell/src/ps2_set.rs:362
+msgid "Bottom right"
+msgstr ""
+
+#: shell/src/ps2_set.rs:363
+msgid "Left and right"
+msgstr ""
+
+#: shell/src/ps2_set.rs:363
+msgid "Up and down"
+msgstr ""
+
+#: shell/src/ps2_set.rs:363
+msgid "Both"
+msgstr ""
+
+#: shell/src/ps2_set.rs:364
+msgid "Extra, with signs"
+msgstr ""
 
 #: shell/src/screenrec.rs:504
 msgid "The screen recording stopped early"
