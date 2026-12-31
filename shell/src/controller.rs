@@ -136,11 +136,12 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 23] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 24] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
     ("camera", "Camera", true),
+    ("photos", "Photos", false),
     ("files", "Files", false),
     ("calendar", "Calendar", false),
     ("notes", "Notes", false),
@@ -171,6 +172,8 @@ pub fn supported(id: &str) -> bool {
         "remote" => crate::ctl_remote::available() || std::env::var("CHEIP_ONLY").is_ok_and(|v| v == "remote"),
         #[cfg(target_arch = "wasm32")]
         "remote" => false,
+        #[cfg(not(feature = "native"))]
+        "photos" => false,
         _ => true,
     }
 }
@@ -271,6 +274,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "browser" => i.get_app_browser(),
         "camera" => i.get_app_camera(),
         "files" => i.get_app_files(),
+        "photos" => i.get_app_photos(),
         "calendar" => i.get_app_calendar(),
         "notes" => i.get_app_notes(),
         "clock" => i.get_app_clock(),
@@ -2427,7 +2431,7 @@ fn live_folders(st: &State, cat: &[(String, String, bool, Option<PathBuf>)]) -> 
 /// A name for a new folder from what is in it
 fn folder_name(a: &str, b: &str) -> String {
     let game = |x: &str| matches!(x, "2048" | "tower") || crate::linux_apps::by_id(x).is_some_and(|a| a.category == "Games");
-    let media = |x: &str| matches!(x, "music" | "radio" | "camera" | "files");
+    let media = |x: &str| matches!(x, "music" | "radio" | "camera" | "files" | "photos");
     let tools = |x: &str| matches!(x, "calculator" | "clock" | "calendar" | "notes" | "weather" | "settings" | "store");
     let android = |x: &str| x.contains('.') && !x.starts_with("linux.") && !x.starts_with("folder.");
     if game(a) && game(b) {
@@ -3977,6 +3981,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             capture_app(&ui);
         }
         crate::ctl_files::leave_video(&ui, &mut s);
+        #[cfg(feature = "native")]
+        crate::ctl_photos::left(&ui);
         ui.global::<Shell>().set_app_open(false);
         #[cfg(feature = "native")]
         crate::ctl_wl::hide(&ui);
@@ -4686,6 +4692,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_code::wire(ui);
     #[cfg(feature = "native")]
     crate::ctl_pipe::wire(ui);
+    #[cfg(feature = "native")]
+    crate::ctl_photos::wire(ui, live);
     crate::ctl_audio::wire(ui, &st);
     #[cfg(feature = "native")]
     crate::ctl_browser::wire(ui);

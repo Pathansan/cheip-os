@@ -115,6 +115,177 @@ component Seek inherits Rectangle {
     }
 }
 
+// What a file opens in: photo, video, PDF, text. Also over Photos (videos)
+export component FileViewer inherits Rectangle {
+    property <bool> chrome: true;
+    vw := Rectangle {
+        // photos, videos and PDFs on black, documents on the app surface
+        background: Files.viewer == "text" ? Theme.surface : #000000;
+        property <length> drag-start;
+
+        // Zoom: pinch with two fingers or tap twice (photos and PDF pages);
+        // zoomed in, one finger moves the picture. Back to 1x on a new file
+        property <float> zoom: 1;
+        property <length> pan-x: 0px;
+        property <length> pan-y: 0px;
+        property <float> z0: 1;
+        property <length> px0; property <length> py0;
+        property <bool> zoomable: Files.viewer == "image" || Files.viewer == "pdf";
+        changed zoomable => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
+        property <string> shown-pos: Files.viewer-pos + Files.viewer-title;
+        changed shown-pos => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
+        // how far the picture may move before its edge leaves the screen
+        property <length> max-x: max(0px, (self.width * self.zoom - self.width) / 2);
+        property <length> max-y: max(0px, (self.height * self.zoom - self.height) / 2);
+        function clamp-pan() {
+            self.pan-x = max(-self.max-x, min(self.max-x, self.pan-x));
+            self.pan-y = max(-self.max-y, min(self.max-y, self.pan-y));
+        }
+        // keep the point under (cx, cy) where it is while the zoom changes
+        function zoom-at(z: float, cx: length, cy: length) {
+            let k = max(1, min(5, z));
+            let ox = cx - self.width / 2 - self.pan-x;
+            let oy = cy - self.height / 2 - self.pan-y;
+            self.pan-x = cx - self.width / 2 - ox * k / self.zoom;
+            self.pan-y = cy - self.height / 2 - oy * k / self.zoom;
+            self.zoom = k;
+            self.clamp-pan();
+        }
+        property <bool> hands-on;
+        animate zoom, pan-x, pan-y { duration: self.hands-on ? 0ms : 200ms; easing: Theme.decel; }
+
+        // Contenuto
+        if Files.viewer == "image" || Files.viewer == "video" || Files.viewer == "pdf": Image {
+            width: parent.width * parent.zoom; height: parent.height * parent.zoom;
+            x: (parent.width - self.width) / 2 + parent.pan-x;
+            y: (parent.height - self.height) / 2 + parent.pan-y;
+            source: Files.viewer-image; image-fit: contain;
+        }
+        // A document reads like a page: white paper, dark text, margins
+        if Files.viewer == "text": Flickable {
+            x: 12px; y: 84px; width: parent.width - 24px; height: parent.height - 100px;
+            viewport-height: page.height + 24px;
+            page := Rectangle {
+                y: 0; width: parent.width; height: max(vt.preferred-height + 56px, parent.height - 24px);
+                border-radius: 16px; background: #fbfbf8;
+                drop-shadow-blur: 8px; drop-shadow-color: #00000030;
+                vt := Text {
+                    x: 24px; y: 28px; width: parent.width - 48px;
+                    text: Files.viewer-text; wrap: word-wrap;
+                    color: #1d1f1e; font-family: Theme.body; font-size: 15px;
+                }
+            }
+        }
+        if Files.viewer == "none": Text {
+            y: 280px; width: parent.width;
+            text: @tr("No preview for this file type");
+            color: Theme.muted; font-family: Theme.body; font-size: 13px; horizontal-alignment: center;
+        }
+
+        // Tocco: mostra/nasconde i controlli, scorrimento laterale per cambiare
+        // foto o pagina; zoomati, il dito sposta la foto; due tocchi: zoom
+        property <duration> last-tap;
+        property <length> tap-x; property <length> tap-y;
+        if Files.viewer != "text": pinch := ScaleRotateGestureHandler {
+            enabled: parent.zoomable;
+            started => { parent.z0 = parent.zoom; parent.hands-on = true; }
+            updated => { parent.zoom-at(parent.z0 * self.scale, self.center.x, self.center.y); }
+            ended => { parent.hands-on = false; }
+            cancelled => { parent.hands-on = false; }
+            one := TouchArea {
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) { vw.px0 = vw.pan-x; vw.py0 = vw.pan-y; vw.hands-on = true; }
+                    if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { vw.hands-on = false; }
+                    if (ev.kind == PointerEventKind.up && !pinch.active) {
+                        let dx = self.mouse-x - self.pressed-x;
+                        let dy = self.mouse-y - self.pressed-y;
+                        if (vw.zoom > 1.01) {
+                            // zoomed: a drag was a move, a still tap may be the second of two
+                            if (abs(dx) < 12px && abs(dy) < 12px) {
+                                if (animation-tick() - vw.last-tap < 320ms) { vw.zoom = 1; vw.pan-x = 0px; vw.pan-y = 0px; vw.last-tap = 0ms; }
+                                else { vw.last-tap = animation-tick(); }
+                            }
+                        } else if (-dx > 60px) { Files.next(); }
+                        else if (dx > 60px) { Files.prev(); }
+                        else if (vw.zoomable && animation-tick() - vw.last-tap < 320ms && abs(self.mouse-x - vw.tap-x) < 40px) {
+                            vw.zoom-at(2.5, self.mouse-x, self.mouse-y);
+                            vw.last-tap = 0ms;
+                            root.chrome = true;
+                        } else {
+                            vw.last-tap = animation-tick();
+                            vw.tap-x = self.mouse-x; vw.tap-y = self.mouse-y;
+                            root.chrome = !root.chrome;
+                        }
+                    }
+                }
+                moved => {
+                    if (vw.zoom > 1.01 && !pinch.active) {
+                        vw.pan-x = vw.px0 + self.mouse-x - self.pressed-x;
+                        vw.pan-y = vw.py0 + self.mouse-y - self.pressed-y;
+                        vw.clamp-pan();
+                    }
+                }
+            }
+        }
+
+        // Barra in alto
+        Rectangle {
+            height: 84px; y: 0;
+            background: Files.viewer == "text" ? Theme.surface : #00000099;
+            opacity: root.chrome || Files.viewer == "text" ? 1 : 0;
+            animate opacity { duration: Theme.fast; }
+            RoundButton { x: 8px; y: 30px; icon: Icons.back; outlined: false; clicked => { Files.close-viewer(); root.chrome = true; } }
+            // Turn the screen (photos, videos, pages, documents): the same as
+            // auto-rotate, for when it is off or the sensor is missing
+            RoundButton {
+                x: parent.width - 52px - pos-t.width - 8px; y: 30px; icon: Icons.rotate; outlined: false;
+                clicked => { Shell.rotate-screen(); }
+            }
+            Text {
+                x: 56px; y: 30px; height: 44px; width: parent.width - 196px;
+                text: Files.viewer-title; color: Files.viewer == "text" ? Theme.text : #ffffff; font-family: Theme.body; font-size: 15px; font-weight: 600;
+                vertical-alignment: center; overflow: elide;
+            }
+            pos-t := Text {
+                x: parent.width - self.width - 16px; y: 30px; height: 44px;
+                text: Files.viewer-pos; color: Files.viewer == "text" ? Theme.muted : #ffffffb0; font-family: Theme.body; font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+
+        // Controlli video
+        if Files.viewer == "video": Rectangle {
+            opacity: root.chrome ? 1 : 0;
+            animate opacity { duration: Theme.fast; }
+            Rectangle {
+                x: (parent.width - 72px) / 2; y: (parent.height - 72px) / 2; width: 72px; height: 72px; border-radius: 36px;
+                background: #000000a0;
+                Icon { d: Files.playing ? Icons.pause : Icons.play; size: 26px; weight: 2.4px; }
+                TouchArea { clicked => { Files.play-pause(); } }
+            }
+            Rectangle {
+                y: parent.height - 92px; height: 92px; background: #00000099;
+                Seek { x: 20px; y: 16px; width: parent.width - 40px; value: Files.progress; seek(f) => { Files.seek(f); } }
+                Text { x: 20px; y: 44px; text: Files.pos-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
+                Text { x: parent.width - 20px - self.width; y: 44px; text: Files.dur-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
+            }
+        }
+
+        // Pagine PDF
+        if Files.viewer == "pdf": Rectangle {
+            y: parent.height - 84px; height: 60px;
+            opacity: root.chrome ? 1 : 0;
+            animate opacity { duration: Theme.fast; }
+            Rectangle {
+                x: (parent.width - 200px) / 2; width: 200px; height: 52px; border-radius: 26px; background: Theme.raised;
+                RoundButton { x: 4px; y: 4px; icon: Icons.back; outlined: false; clicked => { Files.prev(); } }
+                Text { text: Files.viewer-pos; color: Theme.text; font-family: Theme.body; font-size: 13px; }
+                RoundButton { x: parent.width - 48px; y: 4px; icon: Icons.fwd; outlined: false; clicked => { Files.next(); } }
+            }
+        }
+    }
+}
+
 export component FilesApp inherits Rectangle {
     background: Theme.bg;
     property <bool> creating: false;
@@ -122,7 +293,6 @@ export component FilesApp inherits Rectangle {
     property <bool> confirm: false;
     property <bool> selecting: Files.sel-count > 0;
     property <bool> clipping: Files.clip-mode != "";
-    property <bool> chrome: true;
     property <length> bottom-pad: (Files.audio-active ? 92px : 24px) + (root.selecting || root.clipping ? 72px : 0px);
     // landscape and tablets: storage and categories in a column on the
     // left, the open category or folder on the right
@@ -509,172 +679,7 @@ export component FilesApp inherits Rectangle {
     }
 
     // ---------- Visori ----------
-    if Files.viewer != "": vw := Rectangle {
-        // photos, videos and PDFs on black, documents on the app surface
-        background: Files.viewer == "text" ? Theme.surface : #000000;
-        property <length> drag-start;
-
-        // Zoom: pinch with two fingers or tap twice (photos and PDF pages);
-        // zoomed in, one finger moves the picture. Back to 1x on a new file
-        property <float> zoom: 1;
-        property <length> pan-x: 0px;
-        property <length> pan-y: 0px;
-        property <float> z0: 1;
-        property <length> px0; property <length> py0;
-        property <bool> zoomable: Files.viewer == "image" || Files.viewer == "pdf";
-        changed zoomable => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
-        property <string> shown-pos: Files.viewer-pos + Files.viewer-title;
-        changed shown-pos => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
-        // how far the picture may move before its edge leaves the screen
-        property <length> max-x: max(0px, (self.width * self.zoom - self.width) / 2);
-        property <length> max-y: max(0px, (self.height * self.zoom - self.height) / 2);
-        function clamp-pan() {
-            self.pan-x = max(-self.max-x, min(self.max-x, self.pan-x));
-            self.pan-y = max(-self.max-y, min(self.max-y, self.pan-y));
-        }
-        // keep the point under (cx, cy) where it is while the zoom changes
-        function zoom-at(z: float, cx: length, cy: length) {
-            let k = max(1, min(5, z));
-            let ox = cx - self.width / 2 - self.pan-x;
-            let oy = cy - self.height / 2 - self.pan-y;
-            self.pan-x = cx - self.width / 2 - ox * k / self.zoom;
-            self.pan-y = cy - self.height / 2 - oy * k / self.zoom;
-            self.zoom = k;
-            self.clamp-pan();
-        }
-        property <bool> hands-on;
-        animate zoom, pan-x, pan-y { duration: self.hands-on ? 0ms : 200ms; easing: Theme.decel; }
-
-        // Contenuto
-        if Files.viewer == "image" || Files.viewer == "video" || Files.viewer == "pdf": Image {
-            width: parent.width * parent.zoom; height: parent.height * parent.zoom;
-            x: (parent.width - self.width) / 2 + parent.pan-x;
-            y: (parent.height - self.height) / 2 + parent.pan-y;
-            source: Files.viewer-image; image-fit: contain;
-        }
-        // A document reads like a page: white paper, dark text, margins
-        if Files.viewer == "text": Flickable {
-            x: 12px; y: 84px; width: parent.width - 24px; height: parent.height - 100px;
-            viewport-height: page.height + 24px;
-            page := Rectangle {
-                y: 0; width: parent.width; height: max(vt.preferred-height + 56px, parent.height - 24px);
-                border-radius: 16px; background: #fbfbf8;
-                drop-shadow-blur: 8px; drop-shadow-color: #00000030;
-                vt := Text {
-                    x: 24px; y: 28px; width: parent.width - 48px;
-                    text: Files.viewer-text; wrap: word-wrap;
-                    color: #1d1f1e; font-family: Theme.body; font-size: 15px;
-                }
-            }
-        }
-        if Files.viewer == "none": Text {
-            y: 280px; width: parent.width;
-            text: @tr("No preview for this file type");
-            color: Theme.muted; font-family: Theme.body; font-size: 13px; horizontal-alignment: center;
-        }
-
-        // Tocco: mostra/nasconde i controlli, scorrimento laterale per cambiare
-        // foto o pagina; zoomati, il dito sposta la foto; due tocchi: zoom
-        property <duration> last-tap;
-        property <length> tap-x; property <length> tap-y;
-        if Files.viewer != "text": pinch := ScaleRotateGestureHandler {
-            enabled: parent.zoomable;
-            started => { parent.z0 = parent.zoom; parent.hands-on = true; }
-            updated => { parent.zoom-at(parent.z0 * self.scale, self.center.x, self.center.y); }
-            ended => { parent.hands-on = false; }
-            cancelled => { parent.hands-on = false; }
-            one := TouchArea {
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down) { vw.px0 = vw.pan-x; vw.py0 = vw.pan-y; vw.hands-on = true; }
-                    if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { vw.hands-on = false; }
-                    if (ev.kind == PointerEventKind.up && !pinch.active) {
-                        let dx = self.mouse-x - self.pressed-x;
-                        let dy = self.mouse-y - self.pressed-y;
-                        if (vw.zoom > 1.01) {
-                            // zoomed: a drag was a move, a still tap may be the second of two
-                            if (abs(dx) < 12px && abs(dy) < 12px) {
-                                if (animation-tick() - vw.last-tap < 320ms) { vw.zoom = 1; vw.pan-x = 0px; vw.pan-y = 0px; vw.last-tap = 0ms; }
-                                else { vw.last-tap = animation-tick(); }
-                            }
-                        } else if (-dx > 60px) { Files.next(); }
-                        else if (dx > 60px) { Files.prev(); }
-                        else if (vw.zoomable && animation-tick() - vw.last-tap < 320ms && abs(self.mouse-x - vw.tap-x) < 40px) {
-                            vw.zoom-at(2.5, self.mouse-x, self.mouse-y);
-                            vw.last-tap = 0ms;
-                            root.chrome = true;
-                        } else {
-                            vw.last-tap = animation-tick();
-                            vw.tap-x = self.mouse-x; vw.tap-y = self.mouse-y;
-                            root.chrome = !root.chrome;
-                        }
-                    }
-                }
-                moved => {
-                    if (vw.zoom > 1.01 && !pinch.active) {
-                        vw.pan-x = vw.px0 + self.mouse-x - self.pressed-x;
-                        vw.pan-y = vw.py0 + self.mouse-y - self.pressed-y;
-                        vw.clamp-pan();
-                    }
-                }
-            }
-        }
-
-        // Barra in alto
-        Rectangle {
-            height: 84px; y: 0;
-            background: Files.viewer == "text" ? Theme.surface : #00000099;
-            opacity: root.chrome || Files.viewer == "text" ? 1 : 0;
-            animate opacity { duration: Theme.fast; }
-            RoundButton { x: 8px; y: 30px; icon: Icons.back; outlined: false; clicked => { Files.close-viewer(); root.chrome = true; } }
-            // Turn the screen (photos, videos, pages, documents): the same as
-            // auto-rotate, for when it is off or the sensor is missing
-            RoundButton {
-                x: parent.width - 52px - pos-t.width - 8px; y: 30px; icon: Icons.rotate; outlined: false;
-                clicked => { Shell.rotate-screen(); }
-            }
-            Text {
-                x: 56px; y: 30px; height: 44px; width: parent.width - 196px;
-                text: Files.viewer-title; color: Files.viewer == "text" ? Theme.text : #ffffff; font-family: Theme.body; font-size: 15px; font-weight: 600;
-                vertical-alignment: center; overflow: elide;
-            }
-            pos-t := Text {
-                x: parent.width - self.width - 16px; y: 30px; height: 44px;
-                text: Files.viewer-pos; color: Files.viewer == "text" ? Theme.muted : #ffffffb0; font-family: Theme.body; font-size: 13px;
-                vertical-alignment: center;
-            }
-        }
-
-        // Controlli video
-        if Files.viewer == "video": Rectangle {
-            opacity: root.chrome ? 1 : 0;
-            animate opacity { duration: Theme.fast; }
-            Rectangle {
-                x: (parent.width - 72px) / 2; y: (parent.height - 72px) / 2; width: 72px; height: 72px; border-radius: 36px;
-                background: #000000a0;
-                Icon { d: Files.playing ? Icons.pause : Icons.play; size: 26px; weight: 2.4px; }
-                TouchArea { clicked => { Files.play-pause(); } }
-            }
-            Rectangle {
-                y: parent.height - 92px; height: 92px; background: #00000099;
-                Seek { x: 20px; y: 16px; width: parent.width - 40px; value: Files.progress; seek(f) => { Files.seek(f); } }
-                Text { x: 20px; y: 44px; text: Files.pos-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
-                Text { x: parent.width - 20px - self.width; y: 44px; text: Files.dur-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
-            }
-        }
-
-        // Pagine PDF
-        if Files.viewer == "pdf": Rectangle {
-            y: parent.height - 84px; height: 60px;
-            opacity: root.chrome ? 1 : 0;
-            animate opacity { duration: Theme.fast; }
-            Rectangle {
-                x: (parent.width - 200px) / 2; width: 200px; height: 52px; border-radius: 26px; background: Theme.raised;
-                RoundButton { x: 4px; y: 4px; icon: Icons.back; outlined: false; clicked => { Files.prev(); } }
-                Text { text: Files.viewer-pos; color: Theme.text; font-family: Theme.body; font-size: 13px; }
-                RoundButton { x: parent.width - 48px; y: 4px; icon: Icons.fwd; outlined: false; clicked => { Files.next(); } }
-            }
-        }
-    }
+    if Files.viewer != "": FileViewer { }
 
     // Installatore APK: foglio dal basso
     // swipe down or tap outside to close, except while installing (it springs back)

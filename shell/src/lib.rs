@@ -61,6 +61,8 @@ pub mod ctl_maps;
 #[cfg(feature = "native")]
 pub mod ctl_code;
 #[cfg(feature = "native")]
+pub mod ctl_photos;
+#[cfg(feature = "native")]
 pub mod ctl_pipe;
 #[cfg(feature = "native")]
 pub mod ctl_store;
@@ -83,6 +85,7 @@ pub mod words;
 pub mod ctl_aod;
 #[cfg(feature = "native")]
 pub mod screenrec;
+pub mod photos;
 pub mod perf;
 pub mod perms;
 pub mod store;

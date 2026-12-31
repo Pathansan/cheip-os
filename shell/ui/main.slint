@@ -8,6 +8,8 @@ import { PhoneApp, CallOverlay } from "phone.slint";
 import { MessagesApp } from "messages.slint";
 import { BrowserApp } from "browser.slint";
 import { FilesApp } from "files.slint";
+import { PhotosApp, PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact } from "photos.slint";
+export { PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact }
 import { StoreApp } from "store.slint";
 import { AppOptsPage } from "appopts.slint";
 import { DetoxApp, DetoxHome } from "detox.slint";
@@ -180,7 +182,7 @@ export component AppWindow inherits Window {
     // 1: black, 0: lit; what is in between is drawn further down
     property <float> dark: Shell.going-dark || Shell.screen-off ? 1 : 0;
     animate dark { duration: Shell.going-dark ? 240ms : 420ms; easing: Shell.going-dark ? ease-in : ease-out; }
-    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "phone" || Shell.app-id == "messages" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "detox" || Shell.app-id == "2048" || Shell.app-id == "tower" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "novagram" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "pipe" || Shell.app-id == "remote";
+    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "phone" || Shell.app-id == "messages" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "photos" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "detox" || Shell.app-id == "2048" || Shell.app-id == "tower" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "novagram" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "pipe" || Shell.app-id == "remote";
 
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
@@ -414,6 +416,7 @@ export component AppWindow inherits Window {
             if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
             if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
             if Shell.app-id == "files": FilesApp { }
+            if Shell.app-id == "photos": PhotosApp { }
             if Shell.app-id == "store": StoreApp { }
             if Shell.app-id == "detox": DetoxApp { }
             if Shell.app-id == "2048": TwentyApp { }
@@ -477,6 +480,7 @@ export component AppWindow inherits Window {
         fg: !Shell.app-open ? Style.wp-ink
             : Shell.app-id == "maps" && !root.dragging && host.t > 0.999 && !(Maps.searching || Maps.gps-ask || AppOpts.open)
                 ? (Maps.dark ? #f1f1f3 : #22252a)
+            : Shell.app-id == "photos" && PhotosG.on-black && !root.dragging && host.t > 0.999 ? #ffffff
                 : Theme.on-surface;
         animate fg { duration: 220ms; easing: Theme.ease; }
     }
@@ -539,6 +543,7 @@ export component AppWindow inherits Window {
             if ((Shell.app-id == "music" || Shell.app-id == "radio") && Audio.full) { Audio.full = false; return; }
             if (Shell.app-id == "radio" && Radio.pod-open) { Radio.pod-open = false; return; }
             if (Shell.app-id == "weather" && Weather.adding) { Weather.adding = false; return; }
+            if (Shell.app-id == "photos" && PhotosG.back()) { return; }
             if (Shell.app-id == "pipe" && PipeG.back()) { return; }
             if (Shell.app-id == "code" && CodeG.naming > 0) { CodeG.naming = 0; return; }
             if (Shell.app-id == "code" && CodeG.ask-close >= 0) { CodeG.ask-close = -1; return; }

@@ -404,6 +404,143 @@ fn main() {
         return;
     }
 
+    // CHEIP_ONLY=photos: the days, the albums, a photo, the editor, with
+    // painted landscapes
+    if std::env::var("CHEIP_ONLY").map(|v| v == "photos").unwrap_or(false) {
+        use cheip_shell::PhotosG;
+        let paint = |path: String, n: u32, w: u32, h: u32| {
+            let hue = [(90, 140, 220), (250, 150, 90), (120, 90, 170), (60, 170, 190), (240, 190, 110)][n as usize % 5];
+            let (sx, sy) = ((w * (2 + n % 6)) as f32 / 9.0, h as f32 * 0.3);
+            let img = image::RgbImage::from_fn(w, h, |x, y| {
+                let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
+                let hill = |k: f32, a: f32, b: f32| b + a * (fx * k + n as f32).sin();
+                let mix = |c: (i32, i32, i32), f: f32| image::Rgb([(c.0 as f32 * f).min(255.0) as u8, (c.1 as f32 * f).min(255.0) as u8, (c.2 as f32 * f).min(255.0) as u8]);
+                if fy > hill(9.0, 0.06, 0.8) { mix((40, 80, 50), 1.0) }
+                else if fy > hill(5.0, 0.1, 0.62) { mix((70, 110, 90), 1.0) }
+                else if (x as f32 - sx).hypot(y as f32 - sy) < w.min(h) as f32 * 0.1 { image::Rgb([255, 244, 200]) }
+                else { mix(hue, 0.7 + fy * 0.6) }
+            });
+            let p = home.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            img.save(p).unwrap();
+        };
+        for i in 0..9 { let _ = std::fs::remove_file(home.join(format!("Pictures/IMG_2026112{}_{:02}.jpg", i % 5, i))); }
+        for i in 0..46u32 {
+            let (w, h) = if i % 3 == 0 { (480, 640) } else { (640, 480) };
+            paint(format!("Pictures/IMG_202611{:02}_1{}{:02}00.jpg", 25 - i / 7, i % 7, i), i, w, h);
+        }
+        for i in 0..3 { paint(format!("Pictures/Screenshots/Screenshot_20261124_09{i}000.png"), i + 3, 360, 640); }
+        for i in 0..4 { paint(format!("Downloads/postcard {i}.jpg"), i * 2, 640, 480); }
+        paint("Pictures/IMG_20261125_224000.jpg".into(), 1, 2000, 1500);
+        std::fs::create_dir_all(home.join("Videos")).unwrap();
+        for (i, f) in ["Sunset test.mp4", "Life.mp4"].iter().enumerate() {
+            let _ = std::fs::rename(home.join("Movies").join(f), home.join(format!("Videos/VID_20261125_20{i}000.mp4")));
+        }
+        ctx.advance(1500);
+        shell.invoke_unlock();
+        ctx.advance(800);
+        ctx.shot("photos-home");
+        cheip_shell::ctl_files::index(&ui, &st, false);
+        let g = ui.global::<PhotosG>();
+        open("photos");
+        ctx.advance(1200);
+        ctx.shot("photos-days");
+        println!("PHOTOS {} in the list, {} cells", g.get_count(), g.get_cells().row_count());
+        assert!(g.get_cells().row_count() < 200);
+        let (w, h) = (w_px() as f32 / 2.0, h_px() as f32 / 2.0);
+        let b = slint::platform::PointerEventButton::Left;
+        let at = |x: f32, y: f32| slint::LogicalPosition::new(x, y);
+        // a scroll with the finger
+        window.dispatch_event(WindowEvent::PointerPressed { position: at(w / 2.0, h * 0.75), button: b });
+        for k in 1..=10 {
+            window.dispatch_event(WindowEvent::PointerMoved { position: at(w / 2.0, h * (0.75 - 0.05 * k as f32)) });
+            ctx.advance(16);
+        }
+        window.dispatch_event(WindowEvent::PointerReleased { position: at(w / 2.0, h * 0.25), button: b });
+        ctx.advance(1500);
+        ctx.shot("photos-scrolled");
+        g.invoke_set_tab(0);
+        ctx.advance(300);
+        g.invoke_hold(1);
+        g.invoke_tap(4);
+        ctx.advance(300);
+        ctx.shot("photos-selected");
+        g.invoke_share();
+        ctx.advance(800);
+        ctx.shot("photos-share");
+        ui.global::<ShareG>().set_open(false);
+        ctx.advance(500);
+        g.set_asking(true);
+        ctx.advance(300);
+        ctx.shot("photos-delete");
+        g.invoke_back();
+        g.invoke_back();
+        g.invoke_set_tab(1);
+        ctx.advance(300);
+        ctx.shot("photos-albums");
+        g.invoke_open_album(0);
+        ctx.advance(300);
+        ctx.shot("photos-album");
+        g.invoke_back();
+        g.invoke_back();
+        ctx.advance(300);
+        g.invoke_tap(0);
+        ctx.advance(300);
+        ctx.shot("photos-view");
+        // half way to the next one, then there
+        window.dispatch_event(WindowEvent::PointerPressed { position: at(w * 0.8, h / 2.0), button: b });
+        for k in 1..=8 {
+            window.dispatch_event(WindowEvent::PointerMoved { position: at(w * (0.8 - 0.06 * k as f32), h / 2.0) });
+            ctx.advance(16);
+        }
+        ctx.shot("photos-swipe");
+        window.dispatch_event(WindowEvent::PointerReleased { position: at(w * 0.32, h / 2.0), button: b });
+        ctx.advance(700);
+        ctx.shot("photos-video");
+        g.invoke_step(-1);
+        ctx.advance(300);
+        g.invoke_info();
+        ctx.advance(700);
+        ctx.shot("photos-info");
+        g.invoke_back();
+        ctx.advance(500);
+        // two taps: closer
+        for _ in 0..2 {
+            window.dispatch_event(WindowEvent::PointerPressed { position: at(w * 0.4, h * 0.45), button: b });
+            window.dispatch_event(WindowEvent::PointerReleased { position: at(w * 0.4, h * 0.45), button: b });
+            ctx.advance(48);
+        }
+        ctx.advance(500);
+        ctx.shot("photos-zoom");
+        g.invoke_edit();
+        ctx.advance(400);
+        ctx.shot("photos-edit");
+        g.invoke_set_ratio(2);
+        ctx.advance(400);
+        ctx.shot("photos-edit-square");
+        g.invoke_set_ratio(0);
+        g.invoke_crop_down(1.0, 1.0, 0.1, 0.1);
+        g.invoke_crop_move(0.9, 0.7);
+        g.invoke_turn();
+        ctx.advance(400);
+        ctx.shot("photos-edit-turned");
+        g.set_edit_tab(1);
+        g.set_bright(0.65);
+        g.set_sat(0.85);
+        g.invoke_adjust();
+        ctx.advance(400);
+        ctx.shot("photos-edit-light");
+        g.invoke_back();
+        ctx.advance(300);
+        ctx.shot("photos-edit-leave");
+        g.invoke_back();
+        g.invoke_save_edit();
+        ctx.advance(600);
+        ctx.shot("photos-saved");
+        assert!(home.join("Pictures/IMG_20261125_224000_edited.jpg").exists());
+        return;
+    }
+
     // CHEIP_ONLY=gamepad: the touch controller over a full-screen game, at
     // rest and with a stick, a button and the D-pad held
     if std::env::var("CHEIP_ONLY").map(|v| v == "gamepad").unwrap_or(false) {

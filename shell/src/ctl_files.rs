@@ -252,7 +252,7 @@ pub fn build_meta(items: &[Entry]) -> Vec<(PathBuf, Meta)> {
             let mut m = Meta::default();
             match e.kind {
                 Kind::Image => {
-                    if dst.exists() || media::image_thumb(&e.path, &dst, 240) {
+                    if dst.exists() || media::image_thumb(&e.path, &dst, media::THUMB) {
                         m.thumb = Some(dst);
                     }
                 }
@@ -339,6 +339,8 @@ pub fn index(ui: &AppWindow, st: &Shared, background: bool) {
             s.fx.all = all;
             ui.global::<Files>().set_scanning(false);
             push_home(&ui, &s);
+            #[cfg(feature = "native")]
+            crate::ctl_photos::indexed(&ui, &s);
         });
     });
 }
@@ -381,7 +383,7 @@ fn show_image(ui: &AppWindow, st: &mut State) {
     #[cfg(target_arch = "wasm32")]
     let opened = crate::vfs::find(&e.path).and_then(|v| v.data).and_then(|d| image::load_from_memory(d).ok());
     #[cfg(not(target_arch = "wasm32"))]
-    let opened = image::open(&e.path).ok();
+    let opened = crate::photos::upright(&e.path, 720, 1280);
     let img = opened.map(|i| i.thumbnail(720, 1280).to_rgba8()).map(|i| {
         let (w, h) = (i.width(), i.height());
         Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))

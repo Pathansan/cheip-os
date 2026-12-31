@@ -24,16 +24,21 @@ export component ShareSheet inherits Rectangle {
             x: 16px; y: 64px; width: parent.width - 32px; height: 72px; border-radius: 20px;
             background: Theme.container-high;
             Text {
-                x: 18px; width: parent.width - 90px; height: parent.height;
+                x: 18px; width: parent.width - (ShareG.files ? 36px : 90px); height: parent.height;
                 text: ShareG.text; vertical-alignment: center; wrap: word-wrap; overflow: elide;
                 color: Theme.on-surface; font-family: Theme.body; font-size: 14px;
             }
-            Rectangle {
+            if !ShareG.files: Rectangle {
                 x: parent.width - 60px; y: 12px; width: 48px; height: 48px; border-radius: 24px;
                 background: cp.pressed ? Theme.state-pressed : transparent;
                 Icon { d: Icons.copy; size: 22px; tint: Theme.on-surface-variant; }
                 cp := TouchArea { clicked => { ShareG.copy(); } }
             }
+        }
+        if ShareG.targets.length == 0: Text {
+            x: 24px; y: 152px; width: parent.width - 48px; height: 40px;
+            text: @tr("Novagram can send photos and videos: get it in the Store");
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
         }
         for a[i] in ShareG.targets: Rectangle {
             x: 16px + mod(i, root.cols) * root.cw; y: 156px + floor(i / root.cols) * 100px;
