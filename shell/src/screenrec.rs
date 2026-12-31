@@ -337,7 +337,7 @@ impl Recording {
             return;
         }
         // the encoder is behind: a picture less, the memory stays free
-        if self.src.current_level_buffers() < 6 {
+        if self.src.current_level_bytes() < 6 * data.len() as u64 {
             let mut b = gst::Buffer::from_slice(data.clone());
             if let Some(b) = b.get_mut() {
                 b.set_pts(at);

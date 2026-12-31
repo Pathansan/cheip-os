@@ -460,7 +460,10 @@ export component NotesApp inherits Rectangle {
     }
     property <bool> front: Shell.app-open;
     changed front => { if (!self.front) { root.keep-item(); } }
+    // the keyboard goes with the note
+    function leave-text() { t.clear-focus(); b.clear-focus(); lt.clear-focus(); }
     function close-editor() {
+        root.leave-text();
         if (root.list-open) {
             root.keep-item();
             Notes.set-title(root.editing, lt.text);
@@ -578,7 +581,7 @@ export component NotesApp inherits Rectangle {
         RoundButton { x: 16px; y: 32px; icon: Icons.back; clicked => { root.close-editor(); } }
         if root.editing >= 0 && !root.list-open: RoundButton { x: root.width - 172px; y: 32px; icon: Icons.share; clicked => { ShareG.share(t.text, t.text == "" ? b.text : t.text + "\n\n" + b.text); } }
         if root.editing >= 0: RoundButton { x: root.width - 116px; y: 32px; icon: Icons.pin; clicked => { Notes.toggle-pin(root.editing); } }
-        if root.editing >= 0: RoundButton { x: root.width - 60px; y: 32px; icon: Icons.trash; clicked => { Notes.remove(root.editing); root.edit-idx = -1; root.editing = -2; } }
+        if root.editing >= 0: RoundButton { x: root.width - 60px; y: 32px; icon: Icons.trash; clicked => { root.leave-text(); Notes.remove(root.editing); root.edit-idx = -1; root.editing = -2; } }
 
         // text note
         t := TextInput {
