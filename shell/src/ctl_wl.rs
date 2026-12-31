@@ -474,6 +474,7 @@ pub fn start(ui: &AppWindow) {
         .set_rendering_notifier(|state, _| {
             if matches!(state, slint::RenderingState::AfterRendering) {
                 crate::perf::frame();
+                crate::screenrec::frame();
                 if PRESENT_PENDING.with(|p| p.replace(false)) {
                     presented();
                 }

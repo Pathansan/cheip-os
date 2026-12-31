@@ -305,6 +305,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "android" => i.get_android_f(),
         "alarm" => i.get_alarm_f(),
         "gps" => i.get_location_f(),
+        "rec" => i.get_video_f(),
         _ => i.get_android_f(),
     }
 }
@@ -337,6 +338,8 @@ impl State {
                 Toggle { id: "alarm", label: "Alarm", on: false },
                 Toggle { id: "android", label: "Android", on: false },
                 Toggle { id: "gps", label: "Location", on: false },
+                #[cfg(feature = "native")]
+                Toggle { id: "rec", label: "Record screen", on: false },
             ],
             recents: Vec::new(),
             search: String::new(),
@@ -3045,6 +3048,7 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
         "vibrate_ring" => s.set_vibrate_on_ring(v != 0),
         "kbd_preview" => ui.global::<Kbd>().set_preview(v != 0),
         "kbd_suggest" => ui.global::<Kbd>().set_suggest(v != 0),
+        "rec_mic" => s.set_rec_mic(v != 0),
         "kbd_learn" => ui.global::<Kbd>().set_learn(v != 0),
         "boost" => s.set_boost(v != 0),
         "saver_auto" => s.set_saver_auto(v),
@@ -3588,6 +3592,14 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             let on = !s.store.data.prefs.get("autobright").map(|v| v == "1").unwrap_or(false);
             drop(s);
             crate::ctl_bright::set(&ui, on);
+            return;
+        }
+        #[cfg(feature = "native")]
+        if id.as_str() == "rec" {
+            drop(s);
+            if live {
+                crate::screenrec::toggle(&ui);
+            }
             return;
         }
         if id.as_str() == "detox" {

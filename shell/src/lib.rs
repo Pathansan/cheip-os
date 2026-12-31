@@ -80,6 +80,8 @@ pub mod yuvcpu;
 pub mod i18n;
 pub mod emoji;
 pub mod words;
+#[cfg(feature = "native")]
+pub mod screenrec;
 pub mod perf;
 pub mod perms;
 pub mod store;

@@ -96,6 +96,8 @@ export global Sys {
     in-out property <bool> snd-lowbat: true;
     in-out property <bool> snd-lock: true;
     in-out property <bool> kbd-vibrate: false;
+    // a screen recording has the microphone in it
+    in-out property <bool> rec-mic: false;
     // how strong the ticks of buttons and keys are: 0 light, 1 medium, 2 strong
     in-out property <int> vib-level: 1;
     in-out property <bool> boost: false;
@@ -400,6 +402,9 @@ export global Shell {
     in-out property <bool> volume-more: false;
     // a screenshot was just taken: the screen flashes white
     in-out property <bool> shot-flash: false;
+    // the screen is being recorded, and for how long
+    in-out property <bool> recording: false;
+    in-out property <string> rec-time;
     // true only while a screenshot or a recent-apps picture is taken: the
     // brightness and Night Light layers stay out of it (screenshots came
     // out dark, 05/12)

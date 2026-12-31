@@ -486,7 +486,7 @@ pub fn save_jpeg(w: u32, h: u32, rgba: Vec<u8>, rot: u32, dst: &Path) -> Result<
 }
 
 #[cfg(feature = "native")]
-pub use real::{hardware_failed, Preview, Rec, Shot, Still};
+pub use real::{encoder, hardware_failed, Preview, Rec, Shot, Still};
 
 #[cfg(feature = "native")]
 mod real {
@@ -634,6 +634,14 @@ mod real {
     /// The video encoder of the chip gave an error: the software one from then on
     static HARDWARE_FAILED: AtomicBool = AtomicBool::new(false);
 
+    /// The best video encoder there is, and the format it wants
+    pub fn encoder() -> Result<(gst::Element, &'static str), String> {
+        match hardware_encoder() {
+            Some(e) => Ok((e, "NV12")),
+            None => Ok((software_encoder()?, "I420")),
+        }
+    }
+
     /// Whether `why` is the chip's encoder failing for the first time: the same
     /// recording is worth another try then, on the software encoder
     pub fn hardware_failed(why: &str) -> bool {
@@ -762,10 +770,7 @@ mod real {
                 }
                 let i420 = make("capsfilter")?;
                 // the video encoder of the chip where there is one
-                let (enc, format) = match hardware_encoder() {
-                    Some(e) => (e, "NV12"),
-                    None => (software_encoder()?, "I420"),
-                };
+                let (enc, format) = encoder()?;
                 i420.set_property("caps", gst::Caps::builder("video/x-raw").field("format", format).build());
                 let q_enc = make("queue")?;
                 q_enc.set_property("max-size-time", 2_000_000_000u64);

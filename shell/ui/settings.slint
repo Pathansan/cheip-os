@@ -602,6 +602,9 @@ export component SettingsApp inherits Rectangle {
         Header { text: @tr("Night Light"); }
         SwitchItem { first: true; label: @tr("Night Light"); detail: @tr("Tints the screen amber, easier on the eyes"); on: Sys.night-alpha > 0.001; toggled(v) => { Settings.row-toggled("p:nightlight", v); } }
         MainRow { last: true; icon: Icons.nightlight-f; hue: 1; label: @tr("Night Light settings"); detail: @tr("Intensity and schedule"); clicked => { Settings.row-clicked("nav:nightlight"); } }
+        Header { text: @tr("Screen recording"); }
+        // started from quick settings
+        SwitchItem { first: true; last: true; label: @tr("Record the microphone"); detail: @tr("Videos started with Record screen in quick settings"); on: Sys.rec-mic; toggled(v) => { Sys.pref("rec_mic", v ? 1 : 0); } }
         Header { text: @tr("System navigation"); }
         RadioRow { first: true; label: @tr("3-button navigation"); on: Sys.nav-buttons; clicked => { Sys.pref("nav_buttons", 1); } }
         RadioRow { label: @tr("Gesture navigation"); on: !Sys.nav-buttons && !(Sys.nav-keys && Sys.has-nav-keys); clicked => { Sys.pref("nav_buttons", 0); } }
