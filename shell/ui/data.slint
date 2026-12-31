@@ -585,6 +585,8 @@ export global Cam {
     in property <bool> can-focus: false;
     in property <bool> focus-shown: false;
     callback focus(float, float);
+    // the camera button asked for it: the ring stands in the middle
+    in-out property <bool> focus-mid: false;
     callback shutter();
     callback flip();
     callback next-lens();

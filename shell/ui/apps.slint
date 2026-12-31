@@ -752,7 +752,7 @@ export component CameraApp inherits Rectangle {
         property <length> fx; property <length> fy;
         if Cam.live && Cam.can-focus && Cam.message == "": ft := TouchArea {
             clicked => {
-                pic.fx = self.pressed-x; pic.fy = self.pressed-y;
+                pic.fx = self.pressed-x; pic.fy = self.pressed-y; Cam.focus-mid = false;
                 Cam.focus(0.5 + (self.pressed-x / self.width - 0.5) * (Cam.aspect == 1 && !root.land ? 0.75 : 1),
                           0.5 + (self.pressed-y / self.height - 0.5) * (Cam.aspect == 1 && root.land ? 0.75 : 1));
             }
@@ -761,7 +761,7 @@ export component CameraApp inherits Rectangle {
             property <length> d: 92px;
             init => { self.d = 64px; }
             animate d { duration: 260ms; easing: Theme.ease; }
-            x: pic.fx - self.d / 2; y: pic.fy - self.d / 2; width: self.d; height: self.d;
+            x: (Cam.focus-mid ? parent.width / 2 : pic.fx) - self.d / 2; y: (Cam.focus-mid ? parent.height / 2 : pic.fy) - self.d / 2; width: self.d; height: self.d;
             border-radius: self.d / 2; border-width: 2px; border-color: Theme.primary;
         }
         // rule of thirds

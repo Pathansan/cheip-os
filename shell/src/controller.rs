@@ -1057,6 +1057,7 @@ pub fn on_key(k: crate::keys::Key) {
             drop(s);
             let c = ui.global::<crate::Cam>();
             if there && c.get_live() && c.get_can_focus() && !c.get_review() && !c.get_recording() {
+                c.set_focus_mid(true);
                 c.invoke_focus(0.5, 0.5);
             }
         }
