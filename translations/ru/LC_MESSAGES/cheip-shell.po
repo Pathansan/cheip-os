@@ -7,11 +7,11 @@ msgstr ""
 msgid "Version "
 msgstr "Версия "
 
-#: shell/ui/appopts.slint:90 shell/ui/files.slint:738 shell/ui/screens.slint:2366
+#: shell/ui/appopts.slint:90 shell/ui/files.slint:743 shell/ui/screens.slint:2366
 msgid "Install"
 msgstr "Установить"
 
-#: shell/ui/appopts.slint:91 shell/ui/files.slint:738 shell/ui/store.slint:36
+#: shell/ui/appopts.slint:91 shell/ui/files.slint:743 shell/ui/store.slint:36
 msgid "Update"
 msgstr "Обновить"
 
@@ -262,7 +262,7 @@ msgstr "Поискать ещё раз"
 msgid "Radio"
 msgstr "Радио"
 
-#: shell/ui/audio.slint:199 shell/src/controller.rs:156
+#: shell/ui/audio.slint:199 shell/src/controller.rs:157
 msgid "Radio & Podcasts"
 msgstr "Радио и подкасты"
 
@@ -362,31 +362,31 @@ msgstr "Стоп"
 msgid "Snooze"
 msgstr "Отложить"
 
-#: shell/ui/data.slint:630
+#: shell/ui/data.slint:632
 msgid "Home"
 msgstr ""
 
-#: shell/ui/data.slint:631
+#: shell/ui/data.slint:633
 msgid "Work"
 msgstr ""
 
-#: shell/ui/data.slint:632
+#: shell/ui/data.slint:634
 msgid "Other"
 msgstr ""
 
-#: shell/ui/data.slint:633
+#: shell/ui/data.slint:635
 msgid "Mobile"
 msgstr ""
 
-#: shell/ui/data.slint:1061 shell/ui/files.slint:142 apps/code/ui/app.slint:282
+#: shell/ui/data.slint:1065 shell/ui/files.slint:312 apps/code/ui/app.slint:282
 msgid "Files"
 msgstr "Файлы"
 
-#: shell/ui/data.slint:1192 shell/ui/ps2.slint:74 shell/ui/ps2.slint:130
+#: shell/ui/data.slint:1196 shell/ui/ps2.slint:74 shell/ui/ps2.slint:130
 msgid "Settings"
 msgstr "Настройки"
 
-#: shell/ui/detox.slint:194 shell/ui/detox.slint:389 shell/src/controller.rs:335
+#: shell/ui/detox.slint:194 shell/ui/detox.slint:389 shell/src/controller.rs:339
 msgid "Detox"
 msgstr "Детокс"
 
@@ -442,7 +442,7 @@ msgstr "Включить детокс"
 msgid "Apps in Detox"
 msgstr "Приложения в детоксе"
 
-#: shell/ui/detox.slint:352 shell/ui/files.slint:732 shell/ui/screens.slint:1006
+#: shell/ui/detox.slint:352 shell/ui/files.slint:737 shell/ui/screens.slint:1006
 msgid "Done"
 msgstr "Готово"
 
@@ -458,119 +458,119 @@ msgstr "Нажмите для ночных часов, держите, чтоб�
 msgid "Name"
 msgstr "Имя"
 
-#: shell/ui/files.slint:151
-msgid "Internal storage"
-msgstr "Внутренняя память"
-
-#: shell/ui/files.slint:159
-msgid "Categories"
-msgstr "Разделы"
-
-#: shell/ui/files.slint:176
-msgid "Indexing files…"
-msgstr "Перебираю файлы…"
-
-#: shell/ui/files.slint:187
-msgid "Pick a category"
-msgstr "Выберите раздел"
-
-#: shell/ui/files.slint:188
-msgid "Or open Internal storage to browse the folders"
-msgstr "Или откройте внутреннюю память и смотрите папки"
-
-#: shell/ui/files.slint:219 shell/ui/messages.slint:116 shell/ui/messages.slint:227
-msgid " selected"
-msgstr " выбрано"
-
-#: shell/ui/files.slint:224 shell/ui/keyboard.slint:351 shell/ui/messages.slint:121
-msgid "Select all"
-msgstr "Выбрать всё"
-
-#: shell/ui/files.slint:315
-msgid "Empty folder. Paste here, or open another one"
-msgstr "Пустая папка. Вставьте сюда или откройте другую"
-
-#: shell/ui/files.slint:315 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:456
-msgid "Nothing here"
-msgstr "Здесь пусто"
-
-#: shell/ui/files.slint:349 shell/ui/keyboard.slint:352 shell/ui/messages.slint:457
-msgid "Copy"
-msgstr "Копировать"
-
-#: shell/ui/files.slint:350
-msgid "Move"
-msgstr "Переместить"
-
-#: shell/ui/files.slint:351 shell/ui/files.slint:441 apps/code/ui/app.slint:557
-msgid "Rename"
-msgstr "Переименовать"
-
-#: shell/ui/files.slint:352 shell/ui/files.slint:431 shell/ui/messages.slint:177
-msgid "Delete"
-msgstr "Удалить"
-
-#: shell/ui/files.slint:383
-msgid "Move "
-msgstr "Переместить "
-
-#: shell/ui/files.slint:383
-msgid "Copy "
-msgstr "Копировать "
-
-#: shell/ui/files.slint:383
-msgid " item"
-msgstr " объект"
-
-#: shell/ui/files.slint:383
-msgid " items"
-msgstr " объектов"
-
-#: shell/ui/files.slint:388
-msgid "Pick a folder"
-msgstr "Выберите папку"
-
-#: shell/ui/files.slint:388
-msgid "Open a folder first"
-msgstr "Сначала откройте папку"
-
-#: shell/ui/files.slint:402
-msgid "Paste here"
-msgstr "Вставить сюда"
-
-#: shell/ui/files.slint:420 shell/ui/files.slint:420 shell/ui/messages.slint:518
-msgid "Delete "
-msgstr "Удалить "
-
-#: shell/ui/files.slint:420
-msgid " items?"
-msgstr " объектов?"
-
-#: shell/ui/files.slint:426 shell/ui/messages.slint:524
-msgid "This can't be undone"
-msgstr "Это не отменить"
-
-#: shell/ui/files.slint:436 apps/code/ui/app.slint:448 apps/code/ui/app.slint:582
-msgid "New folder"
-msgstr "Новая папка"
-
-#: shell/ui/files.slint:572
+#: shell/ui/files.slint:181
 msgid "No preview for this file type"
 msgstr "Для такого файла предпросмотра нет"
 
-#: shell/ui/files.slint:735 shell/ui/settings.slint:907 shell/ui/store.slint:36
+#: shell/ui/files.slint:321 shell/src/ctl_photos.rs:678 shell/src/photos.rs:131
+msgid "Internal storage"
+msgstr "Внутренняя память"
+
+#: shell/ui/files.slint:329
+msgid "Categories"
+msgstr "Разделы"
+
+#: shell/ui/files.slint:346
+msgid "Indexing files…"
+msgstr "Перебираю файлы…"
+
+#: shell/ui/files.slint:357
+msgid "Pick a category"
+msgstr "Выберите раздел"
+
+#: shell/ui/files.slint:358
+msgid "Or open Internal storage to browse the folders"
+msgstr "Или откройте внутреннюю память и смотрите папки"
+
+#: shell/ui/files.slint:389 shell/ui/messages.slint:116 shell/ui/messages.slint:227
+msgid " selected"
+msgstr " выбрано"
+
+#: shell/ui/files.slint:394 shell/ui/keyboard.slint:351 shell/ui/messages.slint:121
+msgid "Select all"
+msgstr "Выбрать всё"
+
+#: shell/ui/files.slint:485
+msgid "Empty folder. Paste here, or open another one"
+msgstr "Пустая папка. Вставьте сюда или откройте другую"
+
+#: shell/ui/files.slint:485 shell/ui/mail.slint:249 apps/pipe/ui/app.slint:456
+msgid "Nothing here"
+msgstr "Здесь пусто"
+
+#: shell/ui/files.slint:519 shell/ui/keyboard.slint:352 shell/ui/messages.slint:457
+msgid "Copy"
+msgstr "Копировать"
+
+#: shell/ui/files.slint:520
+msgid "Move"
+msgstr "Переместить"
+
+#: shell/ui/files.slint:521 shell/ui/files.slint:611 apps/code/ui/app.slint:557
+msgid "Rename"
+msgstr "Переименовать"
+
+#: shell/ui/files.slint:522 shell/ui/files.slint:601 shell/ui/messages.slint:177
+msgid "Delete"
+msgstr "Удалить"
+
+#: shell/ui/files.slint:553
+msgid "Move "
+msgstr "Переместить "
+
+#: shell/ui/files.slint:553
+msgid "Copy "
+msgstr "Копировать "
+
+#: shell/ui/files.slint:553
+msgid " item"
+msgstr " объект"
+
+#: shell/ui/files.slint:553
+msgid " items"
+msgstr " объектов"
+
+#: shell/ui/files.slint:558
+msgid "Pick a folder"
+msgstr "Выберите папку"
+
+#: shell/ui/files.slint:558
+msgid "Open a folder first"
+msgstr "Сначала откройте папку"
+
+#: shell/ui/files.slint:572
+msgid "Paste here"
+msgstr "Вставить сюда"
+
+#: shell/ui/files.slint:590 shell/ui/files.slint:590 shell/ui/messages.slint:518
+msgid "Delete "
+msgstr "Удалить "
+
+#: shell/ui/files.slint:590
+msgid " items?"
+msgstr " объектов?"
+
+#: shell/ui/files.slint:596 shell/ui/messages.slint:524 shell/ui/photos.slint:628
+msgid "This can't be undone"
+msgstr "Это не отменить"
+
+#: shell/ui/files.slint:606 apps/code/ui/app.slint:448 apps/code/ui/app.slint:582
+msgid "New folder"
+msgstr "Новая папка"
+
+#: shell/ui/files.slint:740 shell/ui/settings.slint:907 shell/ui/store.slint:36
 msgid "Open"
 msgstr "Открыть"
 
-#: shell/ui/files.slint:738
+#: shell/ui/files.slint:743
 msgid "Updating…"
 msgstr "Обновляю…"
 
-#: shell/ui/files.slint:738 shell/src/controller.rs:3063
+#: shell/ui/files.slint:743 shell/src/controller.rs:3068
 msgid "Installing…"
 msgstr "Устанавливаю…"
 
-#: shell/ui/files.slint:738 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:517
+#: shell/ui/files.slint:743 apps/pipe/ui/app.slint:253 apps/pipe/ui/app.slint:517
 msgid "Try again"
 msgstr "Ещё раз"
 
@@ -598,7 +598,7 @@ msgstr ", это рекорд!"
 msgid "Perfect x"
 msgstr "Отлично ×"
 
-#: shell/ui/games.slint:196 shell/src/controller.rs:153
+#: shell/ui/games.slint:196 shell/src/controller.rs:154
 msgid "Tower"
 msgstr "Башня"
 
@@ -654,7 +654,7 @@ msgstr "пробел"
 msgid "(no subject)"
 msgstr "(без темы)"
 
-#: shell/ui/mail.slint:76 shell/src/controller.rs:157
+#: shell/ui/mail.slint:76 shell/src/controller.rs:158
 msgid "Mail"
 msgstr "Почта"
 
@@ -794,79 +794,79 @@ msgstr "      Переместить в"
 msgid "Sign out of "
 msgstr "Выйти из "
 
-#: shell/ui/main.slint:49
+#: shell/ui/main.slint:51
 msgid "Log"
 msgstr "Журнал"
 
-#: shell/ui/main.slint:50
+#: shell/ui/main.slint:52
 msgid "What the tablet is doing, updated every few seconds"
 msgstr "Чем tablet занят, обновляется каждые несколько секунд"
 
-#: shell/ui/main.slint:50
+#: shell/ui/main.slint:52
 msgid "What the phone is doing, updated every few seconds"
 msgstr "Чем phone занят, обновляется каждые несколько секунд"
 
-#: shell/ui/main.slint:165 shell/ui/settings.slint:402 shell/ui/splash.slint:74
+#: shell/ui/main.slint:167 shell/ui/settings.slint:402 shell/ui/splash.slint:74
 msgid "Cheip OS"
 msgstr "Cheip OS"
 
-#: shell/ui/main.slint:908
+#: shell/ui/main.slint:913
 msgid "Write an answer"
 msgstr "Напишите ответ"
 
-#: shell/ui/main.slint:1106
+#: shell/ui/main.slint:1111
 msgid "Power off"
 msgstr "Выключить"
 
-#: shell/ui/main.slint:1107 shell/ui/screens.slint:2366
+#: shell/ui/main.slint:1112 shell/ui/screens.slint:2366
 msgid "Restart"
 msgstr "Перезапустить"
 
-#: shell/ui/main.slint:1108
+#: shell/ui/main.slint:1113
 msgid "Lock"
 msgstr "Заблокировать"
 
-#: shell/ui/main.slint:1109
+#: shell/ui/main.slint:1114
 msgid "Screenshot"
 msgstr "Снимок экрана"
 
-#: shell/ui/main.slint:1136
+#: shell/ui/main.slint:1141
 msgid "Restarting"
 msgstr "Перезапускаю"
 
-#: shell/ui/main.slint:1136
+#: shell/ui/main.slint:1141
 msgid "Powering off"
 msgstr "Выключаю"
 
-#: shell/ui/main.slint:1155 shell/ui/screens.slint:2356 shell/ui/settings.slint:378
+#: shell/ui/main.slint:1160 shell/ui/screens.slint:2356 shell/ui/settings.slint:378
 msgid "Cheip OS "
 msgstr "Cheip OS "
 
-#: shell/ui/main.slint:1155
+#: shell/ui/main.slint:1160
 msgid " is ready"
 msgstr " готова"
 
-#: shell/ui/main.slint:1160
+#: shell/ui/main.slint:1165
 msgid "Restart the tablet to finish the update. Your apps and data stay as they are."
 msgstr "Перезапустите tablet, чтобы закончить обновление. Приложения и данные останутся как есть."
 
-#: shell/ui/main.slint:1160
+#: shell/ui/main.slint:1165
 msgid "Restart the phone to finish the update. Your apps and data stay as they are."
 msgstr "Перезапустите phone, чтобы закончить обновление. Приложения и данные останутся как есть."
 
-#: shell/ui/main.slint:1165
+#: shell/ui/main.slint:1170
 msgid "Later"
 msgstr "Позже"
 
-#: shell/ui/main.slint:1166 shell/ui/settings.slint:872
+#: shell/ui/main.slint:1171 shell/ui/settings.slint:872
 msgid "Restart now"
 msgstr "Перезапустить сейчас"
 
-#: shell/ui/main.slint:1188 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1193 shell/ui/screens.slint:964
 msgid "Charging · "
 msgstr "Зарядка · "
 
-#: shell/ui/main.slint:1188 shell/ui/screens.slint:703 shell/ui/screens.slint:964
+#: shell/ui/main.slint:1193 shell/ui/screens.slint:703 shell/ui/screens.slint:964
 msgid "Charging"
 msgstr "Зарядка"
 
@@ -1022,7 +1022,7 @@ msgstr "Нет в контактах"
 msgid "Favorite"
 msgstr "Избранное"
 
-#: shell/ui/phone.slint:392
+#: shell/ui/phone.slint:392 shell/ui/photos.slint:364 shell/ui/photos.slint:414
 msgid "Edit"
 msgstr "Изменить"
 
@@ -1130,6 +1130,134 @@ msgstr "Завершить"
 msgid "Hide keypad"
 msgstr "Скрыть набор"
 
+#: shell/ui/photos.slint:276
+msgid "No preview for this video"
+msgstr ""
+
+#: shell/ui/photos.slint:276
+msgid "This picture can't be opened"
+msgstr ""
+
+#: shell/ui/photos.slint:363 shell/ui/share.slint:20 shell/ui/webchrome.slint:273
+msgid "Share"
+msgstr "Поделиться"
+
+#: shell/ui/photos.slint:365 shell/ui/photos.slint:375 apps/novagram/ui/app.slint:967
+msgid "Info"
+msgstr "Сведения"
+
+#: shell/ui/photos.slint:419
+msgid "Save copy"
+msgstr ""
+
+#: shell/ui/photos.slint:494
+msgid "Crop"
+msgstr ""
+
+#: shell/ui/photos.slint:494 shell/ui/settings.slint:554 shell/ui/settings.slint:1116
+msgid "Light"
+msgstr "Светлая"
+
+#: shell/ui/photos.slint:504
+msgid "Free"
+msgstr ""
+
+#: shell/ui/photos.slint:504 shell/ui/ps2.slint:51
+msgid "Original"
+msgstr ""
+
+#: shell/ui/photos.slint:504
+msgid "Square"
+msgstr ""
+
+#: shell/ui/photos.slint:512
+msgid "Rotate"
+msgstr ""
+
+#: shell/ui/photos.slint:513
+msgid "Flip"
+msgstr ""
+
+#: shell/ui/photos.slint:514 shell/ui/screens.slint:2031
+msgid "Reset"
+msgstr "Сбросить"
+
+#: shell/ui/photos.slint:520 shell/ui/settings.slint:588 shell/src/ctl_settings.rs:774
+msgid "Brightness"
+msgstr "Яркость"
+
+#: shell/ui/photos.slint:521
+msgid "Contrast"
+msgstr ""
+
+#: shell/ui/photos.slint:522 shell/ui/screens.slint:1617 shell/ui/screens.slint:1705
+msgid "Colour"
+msgstr "Цвет"
+
+#: shell/ui/photos.slint:532
+msgid "Saving a copy"
+msgstr ""
+
+#: shell/ui/photos.slint:536
+msgid "Leave without saving?"
+msgstr ""
+
+#: shell/ui/photos.slint:536
+msgid "The changes to this photo are lost"
+msgstr ""
+
+#: shell/ui/photos.slint:537
+msgid "Keep editing"
+msgstr ""
+
+#: shell/ui/photos.slint:537 apps/novagram/ui/app.slint:1002
+msgid "Leave"
+msgstr "Покинуть"
+
+#: shell/ui/photos.slint:560 shell/ui/photos.slint:613 shell/src/controller.rs:144
+msgid "Photos"
+msgstr ""
+
+#: shell/ui/photos.slint:560 shell/ui/photos.slint:614
+msgid "Albums"
+msgstr ""
+
+#: shell/ui/photos.slint:565
+msgid "1 item"
+msgstr ""
+
+#: shell/ui/photos.slint:565
+msgid "{} items"
+msgstr ""
+
+#: shell/ui/photos.slint:570
+msgid "{} selected"
+msgstr ""
+
+#: shell/ui/photos.slint:604
+msgid "No photos yet"
+msgstr ""
+
+#: shell/ui/photos.slint:604
+msgid "What the camera takes and what you download shows up here"
+msgstr ""
+
+#: shell/ui/photos.slint:627
+msgid "Delete {} items?"
+msgstr ""
+
+#: shell/ui/photos.slint:627
+msgid "Delete this video?"
+msgstr ""
+
+#: shell/ui/photos.slint:627
+msgid "Delete this photo?"
+msgstr ""
+
+#: shell/ui/photos.slint:627
+msgid "Delete 1 item?"
+msgstr ""
+
 #: shell/ui/picker.slint:73
 msgid "No folders in here"
 msgstr "Папок здесь нет"
@@ -1152,10 +1280,6 @@ msgstr ""
 
 #: shell/ui/ps2.slint:50
 msgid "Sharpness"
-msgstr ""
-
-#: shell/ui/ps2.slint:51
-msgid "Original"
 msgstr ""
 
 #: shell/ui/ps2.slint:52
@@ -1466,7 +1590,7 @@ msgstr "Играет"
 msgid "Paused"
 msgstr "Пауза"
 
-#: shell/ui/screens.slint:706 shell/src/controller.rs:145
+#: shell/ui/screens.slint:706 shell/src/controller.rs:146
 msgid "Calendar"
 msgstr "Календарь"
 
@@ -1553,10 +1677,6 @@ msgstr "Стекло"
 #: shell/ui/screens.slint:1610 shell/ui/screens.slint:1698
 msgid "Solid"
 msgstr "Сплошной"
-
-#: shell/ui/screens.slint:1617 shell/ui/screens.slint:1705
-msgid "Colour"
-msgstr "Цвет"
 
 #: shell/ui/screens.slint:1629
 msgid "Clock size"
@@ -1653,10 +1773,6 @@ msgstr "Вкл"
 #: shell/ui/screens.slint:2029
 msgid "Edit tiles"
 msgstr "Изменить плитки"
-
-#: shell/ui/screens.slint:2031
-msgid "Reset"
-msgstr "Сбросить"
 
 #: shell/ui/screens.slint:2040
 msgid "Hold and drag to move · tap − to remove"
@@ -1766,7 +1882,7 @@ msgstr "Bluetooth, передача файлов по USB"
 msgid "Recent apps, all apps, Android"
 msgstr "Недавние, все приложения, Android"
 
-#: shell/ui/settings.slint:364 shell/src/controller.rs:327 shell/src/ctl_settings.rs:756
+#: shell/ui/settings.slint:364 shell/src/controller.rs:331 shell/src/ctl_settings.rs:756
 msgid "Do Not Disturb"
 msgstr "Не беспокоить"
 
@@ -1834,7 +1950,7 @@ msgstr "Защита и экран блокировки"
 msgid "PIN, pattern, lock screen shortcuts"
 msgstr "ПИН, узор, ярлыки на экране блокировки"
 
-#: shell/ui/settings.slint:374 apps/novagram/src/tg.rs:362 shell/src/controller.rs:340
+#: shell/ui/settings.slint:374 apps/novagram/src/tg.rs:362 shell/src/controller.rs:344
 msgid "Location"
 msgstr "Местоположение"
 
@@ -1922,7 +2038,7 @@ msgstr "Показать панель громкости"
 msgid "Like pressing a volume key"
 msgstr "Как нажатие клавиши громкости"
 
-#: shell/ui/settings.slint:426 shell/src/controller.rs:325 shell/src/ctl_settings.rs:654
+#: shell/ui/settings.slint:426 shell/src/controller.rs:329 shell/src/ctl_settings.rs:654
 msgid "Internet"
 msgstr "Интернет"
 
@@ -2062,10 +2178,6 @@ msgstr "Лёгкий щелчок на каждой клавише"
 msgid "Vibration strength"
 msgstr ""
 
-#: shell/ui/settings.slint:554 shell/ui/settings.slint:1116
-msgid "Light"
-msgstr "Светлая"
-
 #: shell/ui/settings.slint:554
 msgid "Medium"
 msgstr ""
@@ -2130,11 +2242,7 @@ msgstr ""
 msgid "Starts again from the usual words"
 msgstr ""
 
-#: shell/ui/settings.slint:588 shell/src/ctl_settings.rs:774
-msgid "Brightness"
-msgstr "Яркость"
-
-#: shell/ui/settings.slint:593 shell/src/controller.rs:334 shell/src/ctl_settings.rs:775
+#: shell/ui/settings.slint:593 shell/src/controller.rs:338 shell/src/ctl_settings.rs:775
 msgid "Adaptive brightness"
 msgstr "Автояркость"
 
@@ -2186,7 +2294,7 @@ msgstr "Приложения поворачиваются вместе с тел
 msgid "Needs a sensor driver"
 msgstr "Нужен драйвер датчика"
 
-#: shell/ui/settings.slint:606 shell/ui/settings.slint:607 shell/src/controller.rs:332
+#: shell/ui/settings.slint:606 shell/ui/settings.slint:607 shell/src/controller.rs:336
 msgid "Night Light"
 msgstr "Ночной свет"
 
@@ -2310,7 +2418,7 @@ msgstr "Попользуйтесь tablet от батареи, и здесь п�
 msgid "Use the phone on battery for a while to see the apps here"
 msgstr "Попользуйтесь phone от батареи, и здесь появятся приложения"
 
-#: shell/ui/settings.slint:702 shell/ui/settings.slint:704 shell/src/controller.rs:331
+#: shell/ui/settings.slint:702 shell/ui/settings.slint:704 shell/src/controller.rs:335
 msgid "Battery Saver"
 msgstr "Экономия заряда"
 
@@ -2654,7 +2762,7 @@ msgstr "Назад"
 msgid "Next"
 msgstr "Дальше"
 
-#: shell/ui/setup.slint:137
+#: shell/ui/setup.slint:137 shell/src/ctl_photos.rs:665
 msgid "Date"
 msgstr "Дата"
 
@@ -2666,9 +2774,9 @@ msgstr "Готовлю всё"
 msgid "Your home is almost here"
 msgstr "Главный экран почти готов"
 
-#: shell/ui/share.slint:20 shell/ui/webchrome.slint:273 apps/maps/ui/app.slint:417
-msgid "Share"
-msgstr "Поделиться"
+#: shell/ui/share.slint:40
+msgid "Novagram can send photos and videos: get it in the Store"
+msgstr ""
 
 #: shell/ui/sim.slint:24
 msgid "Enter SIM PIN"
@@ -2754,7 +2862,7 @@ msgstr "Свежая версия"
 msgid "Cheip OS checks for app updates every few hours"
 msgstr "Cheip OS проверяет обновления приложений каждые несколько часов"
 
-#: shell/ui/store.slint:219 shell/src/controller.rs:150
+#: shell/ui/store.slint:219 shell/src/controller.rs:151
 msgid "Store"
 msgstr "Магазин"
 
@@ -2902,7 +3010,7 @@ msgstr "Значок"
 msgid "Site"
 msgstr "Сайт"
 
-#: apps/novagram/ui/app.slint:346 apps/novagram/ui/app.slint:1282 shell/src/controller.rs:158
+#: apps/novagram/ui/app.slint:346 apps/novagram/ui/app.slint:1282 shell/src/controller.rs:159
 msgid "Novagram"
 msgstr "Novagram"
 
@@ -3042,10 +3150,6 @@ msgstr "Отключить уведомления"
 msgid "View profile"
 msgstr "Открыть профиль"
 
-#: apps/novagram/ui/app.slint:967
-msgid "Info"
-msgstr "Сведения"
-
 #: apps/novagram/ui/app.slint:979
 msgid "Clear chat"
 msgstr "Очистить чат"
@@ -3081,10 +3185,6 @@ msgstr "Удалить этот чат? Только у вас."
 #: apps/novagram/ui/app.slint:1002 shell/src/calendar.rs
 msgid "Clear"
 msgstr "Очистить"
-
-#: apps/novagram/ui/app.slint:1002
-msgid "Leave"
-msgstr "Покинуть"
 
 #: apps/novagram/ui/app.slint:1014
 msgid "They go away for everyone in the chat."
@@ -3374,7 +3474,7 @@ msgstr "Заменить на"
 msgid "Replace"
 msgstr "Заменить"
 
-#: apps/code/ui/app.slint:548 shell/src/controller.rs:160
+#: apps/code/ui/app.slint:548 shell/src/controller.rs:161
 msgid "Code"
 msgstr "Код"
 
@@ -3950,7 +4050,7 @@ msgstr "Ничего такого рядом нет"
 msgid "Dropped pin"
 msgstr "Метка"
 
-#: apps/novagram/src/tg.rs:328
+#: apps/novagram/src/tg.rs:328 shell/src/photos.rs:141
 msgid "Yesterday"
 msgstr "Вчера"
 
@@ -4370,7 +4470,7 @@ msgstr "Держите микрофон, чтобы записать, отпус
 msgid "History"
 msgstr ""
 
-#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3040 shell/src/ctl_store.rs:1072
+#: apps/pipe/src/ui.rs:393 shell/src/controller.rs:3045 shell/src/ctl_store.rs:1072
 msgid "Downloading…"
 msgstr "Скачиваю…"
 
@@ -4406,131 +4506,131 @@ msgstr ""
 msgid "Saved in Videos"
 msgstr ""
 
-#: shell/src/controller.rs:1577
+#: shell/src/controller.rs:1582
 msgid "%1 of %2 MB"
 msgstr ""
 
-#: shell/src/controller.rs:2688
+#: shell/src/controller.rs:2693
 msgid "All day"
 msgstr ""
 
-#: shell/src/controller.rs:2944 shell/src/controller.rs:2972 shell/src/controller.rs:3011
+#: shell/src/controller.rs:2949 shell/src/controller.rs:2977 shell/src/controller.rs:3016
 msgid "You're up to date"
 msgstr "Всё обновлено"
 
-#: shell/src/controller.rs:2953
+#: shell/src/controller.rs:2958
 msgid "Online updates are off on this phone"
 msgstr ""
 
-#: shell/src/controller.rs:3013
+#: shell/src/controller.rs:3018
 msgid "Server unreachable"
 msgstr "Сервер недоступен"
 
-#: shell/src/controller.rs:3037 shell/src/controller.rs:3104
+#: shell/src/controller.rs:3042 shell/src/controller.rs:3109
 msgid "Installed, restart to finish"
 msgstr "Установлено, перезагрузите для завершения"
 
-#: shell/src/controller.rs:3106
+#: shell/src/controller.rs:3111
 msgid "Install failed, try again"
 msgstr "Не удалось установить, попробуйте ещё раз"
 
-#: shell/src/controller.rs:3608
+#: shell/src/controller.rs:3613
 msgid "Tap Check to look for updates"
 msgstr "Нажмите «Проверить», чтобы найти обновления"
 
-#: shell/src/controller.rs:908
+#: shell/src/controller.rs:912
 msgid "Couldn't take a screenshot"
 msgstr "Снимок экрана не вышел"
 
-#: shell/src/controller.rs:936
+#: shell/src/controller.rs:940
 msgid "Couldn't save the screenshot"
 msgstr "Снимок экрана не сохранился"
 
-#: shell/src/controller.rs:2024
+#: shell/src/controller.rs:2029
 msgid "Charging: Battery Saver off"
 msgstr "Зарядка: экономия выключена"
 
-#: shell/src/controller.rs:3091
+#: shell/src/controller.rs:3096
 msgid "Apps updated. The screen comes back in a moment"
 msgstr "Приложения обновлены. Экран вернётся через миг"
 
-#: shell/src/controller.rs:3255 shell/src/controller.rs:3283
+#: shell/src/controller.rs:3260 shell/src/controller.rs:3288
 msgid "The screen comes back in a moment with the new size"
 msgstr "Экран вернётся через миг с новым размером"
 
-#: shell/src/controller.rs:3805
+#: shell/src/controller.rs:3810
 msgid "Could not change it"
 msgstr "Изменить не вышло"
 
-#: shell/src/controller.rs:3813
+#: shell/src/controller.rs:3818
 msgid "Android is not part of this system image"
 msgstr "Android нет в этой сборке системы"
 
-#: shell/src/controller.rs:3818
+#: shell/src/controller.rs:3823
 msgid "Android is busy, wait a moment"
 msgstr "Android занят, подождите"
 
-#: shell/src/controller.rs:3824
+#: shell/src/controller.rs:3829
 msgid "Downloading Android, about 1.1 GB. Follow it in the notifications"
 msgstr ""
 
-#: shell/src/controller.rs:3826
+#: shell/src/controller.rs:3831
 msgid "Downloading Android, about 600 MB. Follow it in the notifications"
 msgstr "Скачиваю Android, около 600 МБ. Следите в уведомлениях"
 
-#: shell/src/controller.rs:3837
+#: shell/src/controller.rs:3842
 msgid "Starting Android"
 msgstr "Запускаю Android"
 
-#: shell/src/controller.rs:4115
+#: shell/src/controller.rs:4122
 msgid "Three at most: take one off first"
 msgstr "Больше трёх нельзя: сначала уберите один"
 
-#: shell/src/controller.rs:4167
+#: shell/src/controller.rs:4174
 msgid "Add the app from the Store first"
 msgstr "Сначала поставьте приложение из магазина"
 
-#: shell/src/controller.rs:4505
+#: shell/src/controller.rs:4512
 msgid "Give the event a title"
 msgstr "Дайте событию название"
 
-#: shell/src/controller.rs:4529
+#: shell/src/controller.rs:4536
 msgid "Event deleted"
 msgstr "Событие удалено"
 
-#: shell/src/controller.rs:326 shell/src/ctl_settings.rs:695
+#: shell/src/controller.rs:330 shell/src/ctl_settings.rs:695
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: shell/src/controller.rs:328
+#: shell/src/controller.rs:332
 msgid "Dark theme"
 msgstr "Тёмная тема"
 
-#: shell/src/controller.rs:329
+#: shell/src/controller.rs:333
 msgid "Flashlight"
 msgstr "Фонарик"
 
-#: shell/src/controller.rs:330 shell/src/ctl_settings.rs:662 shell/src/ctl_settings.rs:662
+#: shell/src/controller.rs:334 shell/src/ctl_settings.rs:662 shell/src/ctl_settings.rs:662
 msgid "Mobile data"
 msgstr "Мобильный интернет"
 
-#: shell/src/controller.rs:333
+#: shell/src/controller.rs:337
 msgid "Auto-rotate"
 msgstr "Автоповорот"
 
-#: shell/src/controller.rs:336 shell/src/ctl_settings.rs:663
+#: shell/src/controller.rs:340 shell/src/ctl_settings.rs:663
 msgid "Airplane mode"
 msgstr "Режим полёта"
 
-#: shell/src/controller.rs:337
+#: shell/src/controller.rs:341
 msgid "Hotspot"
 msgstr "Точка доступа"
 
-#: shell/src/controller.rs:339
+#: shell/src/controller.rs:343
 msgid "Android"
 msgstr "Android"
 
-#: shell/src/controller.rs:342
+#: shell/src/controller.rs:346
 msgid "Record screen"
 msgstr ""
 
@@ -4538,19 +4638,19 @@ msgstr ""
 msgid "Browser"
 msgstr "Браузер"
 
-#: shell/src/controller.rs:148
+#: shell/src/controller.rs:149
 msgid "Calculator"
 msgstr "Калькулятор"
 
-#: shell/src/controller.rs:159
+#: shell/src/controller.rs:160
 msgid "Maps"
 msgstr "Карты"
 
-#: shell/src/controller.rs:161
+#: shell/src/controller.rs:162
 msgid "Pipe"
 msgstr ""
 
-#: shell/src/controller.rs:162
+#: shell/src/controller.rs:163
 msgid "Remote"
 msgstr "Пульт"
 
@@ -4822,7 +4922,7 @@ msgstr "Не больше 3 приложений: сначала уберите 
 msgid "Detox on. To leave, hold the button at the bottom"
 msgstr "Детокс включён. Чтобы выйти, держите кнопку внизу"
 
-#: shell/src/ctl_files.rs:752
+#: shell/src/ctl_files.rs:754
 msgid "That name can't be used"
 msgstr "Такое имя не подойдёт"
 
@@ -4865,6 +4965,42 @@ msgstr "Звук недоступен"
 #: shell/src/ctl_novagram.rs:211
 msgid "The microphone could not start"
 msgstr "Микрофон не запустился"
+
+#: shell/src/ctl_photos.rs:666 shell/src/ctl_settings.rs:965
+msgid "Size"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:670
+msgid "Length"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:673
+msgid "Pixels"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:678
+msgid "Folder"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:723
+msgid "%1 could not be deleted"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:724
+msgid "Deleted"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:725
+msgid "%1 deleted"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:840
+msgid "Couldn't save the photo"
+msgstr ""
+
+#: shell/src/ctl_photos.rs:861
+msgid "Saved as a copy"
+msgstr ""
 
 #: shell/src/ctl_pipe.rs:168
 msgid "Choose the file with your channels"
@@ -5430,10 +5566,6 @@ msgstr "Позволяет разработчику Cheip OS подключит�
 msgid "Show"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:965
-msgid "Size"
-msgstr ""
-
 #: shell/src/ctl_settings.rs:967
 msgid "Layout"
 msgstr ""
@@ -5614,7 +5746,11 @@ msgstr "Телефон Cheip"
 msgid "Security & privacy"
 msgstr "Защита и личные данные"
 
-#: shell/src/ctl_share.rs:101
+#: shell/src/ctl_share.rs:29
+msgid "%1 items"
+msgstr ""
+
+#: shell/src/ctl_share.rs:128
 msgid "This app did not take it. The text is copied: paste it there"
 msgstr "Приложение это не приняло. Текст скопирован: вставьте его там"
 
@@ -5678,11 +5814,11 @@ msgstr "Нет связи со службой погоды. Показываю �
 msgid "No GPS signal yet. Try outside or near a window, then tap again"
 msgstr "Сигнала GPS пока нет. Попробуйте на улице или у окна и нажмите снова"
 
-#: shell/src/lib.rs:161
+#: shell/src/lib.rs:164
 msgid "Sesto Calende"
 msgstr "Сесто-Календе"
 
-#: shell/src/lib.rs:162
+#: shell/src/lib.rs:165
 msgid "Mostly sunny"
 msgstr "В основном солнечно"
 
