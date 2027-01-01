@@ -207,6 +207,7 @@ pub fn start(ui: &AppWindow) {
         Some(ui) => crate::ctl_tiles::steady(&ui, kind, slot, x, y),
         None => y,
     });
+    #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_touch_hook(touch_hook);
     g.on_wl_touch(|kind, slot, x, y| {
         if kind == 2 {
