@@ -3,6 +3,8 @@ import { Ps2App, Ps2Menu } from "ps2.slint";
 import { RetroApp } from "retro.slint";
 import { Retro, RetroGame } from "retrodata.slint";
 export { Retro, RetroGame } from "retrodata.slint";
+import { RecorderApp, TasksApp, SysMonApp, Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
+export { Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
 import { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 export { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 import { Theme } from "theme.slint";
@@ -454,6 +456,9 @@ export component AppWindow inherits Window {
             if Shell.app-id == "tower": TowerApp { }
             if Shell.app-id == "linux.armsx2-cheip" && !Shell.wl-app: Ps2App { }
             if (Shell.app-id == "linux.retroarch" || Shell.app-id == "linux.own.com.libretro.RetroArch") && !Shell.wl-app: RetroApp { }
+            if Shell.app-id == "recorder": RecorderApp { }
+            if Shell.app-id == "tasks": TasksApp { }
+            if Shell.app-id == "sysmon": SysMonApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }

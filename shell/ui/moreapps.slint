@@ -1,0 +1,309 @@
+// Three native phone-first apps for Cheip OS:
+//   - Voice Recorder (~/Music/Recordings/*.wav via arecord/aplay)
+//   - Tasks / To-Do (~/.local/share/cheip/tasks.txt)
+//   - System Monitor (live CPU, GPU, thermals, RAM/ZRAM, battery, USB-C role)
+import { Theme } from "theme.slint";
+import { StatusBar, PillButton, Icons, Icon, EmptyState, Field } from "components.slint";
+
+export struct RecItem {
+    idx: int,
+    name: string,
+    meta: string,
+    playing: bool,
+}
+
+export global Rec {
+    in-out property <[RecItem]> items;
+    in-out property <bool> recording: false;
+    in-out property <string> timer: "00:00";
+    in-out property <string> status: "";
+    callback toggle-record();
+    callback toggle-play(int);
+    callback remove(int);
+    callback refresh();
+}
+
+export struct TaskItem {
+    idx: int,
+    text: string,
+    done: bool,
+}
+
+export global Tasks {
+    in-out property <[TaskItem]> items;
+    in-out property <string> draft: "";
+    in-out property <int> pending: 0;
+    in-out property <int> done-count: 0;
+    callback add(string);
+    callback toggle(int);
+    callback remove(int);
+    callback clear-done();
+}
+
+export struct MonRow {
+    label: string,
+    value: string,
+    sub: string,
+}
+
+export global SysMon {
+    in-out property <string> bat-main: "";
+    in-out property <string> bat-sub: "";
+    in-out property <string> cpu-main: "";
+    in-out property <string> cpu-sub: "";
+    in-out property <string> gpu-main: "";
+    in-out property <string> gpu-sub: "";
+    in-out property <string> mem-main: "";
+    in-out property <string> mem-sub: "";
+    in-out property <string> usb-main: "";
+    in-out property <string> usb-sub: "";
+    in-out property <string> therm-line: "";
+    in-out property <string> kernel: "";
+    callback refresh();
+}
+
+component AppTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> trailing: "";
+    padding-left: 20px; padding-right: 20px; padding-top: 8px; padding-bottom: 6px;
+    Text {
+        text: root.title;
+        color: Theme.on-surface;
+        font-family: Theme.display;
+        font-size: 28px;
+        font-weight: 500;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.trailing;
+        color: Theme.on-surface-variant;
+        font-family: Theme.body;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+}
+
+component MonCard inherits Rectangle {
+    in property <string> icon;
+    in property <string> heading;
+    in property <string> main;
+    in property <string> sub;
+    border-radius: 16px;
+    background: Theme.container;
+    height: 78px;
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 16px; spacing: 14px;
+        Rectangle {
+            width: 42px; height: 42px; y: 18px;
+            border-radius: 12px;
+            background: Theme.primary-container;
+            Icon { d: root.icon; size: 22px; tint: Theme.on-primary-container; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; alignment: center; spacing: 2px;
+            Text { text: root.heading; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; font-weight: 500; }
+            Text { text: root.main; color: Theme.on-surface; font-family: Theme.display; font-size: 17px; font-weight: 600; overflow: elide; }
+            Text { text: root.sub; visible: self.text != ""; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+        }
+    }
+}
+
+export component RecorderApp inherits Rectangle {
+    background: Theme.surface;
+    VerticalLayout {
+        StatusBar { height: 32px; }
+        AppTitle { title: @tr("Recorder"); trailing: Rec.items.length > 0 ? "\{Rec.items.length}" : ""; }
+        // Big record button card
+        Rectangle {
+            height: 176px;
+            VerticalLayout {
+                alignment: center; spacing: 12px;
+                Text {
+                    text: Rec.timer;
+                    color: Rec.recording ? Theme.error : Theme.on-surface;
+                    font-family: Theme.display;
+                    font-size: 40px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 76px; height: 76px; border-radius: 38px;
+                        background: rec-ta.pressed ? Theme.error-container : Rec.recording ? Theme.error : Theme.primary;
+                        Icon {
+                            d: Rec.recording ? Icons.stop-f : Icons.mic-f;
+                            size: 34px;
+                            tint: Rec.recording ? Theme.on-error : Theme.on-primary;
+                        }
+                        rec-ta := TouchArea { clicked => { Rec.toggle-record(); } }
+                    }
+                }
+                Text {
+                    text: Rec.status != "" ? Rec.status : (Rec.recording ? @tr("Recording… tap to stop") : @tr("Tap to record"));
+                    color: Theme.on-surface-variant;
+                    font-family: Theme.body;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        if Rec.items.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.mic;
+            title: @tr("No recordings yet");
+            hint: @tr("Saved to ~/Music/Recordings.");
+        }
+        if Rec.items.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: rec-list.preferred-height + 24px;
+            rec-list := VerticalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                for it[i] in Rec.items: Rectangle {
+                    height: 64px; border-radius: 14px;
+                    background: play-ta.pressed ? Theme.container-highest : Theme.container;
+                    HorizontalLayout {
+                        padding-left: 14px; padding-right: 8px; spacing: 12px;
+                        Icon { y: 20px; d: it.playing ? Icons.stop-f : Icons.play-f; size: 24px; tint: it.playing ? Theme.error : Theme.primary; }
+                        VerticalLayout {
+                            horizontal-stretch: 1; alignment: center; spacing: 2px;
+                            Text { text: it.name; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500; overflow: elide; }
+                            Text { text: it.meta; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+                        }
+                        Rectangle {
+                            width: 44px; height: 44px; y: 10px; border-radius: 22px;
+                            background: del-ta.pressed ? Theme.error-container : transparent;
+                            Icon { d: Icons.trash; size: 20px; tint: Theme.on-surface-variant; }
+                            del-ta := TouchArea { clicked => { Rec.remove(it.idx); } }
+                        }
+                    }
+                    play-ta := TouchArea {
+                        x: 0; y: 0; width: parent.width - 56px; height: parent.height;
+                        clicked => { Rec.toggle-play(it.idx); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component TasksApp inherits Rectangle {
+    background: Theme.surface;
+    VerticalLayout {
+        StatusBar { height: 32px; }
+        AppTitle {
+            title: @tr("Tasks");
+            trailing: Tasks.pending > 0 ? "\{Tasks.pending} left" : "";
+        }
+        HorizontalLayout {
+            padding-left: 16px; padding-right: 16px; padding-bottom: 12px; spacing: 8px;
+            Field {
+                horizontal-stretch: 1;
+                placeholder: @tr("Add a task…");
+                text <=> Tasks.draft;
+                accepted(t) => { Tasks.add(t); }
+            }
+            Rectangle {
+                width: 52px; height: 52px; border-radius: 16px;
+                background: add-ta.pressed ? Theme.primary-container : Theme.primary;
+                Icon { d: Icons.plus; size: 26px; tint: Theme.on-primary; }
+                add-ta := TouchArea { clicked => { Tasks.add(Tasks.draft); } }
+            }
+        }
+        if Tasks.items.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.check;
+            title: @tr("All clear");
+            hint: @tr("Type a task above and tap + to save it.");
+        }
+        if Tasks.items.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: task-list.preferred-height + 24px;
+            task-list := VerticalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                for t[i] in Tasks.items: Rectangle {
+                    height: 58px; border-radius: 14px;
+                    background: chk-ta.pressed ? Theme.container-highest : Theme.container;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 6px; spacing: 12px;
+                        Rectangle {
+                            width: 26px; height: 26px; y: 16px; border-radius: 13px;
+                            border-width: t.done ? 0px : 2px;
+                            border-color: Theme.outline;
+                            background: t.done ? Theme.primary : transparent;
+                            if t.done: Icon { d: Icons.check; size: 18px; tint: Theme.on-primary; }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: t.text;
+                            color: t.done ? Theme.on-surface-variant : Theme.on-surface;
+                            opacity: t.done ? 0.65 : 1.0;
+                            font-family: Theme.body;
+                            font-size: 16px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            width: 44px; height: 44px; y: 7px; border-radius: 22px;
+                            background: rm-ta.pressed ? Theme.error-container : transparent;
+                            Icon { d: Icons.trash; size: 19px; tint: Theme.on-surface-variant; }
+                            rm-ta := TouchArea { clicked => { Tasks.remove(t.idx); } }
+                        }
+                    }
+                    chk-ta := TouchArea {
+                        x: 0; y: 0; width: parent.width - 52px; height: parent.height;
+                        clicked => { Tasks.toggle(t.idx); }
+                    }
+                }
+            }
+        }
+        if Tasks.done-count > 0: HorizontalLayout {
+            padding: 16px; alignment: end;
+            PillButton {
+                label: @tr("Clear completed");
+                icon: Icons.trash;
+                clicked => { Tasks.clear-done(); }
+            }
+        }
+    }
+}
+
+export component SysMonApp inherits Rectangle {
+    background: Theme.surface;
+    VerticalLayout {
+        StatusBar { height: 32px; }
+        AppTitle { title: @tr("System Monitor"); trailing: SysMon.kernel; }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: mon-list.preferred-height + 24px;
+            mon-list := VerticalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 10px;
+                MonCard { icon: Icons.bolt-f; heading: @tr("Battery"); main: SysMon.bat-main; sub: SysMon.bat-sub; }
+                MonCard { icon: Icons.chip-f; heading: @tr("CPU"); main: SysMon.cpu-main; sub: SysMon.cpu-sub; }
+                MonCard { icon: Icons.bolt; heading: @tr("GPU"); main: SysMon.gpu-main; sub: SysMon.gpu-sub; }
+                MonCard { icon: Icons.chip; heading: @tr("Memory & ZRAM"); main: SysMon.mem-main; sub: SysMon.mem-sub; }
+                MonCard { icon: Icons.tune; heading: @tr("USB-C Role"); main: SysMon.usb-main; sub: SysMon.usb-sub; }
+                if SysMon.therm-line != "": Rectangle {
+                    border-radius: 14px; background: Theme.container;
+                    height: 52px;
+                    Text {
+                        x: 16px; width: parent.width - 32px; height: parent.height;
+                        text: SysMon.therm-line;
+                        color: Theme.on-surface-variant;
+                        font-family: Theme.body; font-size: 13px;
+                        vertical-alignment: center; overflow: elide;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding: 16px; alignment: center;
+            PillButton {
+                label: @tr("Refresh");
+                icon: Icons.refresh;
+                clicked => { SysMon.refresh(); }
+            }
+        }
+    }
+}

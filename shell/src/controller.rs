@@ -161,6 +161,9 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 24] = [
     ("code", "Code", false),
     ("pipe", "Pipe", false),
     ("remote", "Remote", false),
+    ("recorder", "Recorder", false),
+    ("tasks", "Tasks", false),
+    ("sysmon", "System Monitor", false),
 ];
 
 /// Apps for hardware not every device has: they exist only where the device
@@ -290,6 +293,9 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "radio" => i.get_app_radio(),
         "mail" => i.get_app_mail(),
         "remote" => i.get_app_remote(),
+        "recorder" => i.get_mic_f(),
+        "tasks" => i.get_check_f(),
+        "sysmon" => i.get_chip_f(),
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
@@ -3552,6 +3558,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         #[cfg(feature = "native")]
         crate::ctl_ps2::wire(ui);
         crate::ctl_retro::wire(ui);
+        crate::ctl_moreapps::wire(ui);
         ui.global::<Kbd>().on_click(move || {
             if let Some(ui) = w.upgrade() {
                 if ui.global::<Sys>().get_kbd_vibrate() {
