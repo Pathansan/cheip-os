@@ -345,7 +345,7 @@ export component TilesHome inherits Rectangle {
     property <length> seen-y;
     property <length> seen-list-y;
     property <bool> live: root.shown && !Theme.lite && !root.editing && !Tiles.list-open && !root.side
-        && !touch.pressed && !root.scrolling && root.turns < 14 && !Shell.screen-off && !Shell.going-dark;
+        && !touch.pressed && !root.scrolling && root.turns < 14 && !Shell.screen-off;
     Timer {
         interval: 7s; running: root.live;
         triggered => {

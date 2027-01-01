@@ -201,13 +201,13 @@ export component AppWindow inherits Window {
         width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
         shown: Shell.screen == ScreenId.home && !Shell.app-open;
         app-closing: host.t > 0.02;
-        visible: root.home-seen;
+        visible: rotwrap.home-seen;
         cache-rendering-hint: root.controls-moving && !host.moving;
     }
     if Tiles.on: TilesHome {
         width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
         shown: Shell.screen == ScreenId.home && !Shell.app-open;
-        visible: root.home-seen;
+        visible: rotwrap.home-seen;
         cache-rendering-hint: root.controls-moving && !host.moving;
     }
     // Detox on: the quiet home takes the home's place (apps still open over it)
