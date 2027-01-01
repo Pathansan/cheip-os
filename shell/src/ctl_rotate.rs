@@ -68,7 +68,10 @@ fn standard_matrix(dir: &std::path::Path) -> Option<std::path::PathBuf> {
 /// other way, as on the Lumia 735
 fn chip(dir: &std::path::Path) -> ([[f32; 3]; 3], bool) {
     let m = mount_matrix(dir);
-    (m, standard_matrix(dir).is_some() && m != IDENTITY)
+    // Trust identity mount-matrix when explicitly given by the device tree
+    // (e.g. Lumia 950 XL cityman-imu uses the phone's own axes)
+    let given = dir.join("of_node/mount-matrix").exists() || dir.join("device/of_node/mount-matrix").exists();
+    (m, standard_matrix(dir).is_some() && (given || m != IDENTITY))
 }
 
 /// How far the phone leans from level, in degrees (0 = upright or exactly
