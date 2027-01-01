@@ -11,7 +11,7 @@ component ConsoleChip inherits Rectangle {
     height: 36px;
     width: txt.preferred-width + 28px;
     border-radius: 18px;
-    background: root.selected ? Theme.primary-container : Theme.surface-container;
+    background: root.selected ? Theme.primary-container : Theme.container;
     txt := Text {
         text: root.label;
         color: root.selected ? Theme.on-primary-container : Theme.on-surface-variant;
@@ -83,7 +83,7 @@ export component RetroApp inherits Rectangle {
                 for g[i] in Retro.games: Rectangle {
                     height: 68px;
                     border-radius: 16px;
-                    background: ta.pressed ? Theme.surface-container-highest : Theme.surface-container;
+                    background: ta.pressed ? Theme.container-highest : Theme.container;
                     HorizontalLayout {
                         padding-left: 12px; padding-right: 14px; spacing: 14px; alignment: start;
                         Rectangle {
