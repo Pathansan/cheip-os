@@ -3551,6 +3551,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         crate::gamepad::wire(ui);
         #[cfg(feature = "native")]
         crate::ctl_ps2::wire(ui);
+        crate::ctl_retro::wire(ui);
         ui.global::<Kbd>().on_click(move || {
             if let Some(ui) = w.upgrade() {
                 if ui.global::<Sys>().get_kbd_vibrate() {

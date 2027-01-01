@@ -1,5 +1,8 @@
 import { GamePad, PadSwitch } from "gamepad.slint";
 import { Ps2App, Ps2Menu } from "ps2.slint";
+import { RetroApp } from "retro.slint";
+import { Retro, RetroGame } from "retrodata.slint";
+export { Retro, RetroGame } from "retrodata.slint";
 import { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 export { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 import { Theme } from "theme.slint";
@@ -450,6 +453,7 @@ export component AppWindow inherits Window {
             if Shell.app-id == "2048": TwentyApp { }
             if Shell.app-id == "tower": TowerApp { }
             if Shell.app-id == "linux.armsx2-cheip" && !Shell.wl-app: Ps2App { }
+            if (Shell.app-id == "linux.retroarch" || Shell.app-id == "linux.own.com.libretro.RetroArch") && !Shell.wl-app: RetroApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }

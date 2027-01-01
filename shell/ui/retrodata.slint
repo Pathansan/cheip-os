@@ -1,0 +1,18 @@
+export struct RetroGame {
+    idx: int,
+    title: string,
+    console: string,
+    letter: string,
+}
+
+export global Retro {
+    in-out property <[RetroGame]> games;
+    in-out property <int> filter: 0;
+    in-out property <int> count: 0;
+    in-out property <bool> scanning: false;
+    in-out property <bool> playing: false;
+    callback filter-changed(int);
+    callback play(int);
+    callback refresh();
+    callback open-settings();
+}

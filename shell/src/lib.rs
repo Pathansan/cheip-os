@@ -108,6 +108,8 @@ pub mod games;
 pub mod gamepad;
 #[cfg(feature = "native")]
 pub mod ctl_ps2;
+pub mod ctl_retro;
+pub mod retro;
 #[cfg(feature = "native")]
 pub mod ps2_lib;
 #[cfg(feature = "native")]

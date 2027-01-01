@@ -916,7 +916,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
             }
             if was_shown {
                 g.set_wl_has_frame(false);
-                if g.get_app_open() && !crate::controller::ui_handle().is_some_and(|ui| crate::ctl_ps2::ended(&ui)) {
+                if g.get_app_open() && !crate::controller::ui_handle().is_some_and(|ui| crate::ctl_ps2::ended(&ui) || crate::ctl_retro::ended(&ui)) {
                     g.invoke_close_app();
                 }
             }
@@ -1178,7 +1178,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
 fn open_one(ui: &AppWindow, app: &str, android: bool) {
     let g = ui.global::<Shell>();
     // PlayStation 2: its games first, the emulator when one is chosen
-    if crate::ctl_ps2::takes(ui, app) {
+    if crate::ctl_ps2::takes(ui, app) || crate::ctl_retro::takes(ui, app) {
         return;
     }
     if app == "browser" {
@@ -1265,7 +1265,7 @@ fn open_one(ui: &AppWindow, app: &str, android: bool) {
                 return;
             }
             match &linux {
-                Some(argv) => spawn_app(app, &argv[0], &[&argv[1..], &crate::ctl_ps2::args(app)].concat(), &socket),
+                Some(argv) => spawn_app(app, &argv[0], &[&argv[1..], &crate::ctl_ps2::args(app), &crate::ctl_retro::args(app)].concat(), &socket),
                 None => spawn_app(app, prog, &[], &socket),
             }
         }
