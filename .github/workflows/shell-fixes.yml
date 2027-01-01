@@ -1,0 +1,145 @@
+name: Shell fixes (aarch64 build, tests, pictures)
+
+# The shell for the owner's Lumia 950 XL, built as in port-images.yml.
+# Artifacts only: nothing is released.
+on:
+  push:
+    branches: [shell-fixes, align/upstream-main, "feature/**", "merge/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shell-fixes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  aarch64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CHEIP_ARCH: aarch64
+      CHEIP_FEATURES: device
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+      - name: Alpine edge aarch64 sysroot
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-u2404
+          workspaces: shell
+          shared-key: aarch64-release
+      - name: Build
+        run: |
+          sh scripts/cross-shell.sh sysroot cheip-shell-aarch64.syms
+          llvm-strip -o cheip-shell-aarch64 cheip-shell-aarch64.syms
+          sha256sum cheip-shell-aarch64 cheip-shell-aarch64.syms
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheip-shell-aarch64
+          path: |
+            cheip-shell-aarch64
+            cheip-shell-aarch64.syms
+          retention-days: 7
+
+  x86:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [test, pictures]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: GStreamer, FFmpeg and MuPDF
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav fonts-noto-color-emoji ffmpeg mupdf-tools libfontconfig1-dev libxkbcommon-dev libudev-dev libinput-dev libgbm-dev libdrm-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 20
+          done
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shell
+          prefix-key: shell-fixes-${{ matrix.what }}
+      # Data use per app: the helper and its counter on a real kernel, read by
+      # the test the_kernel_counts
+      - name: Counters in the kernel
+        if: matrix.what == 'test'
+        run: |
+          sudo install -Dm755 system/cheip-helper /usr/libexec/cheip/cheip-helper
+          sudo install -Dm755 system/cheip-netcount /usr/libexec/cheip/cheip-netcount
+          sudo install -Dm755 /usr/bin/sleep /usr/bin/cheip-shell
+          /usr/bin/cheip-shell 60 & P=$!
+          H="sudo env DOAS_USER=$(id -un) /usr/libexec/cheip/cheip-helper usage on"
+          if $H $$; then echo "took another program"; exit 1; fi
+          if $H 1x; then echo "took a wrong number"; exit 1; fi
+          if sudo env DOAS_USER=root /usr/libexec/cheip/cheip-helper usage on $P; then echo "took another user's"; exit 1; fi
+          sleep 1
+          $H $P
+          $H $P
+          grep -x "0::/cheip/shell" /proc/$P/cgroup
+          mkdir /sys/fs/cgroup/cheip/app-test
+          # as the shell does it: started from its group
+          sudo sh -c "echo $$ > /sys/fs/cgroup/cheip/shell/cgroup.procs"
+          CHEIP_GROUP=/sys/fs/cgroup/cheip/app-test/cgroup.procs sh -c 'echo 0 > "$CHEIP_GROUP" && exec curl -fsS -o /dev/null https://codeload.github.com/slint-ui/slint/tar.gz/refs/tags/v0.1.0'
+          ls -l /run/cheip-bpf/bytes
+          echo CHEIP_NETCOUNT_TEST=1 >> "$GITHUB_ENV"
+      - name: Tests
+        if: matrix.what == 'test'
+        working-directory: shell
+        run: cargo test --no-default-features --features screens --lib
+      # every picture is also drawn as the phone draws it, in strips, and compared
+      - name: Pictures
+        if: matrix.what == 'pictures'
+        working-directory: shell
+        run: |
+          cargo build --no-default-features --features screens --bin cheip-screens
+          B=target/debug/cheip-screens
+          r=0
+          run() { d=$1; shift; env "$@" HOME="$RUNNER_TEMP/$d" TMPDIR="$RUNNER_TEMP/tmp-$d" $B "../pictures/$d" > "../pictures/$d.log" 2>&1 || { r=1; echo "::error::$d"; tail -5 "../pictures/$d.log"; }; }
+          mkdir -p ../pictures
+          for d in all apps switcher preview chrome settings settings-wide apps-wide contacts contacts-wide pipe pipe-wide; do mkdir -p "$RUNNER_TEMP/$d" "$RUNNER_TEMP/tmp-$d"; done
+          run apps CHEIP_APPS=1
+          run switcher CHEIP_SWTEST=1
+          run all X=1
+          run preview CHEIP_PREVIEW=1
+          run chrome CHEIP_CHROME=1
+          run settings CHEIP_ONLY=settings
+          run settings-wide CHEIP_ONLY=settings CHEIP_W=1280 CHEIP_H=720
+          run apps-wide CHEIP_APPS=1 CHEIP_W=1280 CHEIP_H=720
+          run contacts CHEIP_ONLY=contacts
+          run contacts-wide CHEIP_ONLY=contacts CHEIP_W=1280 CHEIP_H=720
+          run gamepad CHEIP_ONLY=gamepad
+          run ps2 CHEIP_ONLY=ps2
+          run ps2-wide CHEIP_ONLY=ps2 CHEIP_W=1280 CHEIP_H=720
+          run gamepad-wide CHEIP_ONLY=gamepad CHEIP_W=1280 CHEIP_H=720
+          run photos CHEIP_ONLY=photos
+          run photos-wide CHEIP_ONLY=photos CHEIP_W=1280 CHEIP_H=720
+          run tiles CHEIP_ONLY=tiles
+          run tiles-wide CHEIP_ONLY=tiles CHEIP_W=1280 CHEIP_H=720
+          run pipe CHEIP_ONLY=pipe
+          run pipe-wide CHEIP_ONLY=pipe CHEIP_W=1280 CHEIP_H=720
+          ls ../pictures/*/ | wc -l
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.what == 'pictures'
+        with:
+          name: pictures
+          path: pictures/
+          retention-days: 7
