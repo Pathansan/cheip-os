@@ -70,7 +70,7 @@ pub use display::{frame_rate, hold_full_rate, note_input, panel_refresh_hz, set_
 #[cfg(target_os = "linux")]
 pub use drmoutput::set_display_power;
 #[cfg(target_os = "linux")]
-pub use calloop_backend::{set_clipboard_hook, set_kb_top, set_touch_hook};
+pub use calloop_backend::{set_clipboard_hook, set_kb_top, set_steady_hook, set_touch_hook};
 
 #[cfg(target_os = "linux")]
 mod renderer {

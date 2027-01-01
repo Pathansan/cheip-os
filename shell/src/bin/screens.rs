@@ -2778,6 +2778,7 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     // Fingers as the phone reports them. A flick shorter than the 100 ms the
     // toolkit holds a press back, and a slow one: both scroll, none opens
     let finger = |phase: i_slint_core::input::TouchPhase, x: f32, y: f32| {
+        let y = ctl_tiles::steady(ui, (phase != i_slint_core::input::TouchPhase::Started) as i32, 0, x, y);
         window.dispatch_event(WindowEvent::internal(i_slint_core::platform::InternalEvent::Touch {
             id: 0,
             position: i_slint_core::lengths::LogicalPoint::new(x, y),
@@ -2848,6 +2849,23 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
         assert!(!tiles.get_list_open(), "a swipe of {} ms does not close the list", steps * 16);
         assert!(!shell.get_app_open());
     }
+    // a thumb draws no straight line: as far up or down as three fifths of the
+    // way aside, quick and slow, there and back
+    for (slant, steps) in [(0.3f32, 3u32), (-0.3, 9), (0.6, 4), (-0.6, 5), (0.6, 14), (-0.6, 20)] {
+        flick(ctx, (w * 0.85, h * 0.5), (-w * 0.5, w * 0.5 * slant), steps);
+        ctx.advance(900);
+        assert!(tiles.get_list_open(), "a swipe of {} ms, slant {slant}, does not open the list", steps * 16);
+        flick(ctx, (w * 0.25, h * 0.5), (w * 0.5, w * 0.5 * slant), steps);
+        ctx.advance(900);
+        assert!(!tiles.get_list_open(), "a swipe of {} ms, slant {slant}, does not close the list", steps * 16);
+        assert!(!shell.get_app_open(), "a slanted swipe opens an app");
+    }
+    // more down than aside is scrolling still
+    let from = tiles.get_scrolled();
+    flick(ctx, (w * 0.4, h * 0.7), (w * 0.2, -h * 0.35), 8);
+    ctx.advance(48);
+    assert!(tiles.get_scrolled() > from + 40.0 && !tiles.get_list_open(), "a slanted flick does not scroll");
+    ctx.advance(2500);
     // and a tap still opens, away from the app's sign too: the corner of a tile
     for _ in 0..4 {
         flick(ctx, (w * 0.5, h * 0.3), (0.0, h * 0.6), 4);

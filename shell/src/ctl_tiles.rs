@@ -414,6 +414,65 @@ fn recent_photos() -> Vec<slint::SharedPixelBuffer<slint::Rgb8Pixel>> {
         .collect()
 }
 
+/// Where a finger came down on the tiles, and what it turned out to be:
+/// None not known yet, true a swipe sideways, false anything else
+#[derive(Clone, Copy)]
+struct Finger {
+    slot: i32,
+    x: f32,
+    y: f32,
+    aside: Option<bool>,
+}
+
+thread_local! {
+    static FINGER: std::cell::Cell<Option<Finger>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sideways or not, once the finger went far enough to tell. A thumb draws an
+/// arc: a third off the straight line is still a swipe
+fn aside(dx: f32, dy: f32) -> Option<bool> {
+    (dx.abs().max(dy.abs()) >= 12.0).then(|| dx.abs() > 1.3 * dy.abs())
+}
+
+/// The height the page is told for a finger (kind 0 down, 1 move). The page of
+/// tiles scrolls, and a scrolling page takes every finger that went 8 px up or
+/// down: only a swipe as straight as a ruler got to the list of all apps.
+/// Between the tiles and the list a swipe sideways keeps the height it began at
+pub fn steady(ui: &AppWindow, kind: i32, slot: i32, x: f32, y: f32) -> f32 {
+    let g = ui.global::<Shell>();
+    if kind == 0 {
+        // the first finger only: Slint hears no other
+        if FINGER.get().is_none_or(|f| f.slot == slot) {
+            let here = ui.global::<Tiles>().get_on() && g.get_screen() == crate::ScreenId::Home && !g.get_app_open() && !g.get_controls_open() && !g.get_edit_mode();
+            FINGER.set(here.then_some(Finger { slot, x, y, aside: None }));
+        }
+        return y;
+    }
+    let Some(mut f) = FINGER.get().filter(|f| f.slot == slot) else { return y };
+    // held long enough: now it moves a tile, in every direction
+    if g.get_edit_mode() {
+        FINGER.set(None);
+        return y;
+    }
+    if f.aside.is_none() {
+        f.aside = aside(x - f.x, y - f.y);
+        FINGER.set(Some(f));
+    }
+    if f.aside == Some(false) { y } else { f.y }
+}
+
+#[cfg(test)]
+mod steady_tests {
+    #[test]
+    fn a_thumb_is_no_ruler() {
+        assert_eq!(super::aside(7.0, 7.0), None);
+        assert_eq!(super::aside(-40.0, 20.0), Some(true));
+        assert_eq!(super::aside(30.0, -20.0), Some(true));
+        assert_eq!(super::aside(15.0, 40.0), Some(false));
+        assert_eq!(super::aside(20.0, 20.0), Some(false));
+    }
+}
+
 /// An app is about to open: from a tile (or the list of apps beside them) it
 /// comes the tiles' way, from anywhere else as always
 pub fn opening(ui: &AppWindow) {

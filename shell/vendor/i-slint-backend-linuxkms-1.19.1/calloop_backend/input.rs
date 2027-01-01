@@ -411,6 +411,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                                 set_touch_pos(&mut self.last_touch_positions, slot, pos);
                                 continue;
                             }
+                            steady_hook(0, slot, tx, ty);
                             note_kb_dismiss_down(&mut self.kb_dismiss, window, pos);
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
@@ -482,7 +483,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             finish_kb_dismiss(&mut self.kb_dismiss, window);
                         } else {
                             let (tx, ty) = rot.screen_to_window(px, py, pw, ph);
-                            let pos = LogicalPosition::new(tx, ty);
+                            let pos = LogicalPosition::new(tx, steady_hook(1, slot, tx, ty));
                             touch_hook(1, slot, tx, ty, touch_motion_event.time());
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
                             if self.kept & bit != 0 {
@@ -711,6 +712,19 @@ pub fn set_touch_hook(f: fn(i32, i32, f32, f32, u32) -> bool) {
 
 fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) -> bool {
     TOUCH_HOOK.get().is_some_and(|f| f(kind, slot, x, y, time))
+}
+
+/// Cheip OS: the height Slint is told for a finger (kind 0 down, 1 move). A
+/// scrolling page takes every finger that went 8 px up or down, however far it
+/// went sideways: the shell takes the drift out of a swipe where one counts
+static STEADY_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32) -> f32> = std::sync::OnceLock::new();
+
+pub fn set_steady_hook(f: fn(i32, i32, f32, f32) -> f32) {
+    let _ = STEADY_HOOK.set(f);
+}
+
+fn steady_hook(kind: i32, slot: i32, x: f32, y: f32) -> f32 {
+    STEADY_HOOK.get().map_or(y, |f| f(kind, slot, x, y))
 }
 
 /// Cheip OS: logical Y coordinate of the top edge of the on-screen keyboard

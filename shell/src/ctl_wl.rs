@@ -513,6 +513,11 @@ pub fn start(ui: &AppWindow) {
     prewarm_android();
     let g = ui.global::<Shell>();
     #[cfg(feature = "device")]
+    i_slint_backend_linuxkms::set_steady_hook(|kind, slot, x, y| match crate::controller::ui_handle() {
+        Some(ui) => crate::ctl_tiles::steady(&ui, kind, slot, x, y),
+        None => y,
+    });
+    #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_touch_hook(|kind, slot, x, y, time| {
         if kind != 3 && crate::gamepad::touch(kind, slot, x, y) {
             return true;
