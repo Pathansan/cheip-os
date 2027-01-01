@@ -1014,7 +1014,7 @@ pub fn wire(ui: &AppWindow, live: bool) {
         let mut s = st.borrow_mut();
         crate::ctl_files::open_video(&ui, &mut s, &p);
     }));
-    g.on_share(on!(|ui| { crate::ctl_share::share_files(&ui, &chosen()); }));
+    g.on_share(on!(|ui| { crate::ctl_share::share_files(&ui, chosen()); }));
     g.on_info(on!(|ui| {
         let Some(s) = ph(|p| p.view.and_then(|i| p.shot(i)).cloned()) else { return };
         let g = ui.global::<PhotosG>();
