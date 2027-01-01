@@ -380,6 +380,14 @@ RACFG
 			*) echo "uso: linux add|del PKG" >&2; exit 2 ;;
 		esac
 		;;
+	tapwake)
+		# Two taps on the dark screen turn it on: the touch controller looks
+		# for them by itself
+		case "${2:-}" in on) v=1 ;; off) v=0 ;; *) echo "uso: tapwake on|off" >&2; exit 2 ;; esac
+		for f in /sys/bus/rmi4/devices/*/gestures/double_tap; do
+			[ -w "$f" ] && echo "$v" > "$f"
+		done
+		;;
 	bridge)
 		# Cheip Bridge's engine (packaging/bridge): our own packages, each
 		# with the checksum this build was tested with. They are not in the

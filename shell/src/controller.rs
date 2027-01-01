@@ -4390,6 +4390,12 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         // the saved display size, and whether this is a phone or a tablet
         apply_display_size(ui, size);
         ui.global::<Sys>().set_resolution(resolution_now());
+        let tap_wake = s.store.data.prefs.get("tapwake").map(|v| v == "1").unwrap_or(false);
+        ui.global::<Sys>().set_has_tap_wake(sys::has_tap_wake());
+        ui.global::<Sys>().set_tap_wake(tap_wake);
+        if s.live && tap_wake && sys::has_tap_wake() {
+            std::thread::spawn(|| crate::system::helper(&["tapwake", "on"]));
+        }
         let timeout = s.store.data.prefs.get("screen_timeout").and_then(|v| v.parse().ok()).unwrap_or(1);
         ui.global::<Sys>().set_screen_timeout(timeout);
         if s.store.data.prefs.get("noanim").map(|v| v == "1").unwrap_or(false) {

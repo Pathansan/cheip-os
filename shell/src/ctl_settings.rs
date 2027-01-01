@@ -1782,6 +1782,10 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 }
                 toast(&ui, &tr(if on { "Overclock on: the faster steps are on the CPU slider" } else { "Overclock off" }));
             }
+        } else if key == "x:tapwake" {
+            ui.global::<Sys>().set_tap_wake(on);
+            crate::controller::remember("tapwake", if on { "1" } else { "0" }.into());
+            std::thread::spawn(move || crate::system::helper(&["tapwake", if on { "on" } else { "off" }]));
         } else if key == "x:autobright" {
             crate::ctl_bright::set(&ui, on);
         } else if key == "x:autorotate" {

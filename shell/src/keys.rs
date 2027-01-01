@@ -178,7 +178,7 @@ fn mouse_button(kind: u16, code: u16, value: i32) -> Option<Key> {
 
 #[cfg(feature = "native")]
 pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
-    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_CAMERA, KEY_CAMERA_FOCUS, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
+    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_CAMERA, KEY_CAMERA_FOCUS, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_WAKEUP};
     touch_activity();
     let (mut home, mut back) = (false, false);
     for mut dev in enumerate() {
@@ -294,6 +294,7 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     KEY_MENU | KEY_APPSELECT if ev.value == 1 => on_key(Key::Recents),
                     KEY_CAMERA if ev.value == 1 => on_key(Key::Camera),
                     KEY_CAMERA_FOCUS if ev.value == 1 => on_key(Key::CameraFocus),
+                    KEY_WAKEUP if ev.value == 1 => on_key(Key::Wake),
                     _ => {}
                 }
             }
