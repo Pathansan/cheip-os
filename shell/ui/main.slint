@@ -22,8 +22,6 @@ import { RedditApp, UpdatesApp, LanShareApp, ArchivesApp, Reddit, RedditPost, Up
 export { Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
 import { PhotosApp, PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact } from "photos.slint";
 export { PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact } from "photos.slint";
-import { PipeApp, PipeG, PipeRow, PipeComment } from "../../apps/pipe/ui/app.slint";
-export { PipeG, PipeRow, PipeComment } from "../../apps/pipe/ui/app.slint";
 import { WeatherApp } from "weather.slint";
 import { MailApp } from "mail.slint";
 import { RemoteApp } from "remote.slint";
@@ -393,7 +391,6 @@ export component AppWindow inherits Window {
             if Shell.app-id == "localsend": LanShareApp { }
             if Shell.app-id == "archives": ArchivesApp { }
             if Shell.app-id == "photos": PhotosApp { }
-            if Shell.app-id == "pipe": PipeApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }

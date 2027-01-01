@@ -88,10 +88,6 @@ pub mod ctl_tiles;
 pub mod ctl_aod;
 pub mod photos;
 pub mod ctl_photos;
-pub mod ctl_pipe;
-pub mod usage;
-pub mod usage_read;
-pub mod ctl_usage;
 pub mod ctl_clock;
 #[cfg(feature = "native")]
 pub mod ctl_sleep;

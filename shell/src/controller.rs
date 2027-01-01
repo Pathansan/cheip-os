@@ -142,13 +142,12 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 31] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 30] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
     ("camera", "Camera", true),
     ("photos", "Photos", false),
-    ("pipe", "Pipe", false),
     ("files", "Files", false),
     ("calendar", "Calendar", false),
     ("notes", "Notes", false),
@@ -274,7 +273,6 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "browser" => i.get_app_browser(),
         "camera" => i.get_app_camera(),
         "photos" => i.get_app_photos(),
-        "pipe" => i.get_app_pipe(),
         "files" => i.get_app_files(),
         "calendar" => i.get_app_calendar(),
         "notes" => i.get_app_notes(),
@@ -4280,7 +4278,6 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_moreapps::wire(ui);
     crate::ctl_batch1::wire(ui);
     crate::ctl_photos::wire(ui, live);
-    crate::ctl_pipe::wire(ui);
     ui.global::<Sys>().on_try_tick(|| crate::feedback::vibrate(6));
     crate::ctl_appopts::wire(ui, &st);
     crate::ctl_cal::wire(ui, &st);
