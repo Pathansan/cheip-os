@@ -405,7 +405,7 @@ fn recent_photos() -> Vec<slint::SharedPixelBuffer<slint::Rgb8Pixel>> {
         .take(PHOTOS)
         .filter_map(|e| {
             let t = crate::media::thumb_path(&e.path);
-            if !t.exists() && !crate::media::image_thumb(&e.path, &t, crate::media::THUMB) {
+            if !t.exists() && !crate::media::image_thumb(&e.path, &t, 264) {
                 return None;
             }
             let i = image::open(&t).ok()?.to_rgb8();
