@@ -399,6 +399,8 @@ pub struct PowerInfo {
     pub mah: Option<f64>,
     /// average current in mA over the last minutes, positive = draining
     pub ma: Option<f64>,
+    /// battery voltage in V, when reported
+    pub voltage_v: Option<f64>,
     pub capacity_mah: f64,
     pub health: Option<i32>,
     pub cycles: Option<f64>,
@@ -418,6 +420,7 @@ struct SysfsBattery {
     mah: Option<f64>,
     /// current in mA, positive = draining (Linux power_supply reports negative while discharging)
     ma: Option<f64>,
+    voltage_v: Option<f64>,
     capacity_mah: Option<f64>,
     health: Option<i32>,
     cycles: Option<f64>,
@@ -432,12 +435,13 @@ fn battery_sysfs_reading(d: &Path) -> SysfsBattery {
     let capacity_mah = full_ua.or(design_ua).map(|u| u / 1000.0);
     let mah = num("charge_counter").filter(|v| *v >= 0.0).map(|u| u / 1000.0);
     let ma = num("current_now").map(|ua| -ua / 1000.0);
+    let voltage_v = num("voltage_now").filter(|v| *v > 0.0).map(|uv| uv / 1_000_000.0);
     let health = full_ua
         .zip(design_ua)
         .or_else(|| full_uwh.zip(design_uwh))
         .map(|(full, design)| ((full / design) * 100.0).round().clamp(1.0, 100.0) as i32);
     let cycles = num("cycle_count").filter(|c| *c > 0.0);
-    SysfsBattery { mah, ma, capacity_mah, health, cycles }
+    SysfsBattery { mah, ma, voltage_v, capacity_mah, health, cycles }
 }
 
 pub fn power_info() -> PowerInfo {
@@ -459,6 +463,9 @@ pub fn power_info() -> PowerInfo {
         if sysfs.ma.is_none() {
             sysfs.ma = r.ma;
         }
+        if sysfs.voltage_v.is_none() {
+            sysfs.voltage_v = r.voltage_v;
+        }
         if sysfs.capacity_mah.is_none() {
             sysfs.capacity_mah = r.capacity_mah;
         }
@@ -479,6 +486,7 @@ pub fn power_info() -> PowerInfo {
         raw = sysfs.ma;
     }
     info.mah = mah;
+    info.voltage_v = sysfs.voltage_v;
     if let Some(ma) = raw {
         let mut e = POWER_EMA.lock().unwrap_or_else(|e| e.into_inner());
         let now = web_time::Instant::now();
@@ -1928,11 +1936,13 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         fs::write(base.join("current_now"), "-304258\n").unwrap();
+        fs::write(base.join("voltage_now"), "3821541\n").unwrap();
         fs::write(base.join("charge_counter"), "2309108\n").unwrap();
         fs::write(base.join("charge_full_design"), "3340000\n").unwrap();
         let r = battery_sysfs_reading(&base);
         assert_eq!(r.mah, Some(2309.108));
         assert_eq!(r.ma, Some(304.258));
+        assert_eq!(r.voltage_v, Some(3.821541));
         assert_eq!(r.capacity_mah, Some(3340.0));
         assert_eq!(r.health, None);
         assert_eq!(r.cycles, None);

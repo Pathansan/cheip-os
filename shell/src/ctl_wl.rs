@@ -583,7 +583,10 @@ pub fn start(ui: &AppWindow) {
     g.on_wl_split_to(split_to);
     g.on_wl_pair_apps(|first| {
         if let Some(ui) = crate::controller::ui_handle() {
-            ui.global::<Shell>().set_pair_apps(slint::ModelRc::new(slint::VecModel::from(pair_apps(&ui, first.as_str()))));
+            let first_android = crate::controller::catalog().iter().any(|c| c.0 == first.as_str() && c.2);
+            let s = ui.global::<Shell>();
+            s.set_pair_first_android(first_android);
+            s.set_pair_apps(slint::ModelRc::new(slint::VecModel::from(pair_apps(&ui, first.as_str()))));
         }
     });
     g.on_kb_top(|y| {

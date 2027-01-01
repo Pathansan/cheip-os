@@ -1997,8 +1997,14 @@ fn push_power(ui: &AppWindow, hw: &Hw) {
     };
     s.set_bat_time(time.into());
     s.set_bat_current(match p.ma {
-        Some(ma) if ma < -5.0 => format!("Charging at {:.0} mA", -ma),
-        Some(ma) => format!("Using {:.0} mA", ma.max(0.0)),
+        Some(ma) if ma < -5.0 => match p.voltage_v {
+            Some(v) => format!("Charging at {:.0} mA · {:.1} W", -ma, (-ma / 1000.0) * v),
+            None => format!("Charging at {:.0} mA", -ma),
+        },
+        Some(ma) => match p.voltage_v {
+            Some(v) => format!("Using {:.0} mA · {:.1} W", ma.max(0.0), (ma.max(0.0) / 1000.0) * v),
+            None => format!("Using {:.0} mA", ma.max(0.0)),
+        },
         None => String::new(),
     }.into());
     s.set_bat_health(match p.health {

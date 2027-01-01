@@ -2760,12 +2760,17 @@ export component SwitcherScreen inherits Rectangle {
             x: 24px; y: 30px; width: root.width - 48px;
             text: @tr("Choose the second app"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide;
         }
+        if Shell.pair-first-android && Shell.pair-apps.length > 0: Text {
+            x: 24px; y: 60px; width: root.width - 48px; wrap: word-wrap;
+            text: @tr("Only one Android app can run at a time"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
+        }
         if Shell.pair-apps.length == 0: Text {
             x: 24px; y: 72px; width: root.width - 48px; wrap: word-wrap;
             text: @tr("No other app can share the screen with this one"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
         }
         Flickable {
-            x: 12px; y: 74px; width: root.width - 24px; height: choose.panel-h - 74px;
+            property <length> top-y: Shell.pair-first-android ? 88px : 74px;
+            x: 12px; y: self.top-y; width: root.width - 24px; height: choose.panel-h - self.top-y;
             property <int> cols: max(4, floor(self.width / 100px));
             viewport-height: ceil(Shell.pair-apps.length / self.cols) * 100px + root.bottom-pad + 12px;
             for a[i] in Shell.pair-apps: Rectangle {

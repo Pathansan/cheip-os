@@ -355,6 +355,7 @@ export global Shell {
     callback wl-pair(string, string);
     callback wl-pair-apps(string);
     in-out property <[AppEntry]> pair-apps;
+    in-out property <bool> pair-first-android: false;
     in-out property <string> app-id: "";
     // icon of the app being opened, for the splash while its window grows
     in-out property <string> app-glyph: "";
