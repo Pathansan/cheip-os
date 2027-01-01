@@ -142,6 +142,9 @@ export global Sys {
     // Double tap to wake (where touch driver supports it)
     in-out property <bool> tap-wake: false;
     in-out property <bool> has-tap-wake: false;
+    // Screen resolution: 0 = 720p, 1 = 1080p, 2 = 1440p (-1 = fixed)
+    in-out property <int> resolution: -1;
+    callback set-resolution(int);
     callback try-tick();
     // System navigation with the phone's own Home and Back keys (nav_buttons
     // 2): nothing for it on the screen, no gesture bar either. Only where

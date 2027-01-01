@@ -2949,6 +2949,47 @@ pub fn display_size_picked(ui: &AppWindow, i: i32) {
 /// session counts quick starts as crashes and after two drops to the CPU
 /// renderer until a reboot: three size changes left the Lumia at 15 fps
 /// (10/12). This mark tells it the start is not a crash
+const DRAW_WIDTHS: [u32; 3] = [720, 1080, 1440];
+
+fn draw_width_file() -> std::path::PathBuf {
+    display_size_file().with_file_name("draw-width")
+}
+
+/// The resolution in use, where the session offers a choice (a panel of 1440
+/// pixels and a display controller that enlarges); -1 elsewhere
+fn resolution_now() -> i32 {
+    if std::env::var_os("CHEIP_DRAW_CHOICE").is_none() {
+        return -1;
+    }
+    let chosen = std::fs::read_to_string(draw_width_file()).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(1080);
+    DRAW_WIDTHS.iter().position(|w| *w == chosen).unwrap_or(1) as i32
+}
+
+/// Kept for the session, which starts the interface again with it.
+fn resolution_picked(ui: &AppWindow, i: i32) {
+    let i = i.clamp(0, 2);
+    let f = draw_width_file();
+    if let Some(d) = f.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if std::fs::write(&f, DRAW_WIDTHS[i as usize].to_string()).is_err() {
+        return;
+    }
+    ui.global::<Sys>().set_resolution(i);
+    toast(ui, "The screen comes back in a moment with the new size");
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let _ = slint::invoke_from_event_loop(|| {
+            if let Some(st) = shared() {
+                if let Ok(st) = st.try_borrow() {
+                    st.store.save();
+                }
+            }
+            planned_restart();
+        });
+    });
+}
+
 pub fn planned_restart() -> ! {
     let run = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
     let _ = std::fs::write(run.join("gpu-ui-planned"), "1");
@@ -3182,6 +3223,11 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
                 s.store.save();
             }
             display_size_picked(&ui, i);
+        });
+        let w = ui.as_weak();
+        ui.global::<Sys>().on_set_resolution(move |i| {
+            let Some(ui) = w.upgrade() else { return };
+            resolution_picked(&ui, i);
         });
         let w = ui.as_weak();
         ui.global::<Sys>().on_set_screen_timeout(move |i| {
@@ -4342,6 +4388,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         let size = s.store.data.prefs.get("display_size").and_then(|v| v.parse().ok()).unwrap_or(1);
         // the saved display size, and whether this is a phone or a tablet
         apply_display_size(ui, size);
+        ui.global::<Sys>().set_resolution(resolution_now());
         let timeout = s.store.data.prefs.get("screen_timeout").and_then(|v| v.parse().ok()).unwrap_or(1);
         ui.global::<Sys>().set_screen_timeout(timeout);
         if s.store.data.prefs.get("noanim").map(|v| v == "1").unwrap_or(false) {

@@ -738,6 +738,12 @@ export component SettingsApp inherits Rectangle {
         // the phone's own Home and Back keys, where it has them: nothing on the screen
         if Sys.has-nav-keys: RadioRow { label: @tr("Hardware keys"); on: Sys.nav-keys; clicked => { Sys.pref("nav_buttons", 2); } }
         MainRow { last: true; icon: Icons.gesture-f; hue: 3; label: @tr("Gestures"); detail: @tr("What pressing power twice opens"); clicked => { Settings.row-clicked("nav:gestures"); } }
+        if Sys.resolution >= 0: Header { text: @tr("Screen resolution"); }
+        for r[i] in Sys.resolution >= 0 ? ["720p", "1080p", "1440p"] : []: RadioRow {
+            first: i == 0; last: i == 2;
+            label: r; on: Sys.resolution == i;
+            clicked => { if (Sys.resolution != i) { Sys.set-resolution(i); } }
+        }
         Header { text: @tr("Display size"); }
         // everything on the screen smaller or larger: a step of this screen's own scale
         for r[i] in [@tr("Small"), @tr("Default"), @tr("Large")]: RadioRow {
