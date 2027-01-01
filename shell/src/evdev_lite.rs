@@ -10,6 +10,7 @@ use std::os::unix::fs::OpenOptionsExt;
 pub const EV_SYN: u16 = 0x00;
 pub const EV_KEY: u16 = 0x01;
 pub const EV_ABS: u16 = 0x03;
+pub const EV_REP: u16 = 0x14;
 pub const EV_FF: u16 = 0x15;
 pub const ABS_MT_SLOT: u16 = 0x2f;
 pub const ABS_MT_POSITION_Y: u16 = 0x36;
@@ -89,6 +90,13 @@ impl Device {
 
     pub fn has_key(&self, code: u16) -> bool {
         Self::has(&self.bits(EV_KEY), code)
+    }
+
+    /// The kernel repeats a held key of this device (value 2). Keys on a
+    /// Qualcomm power chip (pm8941_resin, often volume down) do not repeat.
+    pub fn repeats(&self) -> bool {
+        // EVIOCGBIT(0): the event types
+        Self::has(&self.bits(0), EV_REP)
     }
 
     pub fn has_rumble(&self) -> bool {
