@@ -195,12 +195,26 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
             let on_touch = on_key.clone();
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || {
                 let mut swipe = ThreeFingerSwipe::new();
+                let mut last_tap: u64 = 0;
                 loop {
                     let Ok(events) = dev.read_events() else { return };
                     touch_activity();
                     for ev in events {
                         if let Some(key) = mouse_button(ev.kind, ev.code, ev.value) {
                             on_touch(key);
+                        }
+                        if ev.kind == EV_KEY && ev.code == KEY_WAKEUP && ev.value == 1 {
+                            on_touch(Key::Wake);
+                        }
+                        // Two taps on the always-on clock wake the screen
+                        if ev.kind == EV_KEY && ev.code == 330 && ev.value == 1 && crate::ctl_aod::shown() {
+                            let now = mono_ms();
+                            if last_tap != 0 && now.saturating_sub(last_tap) < 500 {
+                                last_tap = 0;
+                                on_touch(Key::Wake);
+                            } else {
+                                last_tap = now;
+                            }
                         }
                         if swipe.feed(ev.kind, ev.code, ev.value, mono_ms()) {
                             on_touch(Key::Screenshot);

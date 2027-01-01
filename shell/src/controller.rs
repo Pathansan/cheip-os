@@ -1016,6 +1016,7 @@ pub fn on_key(k: crate::keys::Key) {
             }
             if s.screen_off {
                 s.screen_off = false;
+                crate::ctl_aod::end(&ui);
                 ui.global::<Shell>().set_screen_off(false);
                 crate::ctl_bright::screen_on();
                 if s.live { sys::set_screen(true); }
@@ -1104,7 +1105,10 @@ pub fn on_key(k: crate::keys::Key) {
             if s.screen_off && ui.global::<Sys>().get_snd_lock() && ui.global::<Sys>().get_ringer() == 0 {
                 play_system(crate::feedback::Sound::Lock, 0.4);
             }
-            if s.live {
+            if !s.screen_off {
+                crate::ctl_aod::end(&ui);
+            }
+            if s.live && !(s.screen_off && crate::ctl_aod::begin(&ui)) {
                 sys::set_screen(!s.screen_off);
             }
             // CPU floor: responsive while the screen is on, idle when it is off

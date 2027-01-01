@@ -1183,10 +1183,30 @@ export component AppWindow inherits Window {
         TouchArea { }
     }
 
-    // Screen off: everything black, swallows touches until the power key is pressed again
+    // Screen off: everything black, swallows touches until the power key or
+    // double tap wakes it; shows the dim Always-on display clock when active
     if Shell.screen-off: Rectangle {
         background: black;
         TouchArea { }
+        if Shell.aod && !Phone.at-ear: Rectangle {
+            x: (Math.mod(Shell.aod-step * 3, 7) - 3) * 8px;
+            y: root.height * 0.24 + (Math.mod(Shell.aod-step * 2, 5) - 2) * 16px;
+            width: root.width; height: 220px;
+            Text {
+                y: 0; width: parent.width; height: 92px; text: Sys.time; color: #c8c8c8;
+                font-family: Theme.display; font-size: 84px; font-weight: 400; horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text { y: 100px; width: parent.width; text: Sys.date; color: #9a9a9a; font-family: Theme.body; font-size: 16px; horizontal-alignment: center; }
+            HorizontalLayout {
+                y: 136px; width: parent.width; height: 20px; alignment: center; spacing: 8px;
+                if Sys.has-battery && Sys.charging: Icon { d: Icons.bolt-f; size: 14px; tint: #9a9a9a; y: 3px; }
+                if Sys.has-battery: Text { text: Sys.battery + "%"; color: #9a9a9a; font-family: Theme.body; font-size: 14px; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                y: 172px; width: parent.width; height: 20px; alignment: center; spacing: 12px;
+                for g[i] in Sys.notif-icons: Icon { visible: i < 6; width: i < 6 ? 18px : 0px; d: g; size: 18px; tint: #9a9a9a; y: 1px; }
+            }
+        }
     }
 
     // Boot animation on top of everything, removes itself when done
