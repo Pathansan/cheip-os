@@ -1668,7 +1668,7 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) {
         if kind == 2 && y0 < top && y < top {
             if let Some(ui) = crate::controller::ui_handle() {
                 let g = ui.global::<Shell>();
-                if g.get_wl_kb() && !(g.get_wl_kb_key() && y0 >= top - 48.0) {
+                if g.get_wl_kb() && y0 < top - 48.0 {
                     g.set_wl_kb(false);
                 }
             }
@@ -1686,7 +1686,7 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32, time: u32) {
         1 if fingers & bit != 0 => {
             // Scrolling inside a Wayland app drops the keyboard out of the way.
             let (x0, y0) = WIN0.with(|w| w.get());
-            if !BY_HAND.with(|h| h.get()) && ((x - x0).abs() > 28.0 || (y - y0).abs() > 28.0) {
+            if (x - x0).abs() > 28.0 || (y - y0).abs() > 28.0 {
                 if let Some(ui) = crate::controller::ui_handle() {
                     let g = ui.global::<Shell>();
                     if g.get_wl_kb() {
