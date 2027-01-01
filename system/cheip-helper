@@ -841,19 +841,27 @@ case "${1:-}" in
 				for try in 1 2 3; do
 					# (one name for the extras: they leave with the app)
 					if { [ -z "$X" ] || get --virtual ".cheip-with-$3" $X; } && get "$PKG" && apk info -e "$3" >/dev/null; then
-						# Default RetroArch to the phone-friendly MaterialUI touch interface
-						if [ "$3" = retroarch ] && [ ! -f /home/cheip/.config/retroarch/retroarch.cfg ]; then
-							mkdir -p /home/cheip/.config/retroarch
-							cat > /home/cheip/.config/retroarch/retroarch.cfg << 'RACFG'
-menu_driver = "glui"
+						# Default RetroArch to Wayland touch input and MaterialUI in its sandbox
+						if [ "$3" = retroarch ]; then
+							RA_DIR=/home/cheip/.local/share/cheip-apps/linux.retroarch/.config/retroarch
+							if [ ! -f "$RA_DIR/retroarch.cfg" ]; then
+								mkdir -p "$RA_DIR"
+								cat > "$RA_DIR/retroarch.cfg" << 'RACFG'
+input_driver = "wayland"
+video_context_driver = "wayland"
 video_driver = "gl"
+menu_driver = "glui"
+menu_pointer_enable = "true"
+menu_mouse_enable = "true"
 input_overlay_enable = "true"
 input_overlay_hide_in_menu = "true"
-input_touch_scale = "1.0"
+input_overlay_pointer_enable = "true"
 audio_driver = "pulse"
+rgui_browser_directory = "/home/cheip/Roms"
 libretro_directory = "/usr/lib/libretro"
 RACFG
-							chown -R cheip:cheip /home/cheip/.config/retroarch 2>/dev/null || true
+								chown -R cheip:cheip /home/cheip/.local/share/cheip-apps/linux.retroarch 2>/dev/null || true
+							fi
 						fi
 						exit 0
 					fi
