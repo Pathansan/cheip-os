@@ -50,8 +50,8 @@ export component RetroApp inherits Rectangle {
         // Horizontal console filter chips
         Flickable {
             height: 52px;
-            viewport-width: chips.preferred-width + 32px;
-            viewport-height: 52px;
+            content-width: chips.preferred-width + 32px;
+            content-height: 52px;
             chips := HorizontalLayout {
                 x: 16px; y: 8px;
                 spacing: 8px;
@@ -70,11 +70,11 @@ export component RetroApp inherits Rectangle {
             vertical-stretch: 1;
             icon: Icons.apps;
             title: Retro.scanning ? @tr("Scanning ROMs…") : @tr("No games found yet");
-            body: @tr("Add games into ~/Roms/ps1, snes, nes, sega, gba, nds, or dreamcast, then tap Rescan.");
+            hint: @tr("Add games into ~/Roms/ps1, snes, nes, sega, gba, nds, or dreamcast, then tap Rescan.");
         }
         if Retro.games.length > 0: Flickable {
             vertical-stretch: 1;
-            viewport-height: list.preferred-height + 24px;
+            content-height: list.preferred-height + 24px;
             list := VerticalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
@@ -101,7 +101,7 @@ export component RetroApp inherits Rectangle {
                             Text { text: g.title; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; overflow: elide; }
                             Text { text: g.console; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
                         }
-                        Icon { y: 22px; glyph: Icons.play-f; size: 22px; tint: Theme.primary; }
+                        Icon { y: 22px; d: Icons.play-f; size: 22px; tint: Theme.primary; }
                     }
                     ta := TouchArea { clicked => { Retro.play(g.idx); } }
                 }
