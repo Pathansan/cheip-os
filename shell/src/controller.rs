@@ -1002,7 +1002,7 @@ pub fn on_key(k: crate::keys::Key) {
             drop(s);
             let c = ui.global::<crate::Cam>();
             if there && c.get_live() && !c.get_review() && !c.get_recording() {
-                c.invoke_focus();
+                c.invoke_focus(0.5, 0.5);
             }
         }
         crate::keys::Key::PowerLong => {

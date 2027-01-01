@@ -598,7 +598,9 @@ export global Cam {
     in property <float> roll: 0;
     in property <bool> roll-ok: false;
     callback shutter();
-    callback focus();
+    in-out property <bool> can-focus: false;
+    in-out property <bool> focus-shown: false;
+    callback focus(float, float);
     callback flip();
     callback next-lens();
     callback flash-mode();
