@@ -5,6 +5,8 @@ import { Retro, RetroGame } from "retrodata.slint";
 export { Retro, RetroGame } from "retrodata.slint";
 import { RecorderApp, TasksApp, SysMonApp, Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
 export { Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
+import { RedditApp, UpdatesApp, LanShareApp, ArchivesApp, Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
+export { Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
 import { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 export { Ps2, Ps2Game, Ps2Row } from "ps2data.slint";
 import { Theme } from "theme.slint";
@@ -459,6 +461,10 @@ export component AppWindow inherits Window {
             if Shell.app-id == "recorder": RecorderApp { }
             if Shell.app-id == "tasks": TasksApp { }
             if Shell.app-id == "sysmon": SysMonApp { }
+            if Shell.app-id == "reddit": RedditApp { }
+            if Shell.app-id == "updates": UpdatesApp { }
+            if Shell.app-id == "localsend": LanShareApp { }
+            if Shell.app-id == "archives": ArchivesApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }
