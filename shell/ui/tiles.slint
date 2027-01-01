@@ -343,6 +343,7 @@ export component TilesHome inherits Rectangle {
     property <int> turns: 0;
     property <bool> scrolling: false;
     property <length> seen-y;
+    property <length> seen-list-y;
     property <bool> live: root.shown && !Theme.lite && !root.editing && !Tiles.list-open && !root.side
         && !touch.pressed && !root.scrolling && root.turns < 14 && !Shell.screen-off && !Shell.going-dark;
     Timer {
@@ -355,8 +356,12 @@ export component TilesHome inherits Rectangle {
     Timer {
         interval: 160ms; running: root.scrolling;
         triggered => {
-            let y = flick.content-y + apps.viewport-y;
-            if (root.seen-y == y) { root.scrolling = false; } else { root.seen-y = y; }
+            // each on its own and never to the last digit: the sum of the two
+            // was not the same number twice once both had a fraction, the page
+            // counted as moving for good and no touch opened anything
+            if (abs(root.seen-y - flick.content-y) < 0.1px && abs(root.seen-list-y - apps.viewport-y) < 0.1px) { root.scrolling = false; }
+            root.seen-y = flick.content-y;
+            root.seen-list-y = apps.viewport-y;
         }
     }
 
