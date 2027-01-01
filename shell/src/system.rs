@@ -413,13 +413,71 @@ fn cycles_file() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".local/state/cheip-cycles"))
 }
 
+#[derive(Default, Debug, PartialEq)]
+struct SysfsBattery {
+    mah: Option<f64>,
+    /// current in mA, positive = draining (Linux power_supply reports negative while discharging)
+    ma: Option<f64>,
+    capacity_mah: Option<f64>,
+    health: Option<i32>,
+    cycles: Option<f64>,
+}
+
+fn battery_sysfs_reading(d: &Path) -> SysfsBattery {
+    let num = |f: &str| read_trim(d.join(f)).and_then(|v| v.parse::<f64>().ok());
+    let full_ua = num("charge_full").filter(|v| *v > 0.0);
+    let design_ua = num("charge_full_design").filter(|v| *v > 0.0);
+    let full_uwh = num("energy_full").filter(|v| *v > 0.0);
+    let design_uwh = num("energy_full_design").filter(|v| *v > 0.0);
+    let capacity_mah = full_ua.or(design_ua).map(|u| u / 1000.0);
+    let mah = num("charge_counter").filter(|v| *v >= 0.0).map(|u| u / 1000.0);
+    let ma = num("current_now").map(|ua| -ua / 1000.0);
+    let health = full_ua
+        .zip(design_ua)
+        .or_else(|| full_uwh.zip(design_uwh))
+        .map(|(full, design)| ((full / design) * 100.0).round().clamp(1.0, 100.0) as i32);
+    let cycles = num("cycle_count").filter(|c| *c > 0.0);
+    SysfsBattery { mah, ma, capacity_mah, health, cycles }
+}
+
 pub fn power_info() -> PowerInfo {
     let mut info = PowerInfo { capacity_mah: BATTERY_MAH, ..Default::default() };
-    let (mah, raw) = {
+    let (mut mah, mut raw) = {
         let g = GAUGE.lock().ok();
         let g = g.as_ref().and_then(|g| g.as_ref());
         (g.map(|g| g.mah), g.filter(|g| g.sign != 0.0).map(|g| g.last_ma))
     };
+    let mut sysfs = SysfsBattery::default();
+    for d in class_dirs("power_supply") {
+        if read_trim(d.join("type")).as_deref() != Some("Battery") {
+            continue;
+        }
+        let r = battery_sysfs_reading(&d);
+        if sysfs.mah.is_none() {
+            sysfs.mah = r.mah;
+        }
+        if sysfs.ma.is_none() {
+            sysfs.ma = r.ma;
+        }
+        if sysfs.capacity_mah.is_none() {
+            sysfs.capacity_mah = r.capacity_mah;
+        }
+        if sysfs.health.is_none() {
+            sysfs.health = r.health;
+        }
+        if sysfs.cycles.is_none() {
+            sysfs.cycles = r.cycles;
+        }
+    }
+    if let Some(cap) = sysfs.capacity_mah {
+        info.capacity_mah = cap;
+    }
+    if mah.is_none() {
+        mah = sysfs.mah;
+    }
+    if raw.is_none() {
+        raw = sysfs.ma;
+    }
     info.mah = mah;
     if let Some(ma) = raw {
         let mut e = POWER_EMA.lock().unwrap_or_else(|e| e.into_inner());
@@ -447,23 +505,15 @@ pub fn power_info() -> PowerInfo {
         }
         *e = Some((avg, now, drained));
         info.ma = Some(avg);
-        info.cycles = Some(drained / BATTERY_MAH);
+        info.cycles = Some(drained / info.capacity_mah);
         info.cycles_counted = true;
     }
-    for d in class_dirs("power_supply") {
-        if read_trim(d.join("type")).as_deref() != Some("Battery") {
-            continue;
-        }
-        let num = |f: &str| read_trim(d.join(f)).and_then(|v| v.parse::<f64>().ok());
-        if let (Some(full), Some(design)) = (num("charge_full").or(num("energy_full")), num("charge_full_design").or(num("energy_full_design"))) {
-            if design > 0.0 {
-                info.health = Some(((full / design) * 100.0).round().clamp(1.0, 100.0) as i32);
-            }
-        }
-        if let Some(c) = num("cycle_count").filter(|c| *c > 0.0) {
-            info.cycles = Some(c);
-            info.cycles_counted = false;
-        }
+    if sysfs.health.is_some() {
+        info.health = sysfs.health;
+    }
+    if let Some(c) = sysfs.cycles {
+        info.cycles = Some(c);
+        info.cycles_counted = false;
     }
     info
 }
@@ -1866,6 +1916,23 @@ mod tests {
         assert!(!is_speaker_digital_pair(&max98937, "Master"));
         assert!(!is_speaker_digital_pair(&plain_speaker, "Speaker"));
         assert!(!is_speaker_digital_pair(&other_digital, "Speaker"));
+    }
+
+    #[test]
+    fn battery_sysfs_fallback_reads_charge_and_sign() {
+        let base = std::env::temp_dir().join(format!("cheip-bat-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("current_now"), "-304258\n").unwrap();
+        fs::write(base.join("charge_counter"), "2309108\n").unwrap();
+        fs::write(base.join("charge_full_design"), "3340000\n").unwrap();
+        let r = battery_sysfs_reading(&base);
+        assert_eq!(r.mah, Some(2309.108));
+        assert_eq!(r.ma, Some(304.258));
+        assert_eq!(r.capacity_mah, Some(3340.0));
+        assert_eq!(r.health, None);
+        assert_eq!(r.cycles, None);
+        let _ = fs::remove_dir_all(&base);
     }
 }
 
