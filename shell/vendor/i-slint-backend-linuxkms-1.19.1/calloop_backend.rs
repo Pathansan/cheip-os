@@ -29,7 +29,7 @@ mod input;
     feature = "libinput",
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 ))]
-pub use input::{set_steady_hook, set_touch_hook};
+pub use input::{set_kb_top, set_steady_hook, set_touch_hook};
 /// Cheip OS: every text copied in the shell, for the keyboard's clipboard
 static CLIP_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
 
@@ -44,6 +44,7 @@ pub fn set_clipboard_hook(f: fn(&str)) {
 )))]
 pub fn set_touch_hook(_f: fn(i32, i32, f32, f32, u32)) {}
 pub fn set_steady_hook(_f: fn(i32, i32, f32, f32) -> f32) {}
+pub fn set_kb_top(_y: f32) {}
 
 #[cfg(not(feature = "libseat"))]
 pub(crate) mod console;

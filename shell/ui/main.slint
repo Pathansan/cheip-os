@@ -1056,14 +1056,16 @@ export component AppWindow inherits Window {
     property <string> app-now: Shell.app-id;
     property <ScreenId> screen-now: Shell.screen;
     property <bool> off-now: Shell.screen-off;
+    property <length> kb-top-now: root.kb-open ? root.height - kb.height - (root.unlocked ? root.nav-h : 0px) : root.height;
     changed app-open-now => { kb-sink.focus(); }
     changed app-now => { kb-sink.focus(); }
     changed screen-now => { kb-sink.focus(); }
     changed off-now => { kb-sink.focus(); }
+    changed kb-top-now => { Shell.kb-top(self.kb-top-now); }
     kb := Keyboard {
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
-        done => { kb-sink.focus(); Shell.wl-kb = false; }
+        done => { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; }
         compact: root.width > root.height && root.height < 500px;
         width: root.width;
         y: root.kb-open ? root.height - self.height - (root.unlocked ? root.nav-h : 0px) : root.height;

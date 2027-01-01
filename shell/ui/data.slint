@@ -330,6 +330,8 @@ export global Shell {
     // on-screen keyboard for the outside app (no text-input protocol yet)
     in-out property <bool> wl-kb: false;
     callback wl-touch(int, int, length, length);
+    // top Y of the on-screen keyboard in window points (root.height when hidden)
+    callback kb-top(length);
     // back inside the outside app (Android back key, browser history)
     callback wl-back();
     callback wl-size(length, length);
