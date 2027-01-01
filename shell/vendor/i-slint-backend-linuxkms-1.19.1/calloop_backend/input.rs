@@ -382,6 +382,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             self.off_panel &= !bit;
                             let (tx, ty) = rot.screen_to_window(px, py, pw, ph);
                             let pos = LogicalPosition::new(tx, ty);
+                            steady_hook(0, slot, tx, ty);
                             touch_hook(0, slot, tx, ty, touch_down_event.time());
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
@@ -442,7 +443,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             }));
                         } else {
                             let (tx, ty) = rot.screen_to_window(px, py, pw, ph);
-                            let pos = LogicalPosition::new(tx, ty);
+                            let pos = LogicalPosition::new(tx, steady_hook(1, slot, tx, ty));
                             touch_hook(1, slot, tx, ty, touch_motion_event.time());
                             set_touch_pos(&mut self.last_touch_positions, slot, pos);
                             window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
@@ -652,6 +653,16 @@ fn portrait(rot: crate::display::RenderingRotation, w: f32, h: f32) -> (f32, f32
 /// time of the event in ms. Slint's TouchArea follows only the
 /// first finger; the shell forwards the others to Wayland apps (pinch zoom)
 static TOUCH_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32, u32)> = std::sync::OnceLock::new();
+
+static STEADY_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32) -> f32> = std::sync::OnceLock::new();
+
+pub fn set_steady_hook(f: fn(i32, i32, f32, f32) -> f32) {
+    let _ = STEADY_HOOK.set(f);
+}
+
+fn steady_hook(kind: i32, slot: i32, x: f32, y: f32) -> f32 {
+    STEADY_HOOK.get().map_or(y, |f| f(kind, slot, x, y))
+}
 
 pub fn set_touch_hook(f: fn(i32, i32, f32, f32, u32)) {
     let _ = TOUCH_HOOK.set(f);

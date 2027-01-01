@@ -203,6 +203,10 @@ pub fn start(ui: &AppWindow) {
     // held 400 MB with nothing open. An app starts when you open it
     let g = ui.global::<Shell>();
     #[cfg(feature = "device")]
+    i_slint_backend_linuxkms::set_steady_hook(|kind, slot, x, y| match crate::controller::ui_handle() {
+        Some(ui) => crate::ctl_tiles::steady(&ui, kind, slot, x, y),
+        None => y,
+    });
     i_slint_backend_linuxkms::set_touch_hook(touch_hook);
     g.on_wl_touch(|kind, slot, x, y| {
         if kind == 2 {
