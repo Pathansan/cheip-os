@@ -18,6 +18,10 @@ pub enum Key {
     Recents,
     /// A mouse button other than Back: wakes the screen, nothing while it is on
     Wake,
+    /// Camera button (KEY_CAMERA): twice for the camera, once for shutter inside it
+    Camera,
+    /// Camera button pressed halfway (KEY_CAMERA_FOCUS)
+    CameraFocus,
 }
 
 /// Power held right now (the keys sit on two input devices: the combo for a
@@ -35,6 +39,13 @@ pub static LAST_ACTIVITY: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 /// Back touched, on two devices; the touch keys below a Redmi 4A's screen):
 /// navigation can then leave the screen
 static NAV_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A camera button was found when the shell started
+static CAMERA_KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn has_camera_key() -> bool {
+    CAMERA_KEY.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub fn has_nav_keys() -> bool {
     NAV_KEYS.load(std::sync::atomic::Ordering::Relaxed)
@@ -147,7 +158,7 @@ fn mouse_button(kind: u16, code: u16, value: i32) -> Option<Key> {
 
 #[cfg(feature = "native")]
 pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
-    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
+    use crate::evdev_lite::{enumerate, EV_KEY, KEY_A, KEY_APPSELECT, KEY_BACK, KEY_CAMERA, KEY_CAMERA_FOCUS, KEY_HOME, KEY_HOMEPAGE, KEY_MENU, KEY_POWER, KEY_VOLUMEDOWN, KEY_VOLUMEUP};
     touch_activity();
     let (mut home, mut back) = (false, false);
     for mut dev in enumerate() {
@@ -155,8 +166,11 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
         if !dev.has_key(KEY_A) {
             home |= dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE);
             back |= dev.has_key(KEY_BACK);
+            if dev.has_key(KEY_CAMERA) {
+                CAMERA_KEY.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
         }
-        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT)) {
+        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT) || dev.has_key(KEY_CAMERA)) {
             // Touchscreen and the rest: track activity + 3-finger swipe-down screenshot
             let on_touch = on_key.clone();
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || {
@@ -241,6 +255,8 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     KEY_HOME | KEY_HOMEPAGE if ev.value == 1 => on_key(Key::Home),
                     KEY_BACK if ev.value == 1 => on_key(Key::Back),
                     KEY_MENU | KEY_APPSELECT if ev.value == 1 => on_key(Key::Recents),
+                    KEY_CAMERA if ev.value == 1 => on_key(Key::Camera),
+                    KEY_CAMERA_FOCUS if ev.value == 1 => on_key(Key::CameraFocus),
                     _ => {}
                 }
             }

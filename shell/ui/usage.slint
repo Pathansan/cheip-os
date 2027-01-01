@@ -1,0 +1,213 @@
+// Settings: the part of the Battery page that says where the battery went, and
+// the Data use page. Filled by ctl_battery.rs and ctl_usage.rs
+import { Theme } from "theme.slint";
+import { Shell, Sys, ScreenId } from "data.slint";
+import { Icon, Icons, PillButton, Slider, Segmented, CheipLoader } from "components.slint";
+
+// share, share2: lengths of the bar's two parts against the longest bar
+export struct UseRow { name: string, glyph: string, value: string, detail: string, share: float, share2: float }
+
+export global Usage {
+    // what the time on the screen counts for: an app, "@home", or "" while off
+    out property <string> now-front: Shell.screen-off ? "" : Shell.app-open && Shell.screen == ScreenId.home ? Shell.app-id : "@home";
+    callback front(string);
+    // the button of a book was tapped once: 1 battery, 2 data
+    in-out property <int> armed: 0;
+    callback clear(int);
+
+    in-out property <int> span: 0;
+    callback pick-span(int);
+    in property <[UseRow]> battery-rows;
+    in property <string> used;
+    in property <string> lit;
+    in property <string> since;
+    // every half hour of the last day, 0..1, below 0: not known
+    in property <[float]> levels;
+    in property <[string]> hours;
+
+    in-out property <int> period: 1;
+    callback pick-period(int);
+    in property <[UseRow]> data-rows;
+    in property <string> wifi: "0 MB";
+    in property <string> mobile: "0 MB";
+    in property <bool> per-app: true;
+    in-out property <int> limit: 0;
+    in property <int> limit-steps: 12;
+    in property <string> limit-text;
+    pure callback limit-words(int) -> string;
+    callback limit-picked(int);
+}
+
+// Tells the books what is in front (in the window, always there, never drawn)
+export component UsageWatch inherits Rectangle {
+    width: 0px; height: 0px;
+    property <string> now: Usage.now-front;
+    changed now => { Usage.front(self.now); }
+}
+
+component Card inherits Rectangle {
+    in property <bool> first: true;
+    in property <bool> last: true;
+    border-top-left-radius: root.first ? 28px : 6px;
+    border-top-right-radius: root.first ? 28px : 6px;
+    border-bottom-left-radius: root.last ? 28px : 6px;
+    border-bottom-right-radius: root.last ? 28px : 6px;
+    background: Theme.container-high;
+}
+
+component Heading inherits Rectangle {
+    in property <string> text;
+    height: 48px;
+    Text {
+        x: 20px; width: parent.width - 40px; height: parent.height - 8px;
+        text: root.text; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600;
+        vertical-alignment: bottom; overflow: elide;
+    }
+}
+
+component Small inherits Text {
+    color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+}
+
+component Note inherits Rectangle {
+    in property <string> text;
+    height: nt.preferred-height + 24px;
+    nt := Small { x: 20px; y: 12px; width: parent.width - 40px; text: root.text; wrap: word-wrap; }
+}
+
+// One app: symbol, name and amount, what it is made of, a bar in two colors
+component UseItem inherits Card {
+    in property <UseRow> item;
+    height: max(76px, ul.preferred-height + 24px);
+    Rectangle {
+        x: 16px; width: 40px; height: 40px; border-radius: 20px; background: Theme.primary-container;
+        Icon { d: root.item.glyph; size: 22px; tint: Theme.on-primary-container; }
+    }
+    ul := VerticalLayout {
+        x: 72px; width: parent.width - 92px; alignment: center; spacing: 3px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.item.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.item.value; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500; horizontal-stretch: 0; }
+        }
+        if root.item.detail != "": Small { text: root.item.detail; font-size: 13px; wrap: word-wrap; }
+        Rectangle {
+            height: 10px;
+            Rectangle {
+                y: 4px; height: 6px; border-radius: 3px; background: Theme.secondary-container; clip: true;
+                one := Rectangle { x: 0; width: root.item.share > 0 ? max(4px, parent.width * root.item.share) : 0px; border-radius: 3px; background: Theme.primary; }
+                Rectangle {
+                    x: root.item.share > 0 ? one.width + 2px : 0px;
+                    width: root.item.share2 > 0 ? max(4px, parent.width * root.item.share2 - (root.item.share > 0 ? 2px : 0px)) : 0px;
+                    border-radius: 3px; background: Theme.tertiary;
+                }
+            }
+        }
+    }
+}
+
+// Two taps: the numbers do not come back
+component ClearRow inherits Rectangle {
+    in property <int> which;
+    height: 64px;
+    PillButton {
+        x: 8px; y: 12px;
+        label: Usage.armed == root.which ? @tr("Tap again to clear") : @tr("Clear these numbers");
+        danger: Usage.armed == root.which;
+        clicked => {
+            if (Usage.armed == root.which) { Usage.clear(root.which); } else { Usage.armed = root.which; }
+        }
+    }
+}
+
+export component BatteryUse inherits VerticalLayout {
+    spacing: 2px;
+    Heading { text: @tr("Last 24 hours"); }
+    chart := Card {
+        height: 178px;
+        property <length> left: 20px;
+        property <length> plot: self.width - 72px;
+        for v[i] in [100, 50, 0]: Rectangle {
+            x: chart.left; y: 20px + i * 56px; width: chart.plot; height: 1px; background: Theme.outline-variant;
+            Small { x: chart.plot + 8px; y: -8px; font-size: 12px; text: v + "%"; }
+        }
+        for l[i] in Usage.levels: Rectangle {
+            property <length> step: chart.plot / 48;
+            x: chart.left + i * self.step + 1px; width: max(1px, self.step - 2px);
+            height: l < 0 ? 0px : max(2px, 112px * l); y: 132px - self.height;
+            border-top-left-radius: min(2px, self.width / 2); border-top-right-radius: min(2px, self.width / 2);
+            background: l * 100 <= Sys.low-warn ? Theme.error : Theme.primary;
+        }
+        for h[i] in Usage.hours: Small {
+            x: chart.left + i * chart.plot / 4; y: 142px; font-size: 12px; text: h;
+        }
+        if Usage.levels.length == 0 || Usage.levels[47] < 0: Small {
+            x: 40px; y: 62px; width: parent.width - 80px; horizontal-alignment: center; text: @tr("No level counted yet");
+        }
+    }
+    Heading { text: @tr("Where the battery went"); }
+    Segmented {
+        items: [@tr("Since full"), @tr("24 hours"), @tr("7 days")];
+        selected <=> Usage.span;
+        picked(i) => { Usage.pick-span(i); }
+    }
+    Rectangle { height: 6px; }
+    Card {
+        last: Usage.battery-rows.length == 0;
+        height: sum.preferred-height + 32px;
+        sum := VerticalLayout {
+            x: 20px; width: parent.width - 40px; alignment: center; spacing: 3px;
+            if !Sys.bat-ready: HorizontalLayout { alignment: center; CheipLoader { size: 28px; } }
+            if Sys.bat-ready: Text { text: Usage.used; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 500; wrap: word-wrap; }
+            if Sys.bat-ready: Small { text: Usage.lit; wrap: word-wrap; }
+            if Sys.bat-ready && Usage.since != "": Small { text: Usage.since; wrap: word-wrap; }
+            if Sys.bat-ready && Usage.battery-rows.length == 0: Small {
+                text: Sys.tablet ? @tr("Use the tablet on battery for a while to see the apps here") : @tr("Use the phone on battery for a while to see the apps here");
+                wrap: word-wrap;
+            }
+        }
+    }
+    for r[i] in Usage.battery-rows: UseItem { item: r; first: false; last: i == Usage.battery-rows.length - 1; }
+    Note { text: @tr("Shares are estimates: there is no power meter for each app. Measured are the battery level, the time on screen and the processor time; the shares are worked out from them. Apps that are part of Cheip OS run together, so their processor time counts only while they are on screen."); }
+    ClearRow { which: 1; }
+}
+
+export component DataUse inherits VerticalLayout {
+    spacing: 2px;
+    Segmented {
+        items: [@tr("Today"), @tr("This month")];
+        selected <=> Usage.period;
+        picked(i) => { Usage.pick-period(i); }
+    }
+    Rectangle { height: 6px; }
+    Card {
+        height: 104px;
+        for v[i] in [{ name: "Wi-Fi", value: Usage.wifi, tone: Theme.primary }, { name: @tr("Mobile data"), value: Usage.mobile, tone: Theme.tertiary }]: Rectangle {
+            x: 20px + i * (parent.width - 40px) / 2; width: (parent.width - 40px) / 2 - 8px;
+            Rectangle { x: 0; y: 26px; width: 10px; height: 10px; border-radius: 5px; background: v.tone; }
+            Small { x: 18px; y: 22px; width: parent.width - 18px; text: v.name; overflow: elide; }
+            Text { x: 0; y: 46px; width: parent.width; text: v.value; color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 28px; overflow: elide; }
+        }
+    }
+    Heading { text: @tr("Apps"); }
+    if Usage.data-rows.length == 0: Card {
+        height: 76px;
+        Small { x: 20px; width: parent.width - 40px; height: parent.height; vertical-alignment: center; text: @tr("Nothing counted yet"); }
+    }
+    for r[i] in Usage.data-rows: UseItem { item: r; first: i == 0; last: i == Usage.data-rows.length - 1; }
+    Note {
+        text: (Usage.per-app ? @tr("Counted by the system for each app that is a program of its own. Apps that are part of Cheip OS run together and are counted together, and so are Android apps.") : @tr("This device cannot count each app by itself: Android apps are counted together, everything else is the rest of the total.")) + " " + @tr("Your carrier may count a little differently. Only amounts are kept, on this device, never what was opened.");
+    }
+    Heading { text: @tr("Mobile data warning"); }
+    Card {
+        height: 104px;
+        Text { x: 20px; y: 16px; width: parent.width - 40px; text: lim.held ? Usage.limit-words(round(lim.value * Usage.limit-steps)) : Usage.limit-text; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; overflow: elide; }
+        lim := Slider {
+            x: 16px; y: 48px; width: parent.width - 32px; track: 16px;
+            value: Usage.limit / max(1, Usage.limit-steps);
+            released(v) => { Usage.limit-picked(round(v * Usage.limit-steps)); self.value = Usage.limit / max(1, Usage.limit-steps); }
+        }
+    }
+    Note { text: @tr("Once a month, when mobile data goes over the amount. Nothing is switched off."); }
+    ClearRow { which: 2; }
+}

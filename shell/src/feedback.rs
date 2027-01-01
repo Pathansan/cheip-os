@@ -218,8 +218,9 @@ mod imp {
                         if motor.is_none() {
                             motor = crate::evdev_lite::enumerate().into_iter().find(|d| d.has_rumble());
                         }
+                        let ms = super::felt(ms, super::STRENGTH.load(std::sync::atomic::Ordering::Relaxed), floor);
                         if let Some(d) = motor.as_mut() {
-                            if !d.rumble(ms.max(floor)) {
+                            if !d.rumble(ms) {
                                 motor = None;
                             }
                         }
@@ -289,6 +290,41 @@ mod imp {
 }
 
 pub use imp::{play, vibrate};
+
+/// Settings > Sound & vibration: 0 light, 1 medium, 2 strong
+static STRENGTH: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+
+pub fn set_strength(level: u8) {
+    STRENGTH.store(level.min(2), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How long a buzz of `ms` really lasts. The ticks of buttons and keys get
+/// the time the motor needs to start (`floor`) and the chosen strength; the
+/// buzzes of calls and alerts stay as they are.
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn felt(ms: u16, level: u8, floor: u16) -> u16 {
+    if ms > 30 {
+        return ms;
+    }
+    let t = (ms + floor) as u32;
+    (match level {
+        0 => t * 2 / 3,
+        1 => t,
+        _ => t * 8 / 5,
+    })
+    .max(1) as u16
+}
+
+#[cfg(test)]
+mod strength_tests {
+    use super::felt;
+    #[test]
+    fn ticks_start_the_motor_and_calls_stay() {
+        assert_eq!((felt(6, 0, 24), felt(6, 1, 24), felt(6, 2, 24)), (20, 30, 48));
+        assert_eq!(felt(6, 1, 0), 6);
+        assert_eq!(felt(900, 2, 24), 900);
+    }
+}
 
 #[cfg(test)]
 mod tests {

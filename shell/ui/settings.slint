@@ -695,7 +695,12 @@ export component SettingsApp inherits Rectangle {
         SwitchItem { label: @tr("Charging sound"); detail: @tr("When you plug in the charger"); on: Sys.snd-charge; toggled(v) => { Sys.pref("snd_charge", v ? 1 : 0); } }
         SwitchItem { label: @tr("Low battery alert"); detail: @tr("A sound with the low battery warning"); on: Sys.snd-lowbat; toggled(v) => { Sys.pref("snd_lowbat", v ? 1 : 0); } }
         SwitchItem { label: @tr("Screen lock sound"); detail: @tr("Power key on and off"); on: Sys.snd-lock; toggled(v) => { Sys.pref("snd_lock", v ? 1 : 0); } }
-        SwitchItem { last: true; label: @tr("Touch vibration"); detail: @tr("A light buzz on buttons and switches"); on: Sys.touch-vib; toggled(v) => { Sys.touch-vib = v; Sys.pref("touchvib", v ? 1 : 0); } }
+        SwitchItem { label: @tr("Touch vibration"); detail: @tr("A light buzz on buttons and switches"); on: Sys.touch-vib; toggled(v) => { Sys.touch-vib = v; Sys.pref("touchvib", v ? 1 : 0); } }
+        if Sys.touch-vib: GroupItem {
+            last: true; height: 108px;
+            Text { x: 20px; y: 14px; text: @tr("Vibration strength"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; }
+            Segmented { x: 16px; y: 48px; width: parent.width - 32px; height: 48px; items: [@tr("Light"), @tr("Medium"), @tr("Strong")]; selected: Sys.vib-level; picked(i) => { Sys.pref("vib_level", i); Sys.try-tick(); } }
+        }
     }
 
     if root.live == "keyboard": Page {
@@ -740,6 +745,13 @@ export component SettingsApp inherits Rectangle {
             label: r; on: Sys.display-size == i;
             clicked => { Sys.set-display-size(i); }
         }
+        Header { text: @tr("Always-on display"); }
+        for r[i] in [@tr("Off"), @tr("While charging"), @tr("Always (uses more battery)")]: RadioRow {
+            first: i == 0; last: i == 2;
+            label: r; on: Sys.aod == i;
+            clicked => { Sys.pref("aod", i); }
+        }
+        if Sys.has-tap-wake: SwitchItem { first: true; last: true; label: @tr("Double tap to wake"); detail: @tr("Two taps turn the dark screen on"); on: Sys.tap-wake; toggled(v) => { Settings.row-toggled("x:tapwake", v); } }
         Header { text: @tr("Screen timeout"); }
         for r[i] in [@tr("15 seconds"), @tr("30 seconds"), @tr("1 minute"), @tr("2 minutes"), @tr("5 minutes"), @tr("Never")]: RadioRow {
             first: i == 0; last: i == 5;

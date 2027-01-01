@@ -142,11 +142,13 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 29] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 31] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
     ("camera", "Camera", true),
+    ("photos", "Photos", false),
+    ("pipe", "Pipe", false),
     ("files", "Files", false),
     ("calendar", "Calendar", false),
     ("notes", "Notes", false),
@@ -271,6 +273,8 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "messages" => i.get_app_messages(),
         "browser" => i.get_app_browser(),
         "camera" => i.get_app_camera(),
+        "photos" => i.get_app_photos(),
+        "pipe" => i.get_app_pipe(),
         "files" => i.get_app_files(),
         "calendar" => i.get_app_calendar(),
         "notes" => i.get_app_notes(),
@@ -961,6 +965,48 @@ pub fn on_key(k: crate::keys::Key) {
             drop(s);
             if k == crate::keys::Key::Back { ui.invoke_hw_back() } else { ui.invoke_hw_recents() }
         }
+        crate::keys::Key::Camera => {
+            thread_local! { static LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+            let g = ui.global::<Shell>();
+            let dark = s.screen_off || g.get_screen() == ScreenId::Lock;
+            if s.call.is_some() || s.ring_timer.is_some() || g.get_power_menu() || s.store.data.prefs.get("camkey").is_some_and(|v| v == "0") {
+                return;
+            }
+            let inside = !dark && !g.get_controls_open() && g.get_app_open() && g.get_app_id() == "camera";
+            if !inside {
+                let now = crate::keys::mono_ms();
+                let gap = LAST.with(|l| if l.get() == 0 { u64::MAX } else { now.saturating_sub(l.get()) });
+                if gap < 90 { return; }
+                LAST.with(|l| l.set(if gap < 650 { 0 } else { now }));
+                if gap >= 650 { return; }
+            }
+            crate::keys::touch_activity();
+            if s.screen_off {
+                s.screen_off = false;
+                crate::ctl_aod::end(&ui);
+                g.set_screen_off(false);
+                crate::ctl_bright::screen_on();
+                if s.live { sys::set_screen(true); }
+            }
+            if inside {
+                drop(s);
+                let c = ui.global::<crate::Cam>();
+                if c.get_live() && !c.get_review() { c.invoke_shutter(); }
+            } else {
+                drop(s);
+                g.set_screen(ScreenId::Home);
+                g.invoke_open_app("camera".into(), 0.0, 0.0, 0.0);
+            }
+        }
+        crate::keys::Key::CameraFocus => {
+            let g = ui.global::<Shell>();
+            let there = !s.screen_off && g.get_app_open() && g.get_app_id() == "camera";
+            drop(s);
+            let c = ui.global::<crate::Cam>();
+            if there && c.get_live() && !c.get_review() && !c.get_recording() {
+                c.invoke_focus();
+            }
+        }
         crate::keys::Key::PowerLong => {
             if s.ring_timer.is_some() {
                 if s.screen_off {
@@ -1299,6 +1345,7 @@ pub fn push_clock(ui: &AppWindow, now: NaiveDateTime) {
     s.set_hours(format!("{:02}", hour).into());
     s.set_minutes(format!("{:02}", now.minute()).into());
     s.set_date(cal::long_label(now.date()).into());
+    ui.global::<Shell>().set_aod_step((now.and_utc().timestamp() / 60 % 35) as i32);
     // Settings > Date & time shows the current values
     s.set_dt(model(vec![now.year(), now.month() as i32, now.day() as i32, now.hour() as i32, now.minute() as i32]));
     // The date changed (midnight, or the time was just set): move the calendar to today
@@ -2815,6 +2862,16 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
             s.set_w_weather(v != 0);
             WEATHER_ON.store(v != 0, std::sync::atomic::Ordering::Relaxed);
         }
+        "back_arrow" => s.set_back_arrow(v != 0),
+        "touchvib" => s.set_touch_vib(v != 0),
+        "vib_level" => {
+            s.set_vib_level(v.clamp(0, 2));
+            crate::feedback::set_strength(v.clamp(0, 2) as u8);
+        }
+        "aod" => {
+            s.set_aod(v.clamp(0, 2));
+            crate::ctl_aod::check();
+        }
         _ => crate::ctl_tiles::pref(ui, k, v),
     }
 }
@@ -4222,6 +4279,9 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_retro::wire(ui);
     crate::ctl_moreapps::wire(ui);
     crate::ctl_batch1::wire(ui);
+    crate::ctl_photos::wire(ui, live);
+    crate::ctl_pipe::wire(ui);
+    ui.global::<Sys>().on_try_tick(|| crate::feedback::vibrate(6));
     crate::ctl_appopts::wire(ui, &st);
     crate::ctl_cal::wire(ui, &st);
     crate::ctl_weather::wire(ui, &st);

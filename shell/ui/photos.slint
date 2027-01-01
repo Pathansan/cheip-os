@@ -1,0 +1,636 @@
+// Photos: the pictures and videos by day and by album, the full screen view
+// and the editor. The logic is in src/ctl_photos.rs: only the cells around the
+// visible part of the page exist
+import { Theme } from "theme.slint";
+import { Files, Shell } from "data.slint";
+import { Icon, Icons, StatusBar, RoundButton, Title, PillButton, Chip, Segmented, Slider, NavBar, CheipLoader, BottomSheet, EmptyState } from "components.slint";
+import { FileViewer } from "files.slint";
+
+export struct PhotoCell { show: bool, idx: int, x: length, y: length, has: bool, thumb: image, video: bool, length: string, selected: bool }
+export struct PhotoDay { label: string, y: length }
+export struct PhotoAlbum { name: string, count: int, has: bool, cover: image }
+export struct PhotoFact { label: string, value: string }
+
+export global PhotosG {
+    // on the screen, awake again, the room for the grid, where it stands
+    callback opened();
+    callback woke();
+    callback layout(length, length);
+    callback scrolled(length);
+    callback set-tab(int);
+    callback open-album(int);
+    callback tap(int);
+    callback hold(int);
+    // one step back inside the app, false when there is none
+    callback back() -> bool;
+
+    in-out property <int> tab: 0;
+    in property <bool> in-album: false;
+    in property <string> album;
+    in property <int> count;
+    in property <bool> empty: true;
+    // true from the start: "No photos yet" is said once somebody has looked
+    in property <bool> scanning: true;
+    in property <[PhotoCell]> cells;
+    in property <[PhotoDay]> days;
+    in property <[PhotoAlbum]> albums;
+    in property <length> cell;
+    in property <length> grid-height;
+    in property <length> goto;
+    in property <int> goto-gen;
+    in property <int> sel-count: 0;
+
+    // what is selected, or the picture on the screen
+    callback share();
+    callback remove();
+    in-out property <bool> asking: false;
+
+    // full screen
+    in property <bool> viewing: false;
+    in property <image> image;
+    in property <image> prev-image;
+    in property <image> next-image;
+    in property <bool> has-prev;
+    in property <bool> has-next;
+    in property <bool> failed;
+    in property <bool> is-video;
+    in property <string> title;
+    in property <string> sub;
+    in-out property <bool> info-open: false;
+    in property <[PhotoFact]> facts;
+    callback step(int);
+    callback play();
+    callback info();
+
+    // editor
+    in property <bool> editing: false;
+    in-out property <int> edit-tab: 0;
+    in property <image> edit-image;
+    in property <bool> edited: false;
+    in property <bool> saving: false;
+    in-out property <bool> ask-leave: false;
+    in property <float> crop-x: 0;
+    in property <float> crop-y: 0;
+    in property <float> crop-w: 1;
+    in property <float> crop-h: 1;
+    in property <int> ratio: 0;
+    in-out property <float> bright: 0.5;
+    in-out property <float> contrast: 0.5;
+    in-out property <float> sat: 0.5;
+    callback edit();
+    callback leave-edit();
+    callback save-edit();
+    callback reset();
+    callback turn();
+    callback mirror();
+    callback set-ratio(int);
+    callback adjust();
+    callback crop-down(float, float, float, float);
+    callback crop-move(float, float);
+
+    // the status bar is over a black page
+    out property <bool> on-black: (self.viewing && !self.editing) || Files.viewer != "";
+}
+
+component Cell inherits Rectangle {
+    in property <PhotoCell> c;
+    property <bool> long: false;
+    x: c.x; y: c.y;
+    visible: c.show;
+    Rectangle {
+        property <length> inset: root.c.selected ? 10px : 0px;
+        x: self.inset; y: self.inset; width: root.width - 2 * self.inset; height: root.height - 2 * self.inset;
+        border-radius: root.c.selected ? 14px : 0px;
+        clip: root.c.selected;
+        background: Theme.container-high;
+        if root.c.has: Image { width: 100%; height: 100%; source: root.c.thumb; image-fit: cover; }
+        if root.c.video: Rectangle {
+            x: parent.width - self.width - 4px; y: parent.height - self.height - 4px;
+            width: (root.c.length == "" ? 0px : len.preferred-width + 3px) + 24px; height: 20px; border-radius: 10px;
+            background: Theme.scrim.with-alpha(0.6);
+            Icon { x: 4px; d: Icons.play-f; size: 16px; tint: #ffffff; }
+            len := Text { x: 21px; height: parent.height; vertical-alignment: center; text: root.c.length; color: #ffffff; font-family: Theme.body; font-size: 11px; font-weight: 600; }
+        }
+    }
+    if root.c.selected: Rectangle {
+        x: 4px; y: 4px; width: 26px; height: 26px; border-radius: 13px; background: Theme.primary;
+        border-width: 2px; border-color: Theme.surface;
+        Icon { d: Icons.check; size: 18px; tint: Theme.on-primary; }
+    }
+    ta := TouchArea {
+        enabled: root.c.show;
+        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { root.long = false; } }
+        clicked => { if (!root.long) { PhotosG.tap(root.c.idx); } }
+    }
+    Timer {
+        interval: 480ms; running: ta.pressed && !root.long;
+        triggered => { root.long = true; Shell.haptic(); PhotosG.hold(root.c.idx); }
+    }
+}
+
+component PhotoGrid inherits Rectangle {
+    // room under the last row for what floats over it
+    in property <length> under: 0px;
+    clip: true;
+    init => { PhotosG.layout(self.width, self.height); fl.viewport-y = -PhotosG.goto; }
+    changed width => { PhotosG.layout(self.width, self.height); }
+    changed height => { PhotosG.layout(self.width, self.height); }
+    property <int> gen: PhotosG.goto-gen;
+    changed gen => { fl.viewport-y = -PhotosG.goto; }
+    fl := Flickable {
+        width: 100%; height: 100%;
+        viewport-width: self.width;
+        viewport-height: max(self.height, PhotosG.grid-height + root.under);
+        changed viewport-y => { PhotosG.scrolled(max(0px, -self.viewport-y)); }
+        for d in PhotosG.days: Text {
+            x: 16px; y: d.y; height: 44px; width: root.width - 32px;
+            text: d.label; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600;
+            vertical-alignment: center; overflow: elide;
+        }
+        for it in PhotosG.cells: Cell { c: it; width: PhotosG.cell; height: PhotosG.cell; }
+    }
+}
+
+// Round button over a picture, with its name under it
+component Tool inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <color> tint: #ffffff;
+    callback clicked();
+    border-radius: 20px;
+    background: ta.pressed ? root.tint.with-alpha(0.14) : transparent;
+    Icon { y: 8px; d: root.icon; size: 24px; tint: root.tint; }
+    Text {
+        y: 38px; width: parent.width; horizontal-alignment: center; overflow: elide;
+        text: root.label; color: root.tint; font-family: Theme.body; font-size: 12px; font-weight: 600;
+    }
+    ta := TouchArea {
+        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
+        clicked => { root.clicked(); }
+    }
+}
+
+component Question inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> text;
+    in property <string> no: @tr("Cancel");
+    in property <string> yes;
+    callback cancel();
+    callback go();
+    background: Theme.scrim.with-alpha(0.5);
+    TouchArea { clicked => { root.cancel(); } }
+    Rectangle {
+        width: min(root.width - 48px, 400px);
+        height: 56px + t.preferred-height + 6px + s.preferred-height + 80px;
+        border-radius: 28px; background: Theme.container-high;
+        TouchArea { }
+        Icon { y: 20px; d: root.icon; size: 24px; tint: Theme.error; }
+        t := Text {
+            x: 24px; y: 56px; width: parent.width - 48px; height: self.preferred-height;
+            text: root.title; horizontal-alignment: center; wrap: word-wrap;
+            color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500;
+        }
+        s := Text {
+            x: 24px; y: t.y + t.height + 6px; width: parent.width - 48px; height: self.preferred-height;
+            text: root.text; horizontal-alignment: center; wrap: word-wrap;
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+        }
+        HorizontalLayout {
+            x: 20px; y: parent.height - 60px; width: parent.width - 40px; height: 40px; spacing: 8px; alignment: end;
+            PillButton { label: root.no; clicked => { root.cancel(); } }
+            PillButton { label: root.yes; danger: true; clicked => { root.go(); } }
+        }
+    }
+}
+
+// ---------- full screen ----------
+component PhotoView inherits Rectangle {
+    background: Theme.scrim;
+    clip: true;
+    property <bool> chrome: true;
+    property <bool> land: root.width > root.height;
+
+    property <float> zoom: 1;
+    property <length> pan-x: 0px;
+    property <length> pan-y: 0px;
+    // the strip of three pictures under the finger
+    property <length> off: 0px;
+    property <int> going: 0;
+    property <bool> held: true;
+    animate zoom, pan-x, pan-y { duration: root.held ? 0ms : 200ms; easing: Theme.decel; }
+    animate off { duration: root.held ? 0ms : 200ms; easing: Theme.decel; }
+
+    // the picture as it fits the screen, before the zoom
+    property <float> iw: PhotosG.image.width;
+    property <float> ih: PhotosG.image.height;
+    property <float> fit: self.iw > 0 && self.ih > 0 ? min(self.width / 1px / self.iw, self.height / 1px / self.ih) : 0;
+    property <length> max-x: max(0px, (self.iw * self.fit * self.zoom * 1px - self.width) / 2);
+    property <length> max-y: max(0px, (self.ih * self.fit * self.zoom * 1px - self.height) / 2);
+    property <bool> zoomable: !PhotosG.is-video && self.iw > 0;
+
+    property <float> z0: 1;
+    property <length> px0;
+    property <length> py0;
+    property <duration> down-at;
+    property <duration> last-tap;
+    property <length> tap-x;
+
+    function clamp-pan() {
+        root.pan-x = clamp(root.pan-x, -root.max-x, root.max-x);
+        root.pan-y = clamp(root.pan-y, -root.max-y, root.max-y);
+    }
+    // the point under (cx, cy) stays where it is
+    function zoom-at(z: float, cx: length, cy: length) {
+        let k = clamp(z, 1, 6);
+        let ox = cx - root.width / 2 - root.pan-x;
+        let oy = cy - root.height / 2 - root.pan-y;
+        root.pan-x = cx - root.width / 2 - ox * k / root.zoom;
+        root.pan-y = cy - root.height / 2 - oy * k / root.zoom;
+        root.zoom = k;
+        root.clamp-pan();
+    }
+    function plain() { root.zoom = 1; root.pan-x = 0px; root.pan-y = 0px; }
+    changed width => { root.held = true; root.plain(); }
+    property <string> what: PhotosG.sub;
+    changed what => { root.held = true; root.plain(); }
+
+    // the neighbours, one screen and a gap away
+    if root.off > 0px: Image {
+        x: root.off - root.width - 24px; y: 0; width: root.width; height: root.height;
+        source: PhotosG.prev-image; image-fit: contain;
+    }
+    if root.off < 0px: Image {
+        x: root.off + root.width + 24px; y: 0; width: root.width; height: root.height;
+        source: PhotosG.next-image; image-fit: contain;
+    }
+    Image {
+        width: root.width * root.zoom; height: root.height * root.zoom;
+        x: (root.width - self.width) / 2 + root.pan-x + root.off;
+        y: (root.height - self.height) / 2 + root.pan-y;
+        source: PhotosG.image; image-fit: contain;
+    }
+    if root.iw == 0 && !PhotosG.failed && root.off == 0px: CheipLoader { x: (root.width - self.width) / 2; y: (root.height - self.height) / 2; size: 56px; tint: #ffffff; }
+    if PhotosG.failed && root.off == 0px: Text {
+        x: 32px; width: root.width - 64px; y: root.height / 2 + (PhotosG.is-video ? 56px : -12px); horizontal-alignment: center; wrap: word-wrap;
+        text: PhotosG.is-video ? @tr("No preview for this video") : @tr("This picture can't be opened");
+        color: #ffffffc0; font-family: Theme.body; font-size: 15px;
+    }
+
+    // the swipe has reached the next picture: now it is the one on the screen
+    Timer {
+        interval: 200ms; running: root.going != 0;
+        triggered => { let d = root.going; root.going = 0; root.held = true; PhotosG.step(d); root.off = 0px; }
+    }
+
+    pinch := ScaleRotateGestureHandler {
+        enabled: root.zoomable && root.going == 0;
+        started => { root.z0 = root.zoom; root.held = true; root.off = 0px; }
+        updated => { root.zoom-at(root.z0 * self.scale, self.center.x, self.center.y); }
+        one := TouchArea {
+            pointer-event(ev) => {
+                if (root.going != 0) { return; }
+                if (ev.kind == PointerEventKind.down) {
+                    root.px0 = root.pan-x; root.py0 = root.pan-y; root.held = true; root.down-at = animation-tick();
+                }
+                if (ev.kind == PointerEventKind.cancel) { root.held = false; root.off = 0px; }
+                if (ev.kind == PointerEventKind.up && !pinch.active) {
+                    let dx = self.mouse-x - self.pressed-x;
+                    let still = abs(dx) < 12px && abs(self.mouse-y - self.pressed-y) < 12px;
+                    let quick = animation-tick() - root.down-at < 280ms && abs(dx) > 36px;
+                    root.held = false;
+                    if (root.zoom > 1.01) {
+                        if (still) {
+                            if (animation-tick() - root.last-tap < 320ms) { root.plain(); root.last-tap = 0ms; }
+                            else { root.last-tap = animation-tick(); root.chrome = !root.chrome; }
+                        }
+                    } else if (root.off != 0px && (abs(dx) > root.width * 0.25 || quick) && ((dx < 0px && PhotosG.has-next) || (dx > 0px && PhotosG.has-prev))) {
+                        root.going = dx < 0px ? 1 : -1;
+                        root.off = dx < 0px ? -root.width - 24px : root.width + 24px;
+                    } else if (root.off != 0px) {
+                        root.off = 0px;
+                    } else if (still) {
+                        if (root.zoomable && animation-tick() - root.last-tap < 320ms && abs(self.mouse-x - root.tap-x) < 40px) {
+                            root.zoom-at(2.5, self.mouse-x, self.mouse-y);
+                            root.last-tap = 0ms; root.chrome = false;
+                        } else {
+                            root.last-tap = animation-tick(); root.tap-x = self.mouse-x;
+                            root.chrome = !root.chrome;
+                        }
+                    }
+                }
+            }
+            moved => {
+                if (pinch.active || root.going != 0) { return; }
+                let dx = self.mouse-x - self.pressed-x;
+                if (root.zoom > 1.01) {
+                    root.pan-x = root.px0 + dx;
+                    root.pan-y = root.py0 + self.mouse-y - self.pressed-y;
+                    root.clamp-pan();
+                } else if (root.off != 0px || abs(dx) > 12px) {
+                    // nothing on that side: it pulls back
+                    root.off = (dx > 0px && !PhotosG.has-prev) || (dx < 0px && !PhotosG.has-next) ? dx / 4 : dx;
+                }
+            }
+        }
+    }
+
+    if PhotosG.is-video && root.off == 0px: Rectangle {
+        x: (root.width - 72px) / 2; y: (root.height - 72px) / 2; width: 72px; height: 72px; border-radius: 36px;
+        background: pta.pressed ? Theme.primary : Theme.scrim.with-alpha(0.6);
+        Icon { d: Icons.play-f; size: 36px; tint: pta.pressed ? Theme.on-primary : #ffffff; }
+        pta := TouchArea { clicked => { PhotosG.play(); } }
+    }
+
+    // over the picture: when it was taken, and what can be done with it
+    Rectangle {
+        x: 0; y: 0; height: 84px; width: root.width;
+        visible: root.chrome;
+        background: Theme.scrim.with-alpha(0.6);
+        TouchArea { }
+        RoundButton { x: 8px; y: 32px; icon: Icons.back; tint: #ffffff; clicked => { PhotosG.back(); } }
+        Text { x: 60px; y: 34px; width: parent.width - 76px; text: PhotosG.title; color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+        Text { x: 60px; y: 56px; width: parent.width - 76px; text: PhotosG.sub; color: #ffffffb0; font-family: Theme.body; font-size: 13px; overflow: elide; }
+    }
+    Rectangle {
+        property <length> side: root.land ? min(root.width, 480px) : root.width;
+        x: 0; y: root.height - self.height; width: root.width; height: 84px;
+        visible: root.chrome;
+        background: Theme.scrim.with-alpha(0.6);
+        TouchArea { }
+        HorizontalLayout {
+            x: (parent.width - self.width) / 2; y: 4px; width: parent.side; height: 60px; padding-left: 8px; padding-right: 8px;
+            Tool { icon: Icons.share; label: @tr("Share"); clicked => { PhotosG.share(); } }
+            if !PhotosG.is-video: Tool { icon: Icons.tune; label: @tr("Edit"); clicked => { if (root.iw > 0) { PhotosG.edit(); } } }
+            Tool { icon: Icons.info; label: @tr("Info"); clicked => { PhotosG.info(); } }
+            Tool { icon: Icons.trash; label: @tr("Delete"); clicked => { PhotosG.asking = true; } }
+        }
+    }
+
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: PhotosG.info-open;
+        sheet-height: 88px + max(5, PhotosG.facts.length) * 52px;
+        closed => { PhotosG.info-open = false; }
+        Text { x: 24px; y: 24px; text: @tr("Info"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; }
+        for f[i] in PhotosG.facts: Rectangle {
+            x: 24px; y: 66px + i * 52px; width: root.width - 48px; height: 52px;
+            Text { y: 6px; x: 0; text: f.label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+            Text { y: 22px; x: 0; width: parent.width; text: f.value; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; overflow: elide; }
+        }
+    }
+}
+
+// ---------- editor ----------
+component Light inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in-out property <float> value <=> sl.value;
+    height: 56px;
+    Icon { x: 0; y: 25px; d: root.icon; size: 22px; tint: Theme.on-surface-variant; }
+    Text { x: 36px; y: 0; text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+    Text {
+        property <int> v: round((root.value - 0.5) * 200);
+        x: parent.width - self.width; y: 0;
+        text: abs(self.v) < 3 ? "0" : self.v > 0 ? "+" + self.v : "" + self.v;
+        color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
+    }
+    sl := Slider {
+        x: 36px; y: 16px; width: parent.width - 36px; height: 40px; track: 12px;
+        changed(v) => { PhotosG.adjust(); }
+    }
+}
+
+component PhotoEdit inherits Rectangle {
+    background: Theme.surface;
+    TouchArea { }
+    property <bool> land: root.width > root.height;
+    property <length> side: root.land ? clamp(root.width * 0.42, 260px, 380px) : root.width;
+    property <length> tools: 240px;
+
+    RoundButton { x: 8px; y: 32px; icon: Icons.close; tint: Theme.on-surface; clicked => { PhotosG.back(); } }
+    Text {
+        x: 60px; y: 32px; height: 44px; width: root.width - 72px - keep.width - 24px;
+        text: @tr("Edit"); vertical-alignment: center; overflow: elide;
+        color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+    }
+    keep := PillButton {
+        x: root.width - self.width - 16px; y: 34px;
+        label: @tr("Save copy"); solid: PhotosG.edited; active: !PhotosG.edited;
+        opacity: PhotosG.edited ? 1 : 0.5;
+        clicked => { if (PhotosG.edited) { PhotosG.save-edit(); } }
+    }
+
+    // the picture; the frame's corners need some room around it
+    area := Rectangle {
+        x: 24px; y: 96px;
+        width: root.width - 48px - (root.land ? root.side : 0px);
+        height: root.height - 96px - (root.land ? 20px : root.tools + 20px);
+        property <bool> cropping: PhotosG.edit-tab == 0;
+        property <float> iw: PhotosG.edit-image.width;
+        property <float> ih: PhotosG.edit-image.height;
+        property <bool> there: self.iw > 0 && self.ih > 0;
+        // how much of it is shown: all of it while cropping, else what is kept
+        property <float> pw: self.iw * (self.cropping ? 1 : PhotosG.crop-w);
+        property <float> ph: self.ih * (self.cropping ? 1 : PhotosG.crop-h);
+        property <float> k: self.there ? min(self.width / 1px / self.pw, self.height / 1px / self.ph) : 0;
+        shown := Rectangle {
+            width: area.pw * area.k * 1px; height: area.ph * area.k * 1px;
+            x: (area.width - self.width) / 2; y: (area.height - self.height) / 2;
+            clip: true;
+            Image {
+                width: area.iw * area.k * 1px; height: area.ih * area.k * 1px;
+                x: area.cropping ? 0px : -PhotosG.crop-x * self.width;
+                y: area.cropping ? 0px : -PhotosG.crop-y * self.height;
+                source: PhotosG.edit-image; image-fit: fill;
+            }
+        }
+        if area.cropping && area.there: Rectangle {
+            x: shown.x; y: shown.y; width: shown.width; height: shown.height;
+            property <length> fx: PhotosG.crop-x * self.width;
+            property <length> fy: PhotosG.crop-y * self.height;
+            property <length> fw: PhotosG.crop-w * self.width;
+            property <length> fh: PhotosG.crop-h * self.height;
+            property <color> dim: Theme.scrim.with-alpha(0.6);
+            Rectangle { x: 0; y: 0; width: parent.width; height: parent.fy; background: parent.dim; }
+            Rectangle { x: 0; y: parent.fy + parent.fh; width: parent.width; height: max(0px, parent.height - self.y); background: parent.dim; }
+            Rectangle { x: 0; y: parent.fy; width: parent.fx; height: parent.fh; background: parent.dim; }
+            Rectangle { x: parent.fx + parent.fw; y: parent.fy; width: max(0px, parent.width - self.x); height: parent.fh; background: parent.dim; }
+            Rectangle {
+                x: parent.fx; y: parent.fy; width: parent.fw; height: parent.fh;
+                border-width: 1.5px; border-color: #ffffff;
+                // thirds, while a finger is on it
+                for i in (ct.pressed ? 2 : 0): Rectangle { x: parent.width * (i + 1) / 3; width: 1px; background: #ffffff80; }
+                for i in (ct.pressed ? 2 : 0): Rectangle { y: parent.height * (i + 1) / 3; height: 1px; background: #ffffff80; }
+                for i in 4: Rectangle {
+                    property <bool> r: mod(i, 2) == 1;
+                    property <bool> b: i > 1;
+                    x: self.r ? parent.width - 20px : -4px; y: self.b ? parent.height - 20px : -4px; width: 24px; height: 24px;
+                    Rectangle { x: 0; y: parent.b ? 20px : 0px; width: 24px; height: 4px; border-radius: 2px; background: #ffffff; }
+                    Rectangle { x: parent.r ? 20px : 0px; y: 0; width: 4px; height: 24px; border-radius: 2px; background: #ffffff; }
+                }
+            }
+            // a finger beside the frame still takes it
+            ct := TouchArea {
+                x: -24px; y: -24px; width: parent.width + 48px; height: parent.height + 48px;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        PhotosG.crop-down((self.mouse-x - 24px) / parent.width, (self.mouse-y - 24px) / parent.height, 32px / parent.width, 32px / parent.height);
+                    }
+                }
+                moved => { PhotosG.crop-move((self.mouse-x - 24px) / parent.width, (self.mouse-y - 24px) / parent.height); }
+            }
+        }
+        if !area.there: CheipLoader { x: (area.width - self.width) / 2; y: (area.height - self.height) / 2; }
+    }
+
+    // the tools: under the picture, or beside it
+    Rectangle {
+        x: root.land ? root.width - root.side : 0px;
+        y: root.land ? 84px : root.height - root.tools;
+        width: root.side; height: root.land ? root.height - 84px : root.tools;
+        Segmented {
+            x: 16px; y: 0; width: parent.width - 32px; height: 40px;
+            items: [@tr("Crop"), @tr("Light")];
+            selected <=> PhotosG.edit-tab;
+        }
+        if PhotosG.edit-tab == 0: Rectangle {
+            y: 52px; height: parent.height - 52px;
+            Flickable {
+                x: 0; y: 0; height: 40px; width: parent.width;
+                viewport-width: max(self.width, chips.preferred-width); viewport-height: self.height;
+                chips := HorizontalLayout {
+                    x: 0; y: 4px; height: 32px; padding-left: 16px; padding-right: 16px; spacing: 8px; alignment: start;
+                    for r[i] in [@tr("Free"), @tr("Original"), @tr("Square"), "4:3", "3:4", "16:9", "9:16"]: Chip {
+                        label: r; selected: PhotosG.ratio == i;
+                        clicked => { PhotosG.set-ratio(i); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                x: 16px; y: 56px; height: 60px; width: parent.width - 32px;
+                Tool { tint: Theme.on-surface; icon: Icons.turn-right; label: @tr("Rotate"); clicked => { PhotosG.turn(); } }
+                Tool { tint: Theme.on-surface; icon: Icons.flip-h; label: @tr("Flip"); clicked => { PhotosG.mirror(); } }
+                Tool { tint: Theme.on-surface; icon: Icons.replay; label: @tr("Reset"); opacity: PhotosG.edited ? 1 : 0.4; clicked => { PhotosG.reset(); } }
+            }
+        }
+        if PhotosG.edit-tab == 1: Flickable {
+            x: 20px; y: 52px; width: parent.width - 40px; height: parent.height - 52px;
+            viewport-height: 3 * 52px + 4px;
+            Light { y: 0; width: 100%; icon: Icons.brightness; label: @tr("Brightness"); value <=> PhotosG.bright; }
+            Light { y: 52px; width: 100%; icon: Icons.contrast; label: @tr("Contrast"); value <=> PhotosG.contrast; }
+            Light { y: 104px; width: 100%; icon: Icons.palette; label: @tr("Colour"); value <=> PhotosG.sat; }
+        }
+    }
+
+    if PhotosG.saving: Rectangle {
+        background: Theme.scrim.with-alpha(0.5);
+        TouchArea { }
+        Rectangle {
+            width: 220px; height: 152px; border-radius: 28px; background: Theme.container-high;
+            CheipLoader { y: 22px; size: 64px; }
+            Text { y: 102px; width: parent.width; horizontal-alignment: center; text: @tr("Saving a copy"); color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500; }
+        }
+    }
+    if PhotosG.ask-leave: Question {
+        icon: Icons.tune; title: @tr("Leave without saving?"); text: @tr("The changes to this photo are lost");
+        no: @tr("Keep editing"); yes: @tr("Leave");
+        cancel => { PhotosG.ask-leave = false; }
+        go => { PhotosG.leave-edit(); }
+    }
+}
+
+export component PhotosApp inherits Rectangle {
+    background: Theme.surface;
+    init => { PhotosG.opened(); }
+    property <bool> dark: Shell.screen-off;
+    changed dark => { if (!self.dark) { PhotosG.woke(); } }
+
+    property <bool> land: root.width > root.height;
+    property <bool> selecting: PhotosG.sel-count > 0;
+    property <bool> tabs: !PhotosG.in-album && !root.selecting;
+    property <length> rail: root.land ? 88px : 0px;
+    property <length> head: root.land ? 76px : 84px;
+    property <bool> grid: PhotosG.tab == 0 || PhotosG.in-album;
+
+    if !PhotosG.viewing: Rectangle {
+        StatusBar { y: 0; width: parent.width; }
+
+        // ---------- heading ----------
+        if root.tabs: Title { x: root.rail + 16px; y: 30px; height: 48px; vertical-alignment: center; font-size: 28px; text: PhotosG.tab == 0 ? @tr("Photos") : @tr("Albums"); }
+        if PhotosG.in-album && !root.selecting: Rectangle {
+            x: root.rail; y: 28px; height: 48px; width: parent.width - root.rail;
+            RoundButton { x: 8px; y: 2px; icon: Icons.back; clicked => { PhotosG.back(); } }
+            Text { x: 60px; y: 2px; width: parent.width - 76px; text: PhotosG.album; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
+            Text { x: 60px; y: 30px; text: PhotosG.count == 1 ? @tr("1 item") : @tr("{} items", PhotosG.count); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+        }
+        if root.selecting: Rectangle {
+            x: root.rail; y: 28px; height: 48px; width: parent.width - root.rail;
+            RoundButton { x: 8px; y: 2px; icon: Icons.close; tint: Theme.on-surface; clicked => { PhotosG.back(); } }
+            Text { x: 60px; height: 48px; width: parent.width - 172px; text: @tr("{} selected", PhotosG.sel-count); vertical-alignment: center; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
+            RoundButton { x: parent.width - 104px; y: 2px; icon: Icons.share; tint: Theme.on-surface; clicked => { PhotosG.share(); } }
+            RoundButton { x: parent.width - 56px; y: 2px; icon: Icons.trash; tint: Theme.error; clicked => { PhotosG.asking = true; } }
+        }
+
+        // ---------- pages ----------
+        if root.grid && !PhotosG.empty: PhotoGrid {
+            x: root.rail; y: root.head; width: parent.width - root.rail;
+            height: parent.height - self.y - (root.land || PhotosG.in-album ? 0px : 80px);
+            under: 16px;
+        }
+        if !root.grid && !PhotosG.empty: Flickable {
+            property <length> room: parent.width - root.rail - 32px;
+            property <int> cols: max(2, floor(self.room / 150px));
+            property <length> cw: (self.room - (self.cols - 1) * 14px) / self.cols;
+            x: root.rail + 16px; y: root.head; width: self.room; height: parent.height - self.y - (root.land ? 0px : 80px);
+            viewport-height: ceil(PhotosG.albums.length / self.cols) * (self.cw + 62px) + 8px;
+            for a[i] in PhotosG.albums: Rectangle {
+                x: mod(i, parent.cols) * (parent.cw + 14px); y: floor(i / parent.cols) * (parent.cw + 62px);
+                width: parent.cw; height: parent.cw + 48px;
+                Rectangle {
+                    x: 0; y: 0; width: parent.width; height: self.width; border-radius: ata.pressed ? 36px : 24px; clip: true; background: Theme.container-high;
+                    animate border-radius { duration: Theme.fast; }
+                    if a.has: Image { width: 100%; height: 100%; source: a.cover; image-fit: cover; }
+                    if !a.has: Icon { d: Icons.picture; size: 40px; tint: Theme.on-surface-variant; }
+                }
+                Text { x: 4px; y: parent.width + 6px; width: parent.width - 8px; text: a.name; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+                Text { x: 4px; y: parent.width + 26px; text: a.count; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+                ata := TouchArea { clicked => { PhotosG.open-album(i); } }
+            }
+        }
+        if PhotosG.empty && PhotosG.scanning: CheipLoader { x: root.rail + (parent.width - root.rail - self.width) / 2; y: (parent.height - self.height) / 2; }
+        if PhotosG.empty && !PhotosG.scanning: EmptyState {
+            x: root.rail; width: parent.width - root.rail; y: root.head; height: parent.height - self.y - (root.land ? 0px : 80px);
+            icon: Icons.photos; title: @tr("No photos yet"); hint: @tr("What the camera takes and what you download shows up here");
+        }
+
+        if root.land || !PhotosG.in-album: NavBar {
+            rail: root.land;
+            x: 0; y: root.land ? 28px : parent.height - 80px;
+            width: root.land ? 88px : parent.width; height: root.land ? parent.height - 28px : 80px;
+            background: root.land ? transparent : Theme.container;
+            items: [
+                { label: @tr("Photos"), icon: Icons.photos, icon-f: Icons.photos-f },
+                { label: @tr("Albums"), icon: Icons.album, icon-f: Icons.album-f },
+            ];
+            selected <=> PhotosG.tab;
+            picked(i) => { PhotosG.set-tab(i); }
+        }
+    }
+
+    if PhotosG.viewing && !PhotosG.editing: PhotoView { }
+    if PhotosG.viewing && PhotosG.editing: PhotoEdit { }
+
+    if PhotosG.asking: Question {
+        property <int> n: PhotosG.viewing ? 1 : PhotosG.sel-count;
+        icon: Icons.trash;
+        title: self.n != 1 ? @tr("Delete {} items?", self.n) : PhotosG.viewing && PhotosG.is-video ? @tr("Delete this video?") : PhotosG.viewing ? @tr("Delete this photo?") : @tr("Delete 1 item?");
+        text: @tr("This can't be undone");
+        yes: @tr("Delete");
+        cancel => { PhotosG.asking = false; }
+        go => { PhotosG.remove(); }
+    }
+
+    // a video plays in the viewer of Files, over this page
+    if Files.viewer != "": FileViewer { }
+}

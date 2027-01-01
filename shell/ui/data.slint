@@ -133,6 +133,16 @@ export global Sys {
     callback standby-pick(string);
     // System navigation: true = Back/Home/Recents buttons, false = gestures
     in-out property <bool> nav-buttons: false;
+    // Pull-out arrow + haptic tick on edge-swipe back gesture
+    in-out property <bool> back-arrow: true;
+    // Touch vibration strength: 0 light, 1 medium, 2 strong
+    in-out property <int> vib-level: 1;
+    // Always-on display: 0 off, 1 while charging, 2 always
+    in-out property <int> aod: 0;
+    // Double tap to wake (where touch driver supports it)
+    in-out property <bool> tap-wake: false;
+    in-out property <bool> has-tap-wake: false;
+    callback try-tick();
     // System navigation with the phone's own Home and Back keys (nav_buttons
     // 2): nothing for it on the screen, no gesture bar either. Only where
     // such keys were found when the shell started (has-nav-keys), gestures
@@ -295,6 +305,9 @@ export global Shell {
     in-out property <ScreenId> screen: ScreenId.lock;
     // Power key: screen black (AMOLED pixels off) and touches ignored
     in property <bool> screen-off: false;
+    // Always-on display clock currently showing on dark screen
+    in-out property <bool> aod: false;
+    in-out property <int> aod-step: 0;
     // Charger plugged in: short full-screen animation
     in property <bool> charge-anim: false;
     in-out property <bool> controls-open: false;

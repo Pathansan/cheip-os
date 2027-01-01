@@ -3,6 +3,8 @@
   "messages": {"version": "1.5", "about": "SMS conversations with your contacts, new messages from any number.", "new": "Notifications can be turned off for this app alone."},
   "browser": {"version": "2.1", "about": "Cheip Web: a light web engine with native tabs, Lite mode that blocks ads and trackers, and a fast start.", "new": "Unlimited tabs that stay after a restart. Lite mode and Clear history in Settings, from the menu."},
   "camera": {"version": "1.0", "about": "Photos and video, saved in Pictures and Movies.", "new": "Options and info page."},
+  "photos": {"version": "1.0", "about": "Your photos and videos by day and by album. Zoom, share, crop, turn and change the light: edits are saved as a copy.", "new": "First version."},
+  "pipe": {"version": "1.0", "about": "YouTube without an account and without ads, after the example of NewPipe.", "new": "First version."},
   "files": {"version": "1.8", "about": "Every file on the phone: photos, videos, music, documents and APKs, with viewers for each.", "new": "Hidden files can be shown from here."},
   "calendar": {"version": "2.0", "about": "Your month at a glance, the events of each day and what is coming up, with reminders before each event.", "new": "New look. Reminders 30 minutes, 1 or 2 hours before. Edit and delete events. Swipe to change month."},
   "notes": {"version": "1.4", "about": "Quick notes, pinned on top when they matter.", "new": "Options and info page."},

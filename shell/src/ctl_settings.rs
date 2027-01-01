@@ -942,6 +942,9 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             }
             v.push(h("Quick actions"));
             v.push(val("opt:powerapp", "Press power twice", &if opt(st, "powerapp") == "Off" { "Off".to_string() } else { trf("Opens: %1", &[&tr(&opt(st, "powerapp"))]) }));
+            if crate::keys::has_camera_key() || !st.live {
+                v.push(sw("p:camkey", "Camera button", "Press twice to open the camera from anywhere, once in the camera to take the photo", pb(st, "camkey", true)));
+            }
             ("Gestures".into(), v)
         }
         "datetime" => {
@@ -964,6 +967,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         ]),
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Show frame rate", "Frames per second and renderer, in a corner", pb(st, "fps", false)),
+            sw("p:back_arrow", "Back gesture arrow", "An arrow follows your finger when you swipe back from the edge", pb(st, "back_arrow", true)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
             sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),

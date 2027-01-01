@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -I
+"""Data use per app: a counter in the kernel for each control group.
+
+    cheip-netcount GROUP TABLE    (root, called by cheip-helper "usage on")
+
+Two small programs (what comes in, what goes out) are attached to the control
+group GROUP and count for every group below it: bytes per group and interface,
+in one table, which is then found at the path TABLE. Nothing keeps running: the
+kernel holds the programs as long as the group exists. They see the length of a
+packet and its interface, let every packet through, and keep no addresses.
+
+Needs CONFIG_BPF_SYSCALL and CONFIG_CGROUP_BPF; ends with 1 without them.
+"""
+import ctypes
+import os
+import struct
+import sys
+
+SYSCALL = {"aarch64": 280, "x86_64": 321, "i686": 357, "i586": 357}.get(os.uname().machine, 386)
+MAP_CREATE, PROG_LOAD, OBJ_PIN, PROG_ATTACH = 0, 5, 6, 8
+HASH, CGROUP_SKB = 1, 8
+ALLOW_MULTI = 2
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def bpf(cmd, attr):
+    buf = ctypes.create_string_buffer(attr, len(attr))
+    r = libc.syscall(ctypes.c_long(SYSCALL), ctypes.c_int(cmd), buf, ctypes.c_uint(len(attr)))
+    if r < 0:
+        e = ctypes.get_errno()
+        raise OSError(e, os.strerror(e))
+    return r
+
+
+def op(code, dst=0, src=0, off=0, imm=0):
+    return struct.pack("<BBhi", code, src << 4 | dst, off, imm)
+
+
+def program(table):
+    def load_table():  # r1 = table (two instructions)
+        return [op(0x18, 1, 1, 0, table), op(0)]
+    return b"".join([
+        op(0xBF, 6, 1),                 # r6 = packet
+        op(0x61, 7, 6, 40),             # r7 = its interface
+        op(0x15, 7, 0, 22, 1),          # the phone talking to itself: out
+        op(0x61, 8, 6, 0),              # r8 = its length
+        op(0xBF, 1, 6),
+        op(0x85, imm=79),               # r0 = group of its socket
+        op(0x7B, 10, 0, -16),           # key: group, interface
+        op(0x7B, 10, 7, -8),
+        *load_table(),
+        op(0xBF, 2, 10), op(0x07, 2, 0, 0, -16),
+        op(0x85, imm=1),                # look it up
+        op(0x55, 0, 0, 10, 0),          # there: add
+        op(0x7B, 10, 8, -24),
+        *load_table(),
+        op(0xBF, 2, 10), op(0x07, 2, 0, 0, -16),
+        op(0xBF, 3, 10), op(0x07, 3, 0, 0, -24),
+        op(0xB7, 4, 0, 0, 1),           # only if it is still not there
+        op(0x85, imm=2),                # a new entry
+        op(0x05, 0, 0, 1),              # out
+        op(0xDB, 0, 8, 0, 0),           # add: *r0 += r8
+        op(0xB7, 0, 0, 0, 1),           # out: let it through
+        op(0x95),
+    ])
+
+
+def main(group, path):
+    # key: group and interface (8 bytes each), value: bytes
+    table = bpf(MAP_CREATE, struct.pack("<7I16s", HASH, 16, 8, 1024, 0, 0, 0, b"cheip_bytes"))
+    code = ctypes.create_string_buffer(program(table))
+    licence = ctypes.create_string_buffer(b"GPL")
+    where = os.open(group, os.O_RDONLY | os.O_DIRECTORY)
+    for way in (0, 1):  # in, out
+        prog = bpf(PROG_LOAD, struct.pack(
+            "<2I2Q2IQ2I16s2I", CGROUP_SKB, (len(code) - 1) // 8, ctypes.addressof(code),
+            ctypes.addressof(licence), 0, 0, 0, 0, 0, b"cheip_count", 0, way))
+        bpf(PROG_ATTACH, struct.pack("<4I", where, prog, way, ALLOW_MULTI))
+    name = ctypes.create_string_buffer(os.fsencode(path))
+    bpf(OBJ_PIN, struct.pack("<Q2I", ctypes.addressof(name), table, 0))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    try:
+        main(sys.argv[1], sys.argv[2])
+    except OSError as e:
+        sys.exit(f"cheip-netcount: {e}")

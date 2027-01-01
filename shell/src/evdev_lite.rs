@@ -25,6 +25,9 @@ pub const KEY_HOMEPAGE: u16 = 172;
 pub const KEY_MENU: u16 = 139;
 pub const KEY_BACK: u16 = 158;
 pub const KEY_APPSELECT: u16 = 0x244;
+/// The camera button: pressed all the way, and halfway
+pub const KEY_CAMERA: u16 = 212;
+pub const KEY_CAMERA_FOCUS: u16 = 0x210;
 
 const LONG: usize = std::mem::size_of::<libc::c_long>();
 const EVENT_SIZE: usize = 2 * LONG + 8;

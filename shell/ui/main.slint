@@ -20,6 +20,10 @@ import { RecorderApp, TasksApp, SysMonApp, Rec, RecItem, Tasks, TaskItem, SysMon
 export { Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
 import { RedditApp, UpdatesApp, LanShareApp, ArchivesApp, Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
 export { Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
+import { PhotosApp, PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact } from "photos.slint";
+export { PhotosG, PhotoCell, PhotoDay, PhotoAlbum, PhotoFact } from "photos.slint";
+import { PipeApp, PipeG, PipeRow, PipeComment } from "../../apps/pipe/ui/app.slint";
+export { PipeG, PipeRow, PipeComment } from "../../apps/pipe/ui/app.slint";
 import { WeatherApp } from "weather.slint";
 import { MailApp } from "mail.slint";
 import { RemoteApp } from "remote.slint";
@@ -388,6 +392,8 @@ export component AppWindow inherits Window {
             if Shell.app-id == "updates": UpdatesApp { }
             if Shell.app-id == "localsend": LanShareApp { }
             if Shell.app-id == "archives": ArchivesApp { }
+            if Shell.app-id == "photos": PhotosApp { }
+            if Shell.app-id == "pipe": PipeApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }
@@ -492,9 +498,11 @@ export component AppWindow inherits Window {
     // Back: one step back inside the app first (a page, a folder, a viewer,
     // the previous web page); the app closes only from its first screen
     public function go-back() {
+        if (root.kb-open) { kb-sink.focus(); Shell.wl-kb = false; CodeG.typing = false; Kbd.demo = false; return; }
         if (Shell.folder-open && !Shell.app-open) { Shell.folder-open = false; return; }
         if (Shell.controls-open) { Shell.controls-open = false; return; }
         if (AppOpts.open) { AppOpts.open = false; return; }
+        if (!Shell.app-open && Shell.screen == ScreenId.home && Tiles.back()) { return; }
         if (Shell.app-open) {
             if (Shell.app-id == "settings" && (Settings.acc-open || Settings.acc-ask-id != "")) { Settings.acc-close(); return; }
             if (Shell.app-id == "settings" && Settings.page != "") { Settings.back(); return; }
@@ -551,17 +559,44 @@ export component AppWindow inherits Window {
         Shell.screen = ScreenId.home;
     }
 
-    // Gesture mode: swipe in from the left or right edge = back
+    // Gesture mode: swipe in from the left or right edge = back. As on newer
+    // Android, an arrow comes out of the edge with the finger
+    property <length> back-pull: 0px;
+    property <length> back-at;
+    property <bool> back-right;
+    property <bool> back-held;
+    property <bool> back-ready: rotwrap.back-pull > 70px;
+    changed back-ready => { if (self.back-ready && Sys.back-arrow) { Shell.haptic(); } }
     if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
+        moved => { rotwrap.back-right = false; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.mouse-x - self.pressed-x); }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.back-held = false; rotwrap.back-pull = 0px; }
         }
     }
     if root.unlocked && !root.kb-open && !Sys.nav-buttons && !root.hw-nav: TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
+        moved => { rotwrap.back-right = true; rotwrap.back-held = true; rotwrap.back-at = self.y + self.pressed-y; rotwrap.back-pull = max(0px, self.pressed-x - self.mouse-x); }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.back-held = false; rotwrap.back-pull = 0px; }
+        }
+    }
+    if Sys.back-arrow && rotwrap.back-pull > 6px: Rectangle {
+        property <length> reach: min(44px, rotwrap.back-pull * 0.6);
+        property <length> tall: rotwrap.back-ready ? 56px : 48px;
+        x: rotwrap.back-right ? root.width - self.reach : 0px;
+        y: rotwrap.back-at - self.tall / 2;
+        width: self.reach; height: self.tall;
+        border-radius: min(self.width, self.height) / 2;
+        background: rotwrap.back-ready ? Theme.primary : Theme.surface-bright;
+        clip: true;
+        Icon {
+            d: Icons.back; size: 22px;
+            tint: rotwrap.back-ready ? Theme.on-primary : Theme.on-surface;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            opacity: min(1, parent.width / 30px);
         }
     }
 
