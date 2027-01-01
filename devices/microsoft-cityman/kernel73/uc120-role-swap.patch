@@ -1,0 +1,72 @@
+Add sysfs power_role and data_role switching (pr_set / dr_set) to uc120.
+
+When uc120 attaches as source/host without a USB PD contract, the port can
+stay stuck sourcing VBUS instead of charging with no way for userspace to
+swap roles without rebooting. Expose typec_operations.pr_set and dr_set so
+writing "sink" to /sys/class/typec/port0/power_role (or "device" to
+data_role) cleanly drops VBUS/VCONN and switches back to sink/device mode.
+
+--- a/drivers/usb/typec/uc120.c
++++ b/drivers/usb/typec/uc120.c
+@@ -1789,6 +1789,53 @@
+ 	pm_relax(&uc->spi->dev);
+ }
+ 
++static int uc120_pr_set(struct typec_port *port, enum typec_role role)
++{
++	struct uc120 *uc = typec_get_drvdata(port);
++
++	mutex_lock(&uc->lock);
++	if (role == uc->pwr_role) {
++		mutex_unlock(&uc->lock);
++		return 0;
++	}
++
++	if (role == TYPEC_SINK) {
++		uc120_set_vbus(uc, false);
++		uc120_set_vconn(uc, false);
++		uc120_update_role(uc, UC120_ROLE_SOURCE | UC120_ROLE_DFP | UC120_ROLE_VBUS, 0);
++		uc120_set_pwr_role(uc, TYPEC_SINK);
++		uc120_set_data_role(uc, TYPEC_DEVICE);
++		uc120_update_current(uc);
++	} else {
++		uc120_set_vconn(uc, true);
++		msleep(UC120_SUPPLY_ON_MS);
++		uc120_set_vbus(uc, true);
++		uc120_set_pwr_role(uc, TYPEC_SOURCE);
++		uc120_set_data_role(uc, TYPEC_HOST);
++		uc120_update_role(uc, UC120_ROLE_VBUS, UC120_ROLE_SOURCE | UC120_ROLE_DFP);
++	}
++	mutex_unlock(&uc->lock);
++
++	return 0;
++}
++
++static int uc120_dr_set(struct typec_port *port, enum typec_data_role role)
++{
++	struct uc120 *uc = typec_get_drvdata(port);
++
++	mutex_lock(&uc->lock);
++	if (role != uc->data_role)
++		uc120_set_data_role(uc, role);
++	mutex_unlock(&uc->lock);
++
++	return 0;
++}
++
++static const struct typec_operations uc120_ops = {
++	.pr_set = uc120_pr_set,
++	.dr_set = uc120_dr_set,
++};
++
+ static int uc120_probe(struct spi_device *spi)
+ {
+ 	struct device *dev = &spi->dev;
+@@ -1881,6 +1928,7 @@
+ 	uc->cap.accessory[1] = TYPEC_ACCESSORY_DEBUG;
+ 	uc->cap.orientation_aware = true;
+ 	uc->cap.driver_data = uc;
++	uc->cap.ops = &uc120_ops;
+ 	/* The class would wait for the bridge, which charging doesn't need */
+ 	uc->cap.fwnode = NULL;
+ 	uc->port = typec_register_port(dev, &uc->cap);
