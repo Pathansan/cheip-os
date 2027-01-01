@@ -20,5 +20,12 @@
   "novagram": {"version": "0.2", "about": "Telegram, the Novagram way: calm, dark, amber. Your chats, groups and channels, messages and photos, written in Rust for small phones. It talks only to Telegram.", "new": "Voice messages, photos and files, choosing messages to reply, copy, forward or delete, bots' buttons, new chats with contacts or an @name, files saved to Downloads, sharing into a chat."},
   "maps": {"version": "1.0", "about": "The map of the world from OpenStreetMap, drawn on the phone. Places and addresses, the way by car, on foot or by bike, and a voice that guides you turn by turn.", "new": "First version: the map, search, directions and guidance with voice."},
   "code": {"version": "1.0", "about": "A code editor made for the phone: the colours of more than fifteen languages, problems marked on their line as you type, find and replace, the keys a coder needs over the keyboard, an assistant that explains and fixes your code with your own AI key, and a real Linux terminal.", "new": "First version: editor, folders, problems, assistant and terminal."},
-  "remote": {"version": "1.0", "about": "The phone as a TV remote, over infrared: about a hundred TV brands, your own TVs, and a screen to test and mark each code.", "new": "First version."}
+  "remote": {"version": "1.0", "about": "The phone as a TV remote, over infrared: about a hundred TV brands, your own TVs, and a screen to test and mark each code.", "new": "First version."},
+  "recorder": {"version": "1.0", "about": "One-tap voice recorder saving WAV clips to ~/Music/Recordings.", "new": "First release"},
+  "tasks": {"version": "1.0", "about": "Simple offline checklist saved locally on your phone.", "new": "First release"},
+  "sysmon": {"version": "1.0", "about": "Live battery, CPU, GPU, memory, thermal, and USB-C monitor.", "new": "First release"},
+  "reddit": {"version": "1.0", "about": "Lightweight Reddit reader using public JSON feeds.", "new": "First release"},
+  "updates": {"version": "1.0", "about": "Inspect installed Alpine packages and check for updates.", "new": "First release"},
+  "localsend": {"version": "1.0", "about": "Send files over Wi-Fi to LocalSend v2 receivers.", "new": "First release"},
+  "archives": {"version": "1.0", "about": "Browse and safely extract zip, tar, and 7z archives.", "new": "First release"}
 }

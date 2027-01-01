@@ -11,6 +11,13 @@ import { AppOptsPage } from "appopts.slint";
 import { DetoxApp, DetoxHome } from "detox.slint";
 import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar } from "webchrome.slint";
 import { TwentyApp, TowerApp } from "games.slint";
+import { RetroApp } from "retro.slint";
+import { Retro, RetroGame } from "retrodata.slint";
+export { Retro, RetroGame } from "retrodata.slint";
+import { RecorderApp, TasksApp, SysMonApp, Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
+export { Rec, RecItem, Tasks, TaskItem, SysMon, MonRow } from "moreapps.slint";
+import { RedditApp, UpdatesApp, LanShareApp, ArchivesApp, Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
+export { Reddit, RedditPost, Updates, PkgRow, LanShare, LanFile, Archives, ArchiveRow } from "batch1.slint";
 import { WeatherApp } from "weather.slint";
 import { MailApp } from "mail.slint";
 import { RemoteApp } from "remote.slint";
@@ -371,6 +378,14 @@ export component AppWindow inherits Window {
             if Shell.app-id == "detox": DetoxApp { }
             if Shell.app-id == "2048": TwentyApp { }
             if Shell.app-id == "tower": TowerApp { }
+            if (Shell.app-id == "linux.retroarch" || Shell.app-id == "linux.own.com.libretro.RetroArch") && !Shell.wl-app: RetroApp { }
+            if Shell.app-id == "recorder": RecorderApp { }
+            if Shell.app-id == "tasks": TasksApp { }
+            if Shell.app-id == "sysmon": SysMonApp { }
+            if Shell.app-id == "reddit": RedditApp { }
+            if Shell.app-id == "updates": UpdatesApp { }
+            if Shell.app-id == "localsend": LanShareApp { }
+            if Shell.app-id == "archives": ArchivesApp { }
             if Shell.app-id == "weather": WeatherApp { }
             if Shell.app-id == "mail": MailApp { }
             if Shell.app-id == "remote": RemoteApp { }

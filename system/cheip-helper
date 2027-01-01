@@ -344,7 +344,31 @@ case "${1:-}" in
 					dialect) X="libspelling" ;;
 				esac
 				for try in 1 2 3; do
-					nice -n 10 apk add --progress-fd 3 "$3" $X 3>$P.progress >> $P.log 2>&1 && apk info -e "$3" >/dev/null && exit 0
+					if nice -n 10 apk add --progress-fd 3 "$3" $X 3>$P.progress >> $P.log 2>&1 && apk info -e "$3" >/dev/null; then
+						# Default RetroArch to Wayland touch input and MaterialUI in its sandbox
+						if [ "$3" = retroarch ]; then
+							RA_DIR=/home/cheip/.local/share/cheip-apps/linux.retroarch/.config/retroarch
+							if [ ! -f "$RA_DIR/retroarch.cfg" ]; then
+								mkdir -p "$RA_DIR"
+								cat > "$RA_DIR/retroarch.cfg" << 'RACFG'
+input_driver = "wayland"
+video_context_driver = "wayland"
+video_driver = "gl"
+menu_driver = "glui"
+menu_pointer_enable = "true"
+menu_mouse_enable = "true"
+input_overlay_enable = "true"
+input_overlay_hide_in_menu = "true"
+input_overlay_pointer_enable = "true"
+audio_driver = "pulse"
+rgui_browser_directory = "/home/cheip/Roms"
+libretro_directory = "/usr/lib/libretro"
+RACFG
+								chown -R cheip:cheip /home/cheip/.local/share/cheip-apps/linux.retroarch 2>/dev/null || true
+							fi
+						fi
+						exit 0
+					fi
 					apk update >> $P.log 2>&1
 					sleep 5
 				done

@@ -142,7 +142,7 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 29] = [
     ("phone", "Phone", true),
     ("messages", "Messages", true),
     ("browser", "Browser", true),
@@ -165,6 +165,13 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 22] = [
     ("maps", "Maps", false),
     ("code", "Code", false),
     ("remote", "Remote", false),
+    ("recorder", "Recorder", false),
+    ("tasks", "Tasks", false),
+    ("sysmon", "System Monitor", false),
+    ("reddit", "Reddit", false),
+    ("updates", "Updates", false),
+    ("localsend", "LAN Share", false),
+    ("archives", "Archives", false),
 ];
 
 /// Apps for hardware not every device has: they exist only where the device
@@ -280,6 +287,13 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "radio" => i.get_app_radio(),
         "mail" => i.get_app_mail(),
         "remote" => i.get_app_remote(),
+        "recorder" => i.get_mic_f(),
+        "tasks" => i.get_check_f(),
+        "sysmon" => i.get_chip_f(),
+        "reddit" => i.get_globe_f(),
+        "updates" => i.get_update_f(),
+        "localsend" => i.get_send_f(),
+        "archives" => i.get_folder_f(),
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
@@ -1705,8 +1719,14 @@ fn push_power(ui: &AppWindow, hw: &Hw) {
     };
     s.set_bat_time(time.into());
     s.set_bat_current(match p.ma {
-        Some(ma) if ma < -5.0 => format!("Charging at {:.0} mA", -ma),
-        Some(ma) => format!("Using {:.0} mA", ma.max(0.0)),
+        Some(ma) if ma < -5.0 => match p.voltage_v {
+            Some(v) => format!("Charging at {:.0} mA · {:.1} W", -ma, (-ma / 1000.0) * v),
+            None => format!("Charging at {:.0} mA", -ma),
+        },
+        Some(ma) => match p.voltage_v {
+            Some(v) => format!("Using {:.0} mA · {:.1} W", ma.max(0.0), (ma.max(0.0) / 1000.0) * v),
+            None => format!("Using {:.0} mA", ma.max(0.0)),
+        },
         None => String::new(),
     }.into());
     s.set_bat_health(match p.health {
@@ -4196,6 +4216,9 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_detox::wire(ui, &st);
     crate::ctl_share::wire(ui, &st);
     crate::ctl_games::wire(ui, &st);
+    crate::ctl_retro::wire(ui);
+    crate::ctl_moreapps::wire(ui);
+    crate::ctl_batch1::wire(ui);
     crate::ctl_appopts::wire(ui, &st);
     crate::ctl_cal::wire(ui, &st);
     crate::ctl_weather::wire(ui, &st);

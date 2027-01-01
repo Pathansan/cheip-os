@@ -521,7 +521,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                 g.set_wl_has_frame(false);
                 if g.get_pip() {
                     pip_end(ui);
-                } else if g.get_app_open() {
+                } else if g.get_app_open() && !crate::ctl_retro::ended(ui) {
                     g.invoke_close_app();
                 }
             }
@@ -532,6 +532,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
 /// The shell opens `app`: show its window, start it if it isn't running
 pub fn open(ui: &AppWindow, app: &str) {
     let g = ui.global::<Shell>();
+    if crate::ctl_retro::takes(ui, app) {
+        return;
+    }
     if app == "browser" {
         crate::ctl_browser::connect();
         crate::ctl_browser::wake();
@@ -583,7 +586,7 @@ pub fn open(ui: &AppWindow, app: &str) {
             });
             send(ToWl::Show(None));
             match &linux {
-                Some(argv) => spawn_app(app, &argv[0], &argv[1..], &socket),
+                Some(argv) => spawn_app(app, &argv[0], &[&argv[1..], &crate::ctl_retro::args(app)].concat(), &socket),
                 None => spawn_app(app, prog, &[], &socket),
             }
         }

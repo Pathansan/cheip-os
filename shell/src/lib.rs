@@ -92,6 +92,10 @@ pub mod bridge;
 pub mod linux_apps;
 pub mod games;
 pub mod ctl_games;
+pub mod ctl_batch1;
+pub mod ctl_moreapps;
+pub mod ctl_retro;
+pub mod retro;
 pub mod ctl_weather;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ctl_remote;

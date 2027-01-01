@@ -1,0 +1,125 @@
+// Native Lemuroid-style Retro game launcher for Cheip OS.
+// Scans ~/Roms/<console>/ and launches RetroArch fullscreen directly into the game.
+import { Theme } from "theme.slint";
+import { Retro, RetroGame } from "retrodata.slint";
+import { StatusBar, PillButton, Icons, Icon, EmptyState } from "components.slint";
+
+component ConsoleChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked;
+    height: 36px;
+    width: txt.preferred-width + 28px;
+    border-radius: 18px;
+    background: root.selected ? Theme.primary-container : Theme.container;
+    txt := Text {
+        text: root.label;
+        color: root.selected ? Theme.on-primary-container : Theme.on-surface-variant;
+        font-family: Theme.body;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component RetroApp inherits Rectangle {
+    background: Theme.surface;
+    VerticalLayout {
+        StatusBar { height: 32px; }
+        HorizontalLayout {
+            padding-left: 20px; padding-right: 20px; padding-top: 8px; padding-bottom: 4px;
+            Text {
+                text: @tr("Retro Games");
+                color: Theme.on-surface;
+                font-family: Theme.display;
+                font-size: 28px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Text {
+                text: Retro.count > 0 ? "\{Retro.count}" : "";
+                color: Theme.on-surface-variant;
+                font-family: Theme.body;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        // Horizontal console filter chips
+        Flickable {
+            height: 52px;
+            content-width: chips.preferred-width + 32px;
+            content-height: 52px;
+            chips := HorizontalLayout {
+                x: 16px; y: 8px;
+                spacing: 8px;
+                ConsoleChip { label: @tr("All"); selected: Retro.filter == 0; clicked => { Retro.filter-changed(0); } }
+                ConsoleChip { label: "PS1"; selected: Retro.filter == 1; clicked => { Retro.filter-changed(1); } }
+                ConsoleChip { label: "SNES"; selected: Retro.filter == 2; clicked => { Retro.filter-changed(2); } }
+                ConsoleChip { label: "NES"; selected: Retro.filter == 3; clicked => { Retro.filter-changed(3); } }
+                ConsoleChip { label: "Sega"; selected: Retro.filter == 4; clicked => { Retro.filter-changed(4); } }
+                ConsoleChip { label: "GBA"; selected: Retro.filter == 5; clicked => { Retro.filter-changed(5); } }
+                ConsoleChip { label: "DS"; selected: Retro.filter == 6; clicked => { Retro.filter-changed(6); } }
+                ConsoleChip { label: "Dreamcast"; selected: Retro.filter == 7; clicked => { Retro.filter-changed(7); } }
+            }
+        }
+        // Game list or friendly empty state
+        if Retro.games.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.apps;
+            title: Retro.scanning ? @tr("Scanning ROMs…") : @tr("No games found yet");
+            hint: @tr("Add games into ~/Roms/ps1, snes, nes, sega, gba, nds, or dreamcast, then tap Rescan.");
+        }
+        if Retro.games.length > 0: Flickable {
+            vertical-stretch: 1;
+            content-height: list.preferred-height + 24px;
+            list := VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 4px;
+                spacing: 8px;
+                for g[i] in Retro.games: Rectangle {
+                    height: 68px;
+                    border-radius: 16px;
+                    background: ta.pressed ? Theme.container-highest : Theme.container;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 14px; spacing: 14px; alignment: start;
+                        Rectangle {
+                            width: 44px; height: 44px; y: 12px;
+                            border-radius: 12px;
+                            background: mod(i, 3) == 0 ? Theme.primary-container : mod(i, 3) == 1 ? Theme.secondary-container : Theme.tertiary-container;
+                            Text {
+                                text: g.letter;
+                                color: mod(i, 3) == 0 ? Theme.on-primary-container : mod(i, 3) == 1 ? Theme.on-secondary-container : Theme.on-tertiary-container;
+                                font-family: Theme.display; font-size: 20px; font-weight: 700;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1; alignment: center; spacing: 2px;
+                            Text { text: g.title; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; overflow: elide; }
+                            Text { text: g.console; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
+                        }
+                        Icon { y: 22px; d: Icons.play-f; size: 22px; tint: Theme.primary; }
+                    }
+                    ta := TouchArea { clicked => { Retro.play(g.idx); } }
+                }
+            }
+        }
+        // Compact bottom actions
+        HorizontalLayout {
+            padding: 16px; spacing: 12px;
+            PillButton {
+                horizontal-stretch: 1; height: 48px;
+                label: @tr("Rescan"); icon: Icons.refresh;
+                clicked => { Retro.refresh(); }
+            }
+            PillButton {
+                horizontal-stretch: 1; height: 48px;
+                label: @tr("RetroArch menu"); icon: Icons.gear-f;
+                clicked => { Retro.open-settings(); }
+            }
+        }
+    }
+}
