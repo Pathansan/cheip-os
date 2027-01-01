@@ -2,7 +2,7 @@
 // Scans ~/Roms/<console>/ and launches RetroArch fullscreen directly into the game.
 import { Theme } from "theme.slint";
 import { Retro, RetroGame } from "retrodata.slint";
-import { Header, PillButton, Icons, Icon, EmptyState } from "components.slint";
+import { StatusBar, PillButton, Icons, Icon, EmptyState } from "components.slint";
 
 component ConsoleChip inherits Rectangle {
     in property <string> label;
@@ -27,8 +27,25 @@ component ConsoleChip inherits Rectangle {
 export component RetroApp inherits Rectangle {
     background: Theme.surface;
     VerticalLayout {
-        Header {
-            title: @tr("Retro Games");
+        StatusBar { height: 32px; }
+        HorizontalLayout {
+            padding-left: 20px; padding-right: 20px; padding-top: 8px; padding-bottom: 4px;
+            Text {
+                text: @tr("Retro Games");
+                color: Theme.on-surface;
+                font-family: Theme.display;
+                font-size: 28px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Text {
+                text: Retro.count > 0 ? "\{Retro.count}" : "";
+                color: Theme.on-surface-variant;
+                font-family: Theme.body;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
         }
         // Horizontal console filter chips
         Flickable {
