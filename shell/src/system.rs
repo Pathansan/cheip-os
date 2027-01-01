@@ -1237,6 +1237,10 @@ pub fn waydroid_running() -> bool {
 /// (pacchetto, nome, percorso icona)
 /// Packages that come with the Android image (LineageOS for Waydroid)
 pub fn is_android_system_app(pkg: &str) -> bool {
+    // User-installed Google apps (e.g. Google Maps) live under com.google.android.apps.*
+    if pkg.starts_with("com.google.android.apps.") {
+        return false;
+    }
     const PREFIXES: [&str; 6] = ["com.android.", "org.lineageos.", "android.", "com.google.android.", "org.codeaurora.", "com.qualcomm."];
     PREFIXES.iter().any(|p| pkg.starts_with(p))
 }
@@ -1933,6 +1937,15 @@ mod tests {
         assert_eq!(r.health, None);
         assert_eq!(r.cycles, None);
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn android_system_app_allows_google_user_apps() {
+        assert!(!is_android_system_app("com.google.android.apps.maps"));
+        assert!(!is_android_system_app("com.waze"));
+        assert!(is_android_system_app("com.google.android.gms"));
+        assert!(is_android_system_app("com.android.settings"));
+        assert!(is_android_system_app("org.lineageos.aperture"));
     }
 }
 
