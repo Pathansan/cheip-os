@@ -32,6 +32,26 @@ static VOLDOWN_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// screenshot) so its release is not a short press too
 static POWER_HELD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// Changes with every press and release of a volume key: the repeats of a held
+/// key stop when it is no longer the value they started with
+#[cfg(any(feature = "native", test))]
+static VOLUME_PRESS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Repeats `step` while `held`, at the kernel's own pace (250 ms, then every
+/// 33 ms). At most the whole way of the volume, in case a release gets lost.
+#[cfg(any(feature = "native", test))]
+fn repeat_while(held: impl Fn() -> bool, step: impl Fn()) {
+    use std::{thread::sleep, time::Duration};
+    sleep(Duration::from_millis(250));
+    for _ in 0..100 {
+        if !held() {
+            return;
+        }
+        step();
+        sleep(Duration::from_millis(33));
+    }
+}
+
 /// Seconds since the epoch of the last touch or key (screen timeout)
 pub static LAST_ACTIVITY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -193,6 +213,7 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
         let on_key = on_key.clone();
         // Power: short press on release, long press after 600 ms held
         let held = &POWER_HELD;
+        let repeats = dev.repeats();
         let _ = std::thread::Builder::new().name("keys".into()).spawn(move || loop {
             let Ok(events) = dev.read_events() else { return };
             for ev in events {
@@ -245,6 +266,22 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                         continue;
                     }
                 }
+                if !repeats && ev.value != 2 && matches!(ev.code, KEY_VOLUMEUP | KEY_VOLUMEDOWN) {
+                    use std::sync::atomic::Ordering::SeqCst;
+                    let id = VOLUME_PRESS.fetch_add(1, SeqCst).wrapping_add(1);
+                    if ev.value == 1 {
+                        let on_key = on_key.clone();
+                        let key = if ev.code == KEY_VOLUMEUP { Key::VolumeUp } else { Key::VolumeDown };
+                        // with Power it is a screenshot, not a volume change
+                        let held = move || VOLUME_PRESS.load(SeqCst) == id && !POWER_DOWN.load(SeqCst);
+                        std::thread::spawn(move || {
+                            repeat_while(held, || {
+                                touch_activity();
+                                on_key(key);
+                            })
+                        });
+                    }
+                }
                 // Solo la pressione (1) e la ripetizione (2), non il rilascio
                 if ev.value == 0 {
                     continue;
@@ -270,7 +307,8 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(_on_key: F) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{mouse_button, Key, ThreeFingerSwipe};
+    use super::{mouse_button, repeat_while, Key, ThreeFingerSwipe};
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
     const EV_SYN: u16 = 0x00;
     const EV_KEY: u16 = 0x01;
     const EV_ABS: u16 = 0x03;
@@ -354,5 +392,24 @@ mod tests {
         let mut s = ThreeFingerSwipe::new();
         assert!(!touch_down(&mut s, &[(1, 300), (2, 300)], 2000));
         assert!(!touch_move(&mut s, &[800, 800], 2100));
+    }
+
+    #[test]
+    fn a_held_key_repeats_until_released() {
+        let n = AtomicU32::new(0);
+        repeat_while(|| n.load(SeqCst) < 5, || { n.fetch_add(1, SeqCst); });
+        assert_eq!(n.load(SeqCst), 5);
+    }
+
+    #[test]
+    fn a_short_press_does_not_repeat() {
+        repeat_while(|| false, || panic!("repeated"));
+    }
+
+    #[test]
+    fn a_lost_release_ends_by_itself() {
+        let n = AtomicU32::new(0);
+        repeat_while(|| true, || { n.fetch_add(1, SeqCst); });
+        assert_eq!(n.load(SeqCst), 100);
     }
 }
