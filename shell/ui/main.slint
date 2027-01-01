@@ -1,6 +1,8 @@
 import { Theme } from "theme.slint";
 import { Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, NumberRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
 import { LockScreen, HomeScreen, ControlsPanel, SwitcherScreen } from "screens.slint";
+import { TilesHome, Tiles, TileItem, TileRow, TileLetter } from "tiles.slint";
+export { Tiles, TileItem, TileRow, TileLetter }
 import { CalendarApp, NotesApp, CameraApp, PipView, WlView } from "apps.slint";
 import { PhoneApp, CallOverlay } from "phone.slint";
 import { MessagesApp } from "messages.slint";
@@ -187,26 +189,26 @@ export component AppWindow inherits Window {
     }
 
     rotwrap := Rectangle {
+    // the home, of icons or of tiles, is drawn (see its visible below)
+    property <bool> home-seen: root.awake && !root.under-controls && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(DetoxG.active && !Shell.app-open);
     width: root.width; height: root.height;
     transform-rotation: Shell.rot-from * 1deg;
     transform-scale: Shell.rot-scale;
     cache-rendering-hint: Shell.rotating;
     animate transform-rotation { duration: Shell.rot-snap ? 0ms : 360ms * Theme.pace; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
     animate transform-scale { duration: Shell.rot-snap ? 0ms : 360ms * Theme.pace; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
-    home := HomeScreen {
+    if !Tiles.on: HomeScreen {
         width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
         shown: Shell.screen == ScreenId.home && !Shell.app-open;
         app-closing: host.t > 0.02;
-        // Never paint the home behind a full-screen app: the app is opaque and
-        // covers it, and a translucent home is a full-screen layer to blend.
-        // Lite hides it at once; on the GPU only once the window has fully grown
-        // and is not being dragged or easing back from a drag
-        visible: root.awake && !root.under-controls && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(DetoxG.active && !Shell.app-open);
+        visible: root.home-seen;
         cache-rendering-hint: root.controls-moving && !host.moving;
-        // No scaling of the home while an app opens or closes: a scale that
-        // changes every frame makes Skia rasterize every label and icon again
-        // at a new size, on the CPU (open and close at about 5 fps, 0.4.93).
-        // The dim layer below carries the depth
+    }
+    if Tiles.on: TilesHome {
+        width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
+        shown: Shell.screen == ScreenId.home && !Shell.app-open;
+        visible: root.home-seen;
+        cache-rendering-hint: root.controls-moving && !host.moving;
     }
     // Detox on: the quiet home takes the home's place (apps still open over it)
     if DetoxG.active: DetoxHome {
@@ -221,7 +223,7 @@ export component AppWindow inherits Window {
         property <float> a: (Shell.app-open || Shell.screen == ScreenId.switcher) ? 0.85 * (1 - root.drag-p) : 0;
         animate a { duration: root.dragging ? 0ms : Theme.slow; easing: Theme.ease; }
         background: Theme.surface.with-alpha(self.a);
-        visible: self.a > 0.01 && home.visible;
+        visible: self.a > 0.01 && rotwrap.home-seen;
     }
 
     // Below the app window: the window shrinks over it into its card

@@ -83,6 +83,8 @@ pub mod store;
 pub mod vcard;
 pub mod style;
 pub mod ctl_style;
+pub mod tiles;
+pub mod ctl_tiles;
 pub mod ctl_clock;
 #[cfg(feature = "native")]
 pub mod ctl_sleep;

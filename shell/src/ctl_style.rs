@@ -20,6 +20,7 @@ pub fn apply_from(ui: &AppWindow, st: &State) {
     let g = ui.global::<Style>();
     // source() reads the scheme (AMOLED takes the Lumia colours)
     g.set_scheme(c.scheme);
+    g.set_black(c.black);
     crate::style::apply(ui, is_dark(c.theme_mode) || crate::style::is_black(c.scheme), c.wallpaper, c.palette, c.scheme);
     g.set_theme_mode(c.theme_mode);
     g.set_wallpaper(c.wallpaper);
@@ -64,6 +65,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     setter!(on_set_wallpaper, wallpaper, false);
     setter!(on_set_palette, palette, false);
     setter!(on_set_scheme, scheme, false);
+    setter!(on_set_pure_black, black, false);
     setter!(on_set_icon_shape, icon_shape, false);
     setter!(on_set_icon_pack, icon_pack, true);
 }

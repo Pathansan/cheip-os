@@ -1955,7 +1955,7 @@ pub fn push_toggles(ui: &AppWindow, st: &State) {
     s.set_torch_on(st.toggle_on("torcia"));
 }
 
-fn badge_for(st: &State, id: &str) -> i32 {
+pub(crate) fn badge_for(st: &State, id: &str) -> i32 {
     match id {
         "messages" => st.store.threads().iter().map(|t| t.2 as i32).sum(),
         "phone" => st.missed,
@@ -1974,7 +1974,7 @@ pub fn entries_for(ui: &AppWindow, ids: &[String]) -> Vec<AppEntry> {
         .collect()
 }
 
-fn entry(ui: &AppWindow, st: &State, id: &str, name: &str, android: bool, icon: Option<PathBuf>) -> AppEntry {
+pub(crate) fn entry(ui: &AppWindow, st: &State, id: &str, name: &str, android: bool, icon: Option<PathBuf>) -> AppEntry {
     if id.starts_with("folder.") {
         let cat = catalog();
         let f = live_folders(st, &cat).into_iter().find(|f| f.id == id).unwrap_or_default();
@@ -2142,6 +2142,7 @@ pub fn push_apps(ui: &AppWindow, st: &State) {
     g.set_dock_full(dock.len() >= crate::store::DOCK_MAX);
     g.set_apps(model(grid));
     g.set_dock(model(dock));
+    crate::ctl_tiles::push(ui, st);
 }
 
 fn remove_demo_android(id: &str) {
@@ -2306,6 +2307,7 @@ pub fn push_notifs(ui: &AppWindow, st: &State) {
     s.set_notif_latest(model(latest));
     s.set_notif_apps(model(apps.iter().map(|(a, _)| SharedString::from(a.as_str())).collect()));
     s.set_notif_icons(model(apps.into_iter().map(|(_, g)| g).collect()));
+    crate::ctl_tiles::push_live(ui, st);
 }
 
 pub fn push_calendar(ui: &AppWindow, st: &State) {
@@ -2813,7 +2815,7 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
             s.set_w_weather(v != 0);
             WEATHER_ON.store(v != 0, std::sync::atomic::Ordering::Relaxed);
         }
-        _ => {}
+        _ => crate::ctl_tiles::pref(ui, k, v),
     }
 }
 
@@ -4212,6 +4214,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::ctl_settings::wire(ui, &st);
     crate::ctl_files::wire_apk(ui, &st);
     crate::ctl_style::wire(ui, &st);
+    crate::ctl_tiles::wire(ui);
     crate::ctl_clock::wire(ui, &st);
     crate::ctl_detox::wire(ui, &st);
     crate::ctl_share::wire(ui, &st);

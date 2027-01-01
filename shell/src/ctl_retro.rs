@@ -135,7 +135,7 @@ fn launch_with(ui: &AppWindow, args: Vec<String>, open_menu: bool) {
     });
     ui.global::<Retro>().set_playing(true);
     #[cfg(feature = "native")]
-    crate::ctl_wl::open(ui, &app, false);
+    crate::ctl_wl::open(ui, &app);
 }
 
 pub fn wire(ui: &AppWindow) {

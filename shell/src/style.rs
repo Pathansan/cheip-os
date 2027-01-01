@@ -358,6 +358,8 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     t.set_inverse_on_surface(col(n.inverse_on_surface()));
     if amoled {
         amoled_overrides(&t, lumia(palette));
+    } else if dark && ui.global::<Style>().get_black() {
+        black_surfaces(&t);
     } else if black {
         black_surfaces(&t);
     }
@@ -409,6 +411,20 @@ fn mix(a: u32, b: u32, t: f32) -> Color {
 
 /// Black surfaces, grey containers just lifted off the black, the Lumia
 /// colour itself as the accent (black or white text on it, whichever reads)
+/// "Pure black" (Wallpaper & home): the greys behind everything go black, an
+/// OLED turns those pixels off. Wallpaper and accent colours stay
+fn black_surfaces(t: &Theme) {
+    t.set_surface(hex(0x000000));
+    t.set_surface_dim(hex(0x000000));
+    t.set_surface_bright(hex(0x222222));
+    t.set_container_lowest(hex(0x000000));
+    t.set_container_low(hex(0x0a0a0a));
+    t.set_container(hex(0x0f0f0f));
+    t.set_container_high(hex(0x151515));
+    t.set_container_highest(hex(0x1f1f1f));
+    t.set_outline_variant(hex(0x2e2e2e));
+}
+
 fn amoled_overrides(t: &Theme, c: u32) {
     let lum = 0.2126 * ((c >> 16) & 255) as f32 + 0.7152 * ((c >> 8) & 255) as f32 + 0.0722 * (c & 255) as f32;
     let on = if lum > 140.0 { hex(0x000000) } else { hex(0xffffff) };

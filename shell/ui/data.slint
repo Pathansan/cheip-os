@@ -1259,6 +1259,9 @@ export global Style {
     in-out property <int> palette: 0;
     // 0 tonal spot, 1 vibrante, 2 espressivo, 3 neutro, 4 monocromo, 5 AMOLED, 6 black with wallpaper colours
     in-out property <int> scheme: 0;
+    // dark theme with black instead of grey; wallpaper and colours stay
+    in-out property <bool> black: false;
+    callback set-pure-black(bool);
     // The black styles (5 and 6): black everywhere, the wallpaper too
     in property <bool> amoled: false;
     in-out property <float> font-scale: 1.0;

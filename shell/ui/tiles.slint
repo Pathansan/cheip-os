@@ -1,0 +1,756 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Sys, Shell, AppEntry, Style, Clock, Weather, Audio, Cal, MailG, MailRow } from "data.slint";
+import { Icon, Icons, AppIcon, Dot, BottomSheet, PillButton } from "components.slint";
+import { Wallpaper } from "screens.slint";
+
+// Live tiles: a home screen of flat tiles instead of icons and widgets
+// (Settings > Wallpaper & home). The layout is worked out in tiles.rs
+
+// size 0 small, 1 medium, 2 wide, 3 large; x, y, w, h in small squares
+export struct TileItem { id: string, kind: string, name: string, initial: string, glyph: string, picture: image, has-picture: bool, size: int, x: int, y: int, w: int, h: int, count: int, who: string, text: string }
+// a row of the list of all apps: a letter, or an app
+export struct TileRow { head: string, app: AppEntry, pinned: bool }
+// row: where the letter is in that list, -1 when no app starts with it
+export struct TileLetter { l: string, row: int }
+
+export global Tiles {
+    in-out property <bool> on: false;
+    // see-through over the wallpaper, and how much colour is left then
+    in-out property <bool> glass: false;
+    in-out property <float> alpha: 0.4;
+    // six small columns instead of four
+    in-out property <bool> more: false;
+    in property <[TileItem]> items;
+    in property <int> rows: 0;
+    // An app opens and closes the tiles' way: they swing away to the left one
+    // after another, then the app swings in. Off for whatever does not start
+    // from the tiles (the recent apps, a notification) and on the icon home
+    in-out property <bool> turning: false;
+    // The share of its width a thing still shows. p 0 to 1 is the whole turn
+    // of the page, late 0 to 1 how long this one waits before it goes
+    public pure function swing(p: float, late: float) -> float {
+        let a = max(0, min(1, (p * 2 - late * 0.45) / 0.55));
+        return cos(a * a * 90deg);
+    }
+    // and the app's, in the second half
+    public pure function app-swing(p: float) -> float {
+        return sin(max(0, min(1, p * 2 - 1)) * 90deg);
+    }
+    // how far the page is scrolled
+    in-out property <length> scrolled: 0px;
+    // the columns the page has now
+    in-out property <int> cols: 4;
+    in property <[image]> photos;
+    // the tile that turned last; gen counts the turns
+    in-out property <int> turn: -1;
+    in-out property <int> gen: 0;
+    // the list of all apps, its letters and the sheet of one app
+    in-out property <bool> list-open: false;
+    in-out property <bool> letters-open: false;
+    in-out property <bool> menu-open: false;
+    in property <[TileRow]> list;
+    in property <[TileLetter]> letters;
+    callback set-cols(int);
+    callback shown();
+    callback refresh();
+    pure callback at(float, float) -> int;
+    callback open(string, length, length, length);
+    // rows on the screen, first and last
+    callback turn-one(int, int);
+    callback drag-start(int);
+    callback drag-to(int, int);
+    callback drag-end();
+    callback resize(int);
+    callback unpin-at(int);
+    callback pin(string);
+    callback unpin(string);
+    callback fill-list();
+    // Back: one step, true when there was one
+    public function back() -> bool {
+        if (!self.on) { return false; }
+        if (self.menu-open) { self.menu-open = false; return true; }
+        if (self.letters-open) { self.letters-open = false; return true; }
+        if (self.list-open) { self.list-open = false; return true; }
+        return false;
+    }
+    public function to-start() {
+        self.menu-open = false;
+        self.letters-open = false;
+        self.list-open = false;
+    }
+}
+
+// What is written on a tile's other side: a line, and more under it
+component TileWords inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <color> ink;
+    in property <float> k: 1;
+    in property <int> title-lines: 2;
+    VerticalLayout {
+        x: 10px; y: 9px; width: parent.width - 20px; height: parent.height - 38px;
+        alignment: start; spacing: 3px;
+        Text {
+            text: root.title; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 16px * root.k;
+            wrap: word-wrap; overflow: elide; max-height: root.title-lines * 21px * root.k;
+        }
+        Text {
+            text: root.text; color: root.ink.with-alpha(0.82); font-family: Theme.body; font-size: 13px * root.k;
+            wrap: word-wrap; overflow: elide; max-height: max(0px, root.height - 41px - root.title-lines * 21px * root.k);
+        }
+    }
+}
+
+// The name, at the bottom left; light on a dark edge over a picture
+component TileName inherits Rectangle {
+    in property <string> name;
+    in property <color> ink;
+    in property <float> k: 1;
+    in property <bool> on-picture;
+    // kept free at the right, for buttons
+    in property <length> free: 0px;
+    if root.on-picture: Rectangle {
+        y: root.height - self.height; height: 46px;
+        background: @linear-gradient(0deg, Theme.scrim.with-alpha(0.62) 0%, Theme.scrim.with-alpha(0) 100%);
+    }
+    Text {
+        x: 10px; y: root.height - self.height - 7px; width: max(0px, root.width - 20px - root.free);
+        text: root.name; color: root.on-picture ? (Theme.dark ? Theme.on-surface : Theme.inverse-on-surface) : root.ink;
+        font-family: Theme.body; font-size: max(11px, 13px * root.k); overflow: elide;
+    }
+}
+
+component TileView inherits Rectangle {
+    in property <TileItem> it;
+    in property <int> index;
+    // buttons on the tile (the page finds which one is touched, see
+    // button-at): how many, how large, the one under the finger
+    in property <int> buttons: 0;
+    in property <length> button: 44px;
+    in property <int> pressed-button: 0;
+    property <length> buttons-w: root.buttons == 0 ? 0px : root.buttons * (root.button + 6px) + 2px;
+    property <bool> small: root.it.size == 0;
+    property <bool> wide: root.it.size >= 2;
+    // text and icons follow the tile: 170 points high is the plain medium one
+    property <float> k: max(0.72, min(1.25, root.height / 170px));
+    // the ink reads on the wallpaper whatever the theme: the veil of a
+    // see-through tile is light under dark ink and dark under light ink
+    property <color> ink: Tiles.glass ? Style.wp-ink : Theme.on-primary-container;
+    property <color> veil: Theme.dark == Style.wp-light ? Theme.inverse-surface : Theme.surface;
+    property <string> kind: root.it.kind;
+    property <bool> pics: root.kind == "photos" && Tiles.photos.length > 0;
+    property <bool> art: root.kind == "music" && Audio.active && Audio.has-art;
+    background: Tiles.glass ? root.veil.with-alpha(Tiles.alpha) : Theme.primary-container;
+    clip: true;
+
+    // ---- the other side ----
+    property <string> b-title: root.kind == "messages" ? (Sys.lock-notifs ? root.it.who : "")
+        : root.kind == "calendar" ? (Cal.upcoming.length > 0 ? Cal.upcoming[0].title : "")
+        : root.kind == "weather" ? (Weather.temp != "" ? Weather.desc : "")
+        : root.kind == "clock" ? (Clock.next-alarm != "" ? @tr("Next alarm") : "")
+        : root.kind == "music" ? (Audio.active ? Audio.title : "")
+        : root.kind == "battery" ? (Sys.has-battery && Sys.bat-time != "" ? (Sys.charging ? @tr("Charging") : Sys.battery + "%") : "") : "";
+    property <string> b-text: root.kind == "messages" ? root.it.text
+        : root.kind == "calendar" ? Cal.upcoming[0].day + "  " + Cal.upcoming[0].time
+        : root.kind == "weather" ? (Weather.days.length > 0 ? Weather.days[0].hi + "° / " + Weather.days[0].lo + "°\n" : "") + Weather.feels
+        : root.kind == "clock" ? Clock.next-alarm
+        : root.kind == "music" ? Audio.sub
+        : root.kind == "battery" ? Sys.bat-time : "";
+    property <bool> has-back: root.pics ? Tiles.photos.length > 1
+        : !root.small && root.b-title != "" && !(root.kind == "calendar" && root.wide);
+    property <bool> back: false;
+    // the two pictures of the Photos tile: the hidden one is changed, then
+    // slides in
+    property <int> pic: 0;
+    property <int> pic-a: 0;
+    property <int> pic-b: 0;
+    property <int> gen: Tiles.gen;
+    changed gen => {
+        if (Tiles.turn == root.index) {
+            if (root.pics) {
+                root.pic = mod(root.pic + 1, Tiles.photos.length);
+                if (root.back) { root.pic-a = root.pic; } else { root.pic-b = root.pic; }
+            }
+            root.back = !root.back;
+        }
+    }
+    // 0 the front, 1 the other side. One value moves both, nothing is scaled
+    // or faded: the letters are not drawn anew on every frame
+    property <float> slide: root.back && root.has-back ? 1 : 0;
+    animate slide { duration: Theme.lite ? 0ms : 620ms; easing: Theme.ease; }
+
+    front := Rectangle {
+        x: 0; y: -root.slide * root.height; width: root.width; height: root.height;
+        visible: root.slide < 0.999;
+        if root.pics: Image { width: root.width; height: root.height; source: Tiles.photos[mod(root.pic-a, max(1, Tiles.photos.length))]; image-fit: cover; }
+        if root.art: Image { width: root.width; height: root.height; source: Audio.art; image-fit: cover; }
+
+        // the plain tile: the app's sign and how much is waiting
+        if !root.pics && !root.art && !(root.small && (root.kind == "clock" || (root.kind == "weather" && Weather.temp != "") || (root.kind == "battery" && Sys.has-battery)))
+            && !(!root.small && (root.kind == "clock" || root.kind == "calendar" || (root.kind == "weather" && Weather.temp != "") || (root.kind == "battery" && Sys.has-battery))): HorizontalLayout {
+            property <length> sz: min(root.width, root.height) * (root.small ? 0.46 : root.it.size == 3 ? 0.28 : 0.36);
+            y: 0; width: root.width; height: root.height - (root.small ? 0px : 14px);
+            alignment: center; spacing: 9px * root.k;
+            Rectangle {
+                width: parent.sz;
+                if root.it.has-picture: Rectangle {
+                    width: parent.width; height: self.width; border-radius: self.width * 0.24; clip: true;
+                    Image { width: parent.width; height: parent.height; source: root.it.picture; image-fit: cover; }
+                }
+                if !root.it.has-picture && root.it.glyph != "": Icon { d: root.it.glyph; size: parent.width; tint: root.ink; }
+                if !root.it.has-picture && root.it.glyph == "": Text { text: root.it.initial; color: root.ink; font-family: Theme.display; font-size: parent.width * 0.86; font-weight: 500; }
+            }
+            if root.it.count > 0 && !root.small: Text {
+                text: root.it.count > 99 ? "99+" : "" + root.it.count; color: root.ink;
+                font-family: Theme.display; font-size: 34px * root.k; font-weight: 500; vertical-alignment: center;
+            }
+        }
+
+        // clock: the time, as large as it fits, and the date
+        if root.kind == "clock" && root.small: Text {
+            text: Sys.time; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.3;
+        }
+        if root.kind == "clock" && !root.small: VerticalLayout {
+            x: 10px; y: 0; width: root.width - 20px; height: root.height - 24px; alignment: center;
+            Text { text: Sys.time; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: min(root.width * 0.33, (root.it.size == 3 ? 0.3 : 0.44) * root.height); }
+            Text { text: Sys.date; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 14px * root.k; wrap: word-wrap; }
+        }
+
+        // calendar: today, and beside it on a wide tile what comes next
+        if root.kind == "calendar" && !root.small: Rectangle {
+            VerticalLayout {
+                x: root.wide ? root.width * 0.62 : 10px; y: 0;
+                width: root.wide ? root.width * 0.38 - 12px : root.width - 20px; height: root.height - 24px; alignment: center;
+                Text { text: Sys.dt[2]; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 62px * root.k; horizontal-alignment: root.wide ? right : left; }
+                Text { text: Sys.date; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 13px * root.k; wrap: word-wrap; horizontal-alignment: root.wide ? right : left; }
+            }
+            if root.wide && root.it.size == 2: TileWords {
+                x: 0; y: 0; width: root.width * 0.62; height: root.height;
+                title: Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events");
+                text: Cal.upcoming.length > 0 ? root.b-text : ""; ink: root.ink; k: root.k; title-lines: 3;
+            }
+            if root.it.size == 3: VerticalLayout {
+                x: 14px; y: 16px; width: root.width * 0.62 - 20px; height: root.height - 50px; alignment: start; spacing: 14px;
+                if Cal.upcoming.length == 0: Text { text: @tr("No events"); color: root.ink; font-family: Theme.display; font-size: 18px; font-weight: 500; }
+                for e in Cal.upcoming: VerticalLayout {
+                    Text { text: e.title; color: root.ink; font-family: Theme.display; font-size: 17px; font-weight: 500; overflow: elide; }
+                    Text { text: e.day + "  " + e.time; color: root.ink.with-alpha(0.82); font-family: Theme.body; font-size: 14px; overflow: elide; }
+                }
+            }
+        }
+
+        // weather: the sky and the temperature
+        if root.kind == "weather" && Weather.temp != "" && root.small: VerticalLayout {
+            width: root.width; height: root.height; alignment: center; spacing: 1px;
+            HorizontalLayout { alignment: center; Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: root.width * 0.36; tint: root.ink; } }
+            Text { text: Weather.temp; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.25; horizontal-alignment: center; }
+        }
+        if root.kind == "weather" && Weather.temp != "" && !root.small: Rectangle {
+            Icon { x: 10px; y: 12px * root.k; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 44px * root.k; tint: root.ink; }
+            Text { x: 10px; y: 56px * root.k; text: Weather.temp; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 46px * root.k; }
+            Text { x: 11px; y: 112px * root.k; width: root.width - 22px; text: Weather.place; color: root.ink.with-alpha(0.85); font-family: Theme.body; font-size: 13px * root.k; overflow: elide; }
+        }
+
+        // battery: how full, and a bar
+        if root.kind == "battery" && Sys.has-battery && root.small: VerticalLayout {
+            width: root.width; height: root.height; alignment: center; spacing: 1px;
+            HorizontalLayout { alignment: center; Icon { d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: root.width * 0.34; tint: root.ink; } }
+            Text { text: Sys.battery + "%"; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: root.width * 0.23; horizontal-alignment: center; }
+        }
+        if root.kind == "battery" && Sys.has-battery && !root.small: Rectangle {
+            Icon { x: 8px; y: 12px * root.k; d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 38px * root.k; tint: root.ink; }
+            Text { x: 10px; y: 50px * root.k; text: Sys.battery + "%"; color: root.ink; font-family: Theme.display; font-weight: 500; font-size: 46px * root.k; }
+            Rectangle {
+                x: 10px; y: 114px * root.k; width: root.width - 20px; height: 6px; background: root.ink.with-alpha(0.25);
+                Rectangle { x: 0; width: parent.width * max(0, min(1, Sys.battery / 100)); background: root.ink; }
+            }
+        }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics || root.art; free: root.buttons-w; }
+    }
+
+    if root.has-back: Rectangle {
+        // the name goes with its side: nothing slides over it
+        x: 0; y: (1 - root.slide) * root.height; width: root.width; height: root.height;
+        visible: root.slide > 0.001;
+        if root.pics: Image { width: root.width; height: root.height; source: Tiles.photos[mod(root.pic-b, max(1, Tiles.photos.length))]; image-fit: cover; }
+        if !root.pics: TileWords { width: root.width; height: root.height; title: root.b-title; text: root.b-text; ink: root.ink; k: root.k; }
+        if !root.small: TileName { width: root.width; height: root.height; name: root.it.name; ink: root.ink; k: root.k; on-picture: root.pics; free: root.buttons-w; }
+    }
+
+    // the player: previous, play or pause, next. They stay while the tile turns
+    for b in root.buttons: Rectangle {
+        property <int> what: root.buttons == 1 ? 2 : b + 1;
+        x: root.width - 8px - root.button - (root.buttons - 1 - b) * (root.button + 6px);
+        y: root.height - 8px - root.button;
+        width: root.button; height: root.button; border-radius: self.width / 2;
+        background: self.what == 2 ? Theme.primary : Theme.container-high;
+        Icon {
+            d: parent.what == 1 ? Icons.prev : parent.what == 3 ? Icons.next : Audio.playing ? Icons.pause-f : Icons.play-f;
+            size: parent.width * 0.55; tint: parent.what == 2 ? Theme.on-primary : Theme.on-surface;
+        }
+        if root.pressed-button == self.what: Rectangle { border-radius: self.width / 2; background: Theme.state-pressed; }
+    }
+
+    if root.small: Dot { x: root.width - self.width - 5px; y: 5px; count: root.it.count; }
+}
+
+// One line of the sheet of an app
+component SheetRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked();
+    height: 56px;
+    background: ta.pressed ? Theme.state-pressed : transparent;
+    Icon { x: 24px; d: root.icon; size: 24px; tint: root.danger ? Theme.error : Theme.on-surface-variant; }
+    Text { x: 66px; width: parent.width - 82px; height: parent.height; text: root.label; color: root.danger ? Theme.error : Theme.on-surface; font-family: Theme.body; font-size: 16px; vertical-alignment: center; overflow: elide; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component TilesHome inherits Rectangle {
+    // the home is what the user looks at: nothing over it
+    in property <bool> shown: true;
+    // an app opening, 0 to 1 (0 as well when it does not turn the tiles)
+    in property <float> out: 0;
+    in property <length> inset: 0px;
+    in property <length> inset-r: 0px;
+    property <length> uw: root.width - root.inset-r;
+    property <length> gap: 4px;
+    property <length> margin: 8px;
+    // four or six small columns on a phone upright, more of the same size on
+    // anything wider
+    property <int> cols: root.uw < 480px && root.height > root.width ? (Tiles.more ? 6 : 4)
+        : max(4, min(24, 2 * round(root.uw / (Tiles.more ? 112px : 160px))));
+    property <length> step: (root.uw - 2 * root.margin + root.gap) / root.cols;
+    property <length> top: 32px;
+    init => { Tiles.cols = root.cols; Tiles.set-cols(root.cols); Tiles.shown(); }
+    changed cols => { root.dragging = false; root.sel = -1; Tiles.cols = root.cols; Tiles.set-cols(root.cols); }
+    // unread mail is counted from the list Mail holds
+    property <[MailRow]> mail-rows: MailG.rows;
+    changed mail-rows => { Tiles.refresh(); }
+
+    property <bool> editing: Shell.edit-mode;
+    changed editing => { if (!self.editing) { root.sel = -1; if (root.dragging) { root.dragging = false; Tiles.drag-end(); } } }
+    changed shown => {
+        root.turns = 0;
+        if (self.shown) { Tiles.shown(); }
+        else { Shell.edit-mode = false; }
+    }
+
+    // ---- tiles turning: one at a time, only while somebody may be looking
+    // and nobody touches. After a while without a touch they rest
+    property <int> turns: 0;
+    property <bool> scrolling: false;
+    property <length> seen-y;
+    property <length> seen-list-y;
+    property <bool> live: root.shown && !Theme.lite && !root.editing && !Tiles.list-open && !root.side
+        && !touch.pressed && !root.scrolling && root.turns < 14 && !Shell.screen-off && !Shell.going-dark;
+    Timer {
+        interval: 7s; running: root.live;
+        triggered => {
+            root.turns += 1;
+            Tiles.turn-one(floor((-flick.content-y - root.margin) / root.step), ceil((-flick.content-y + flick.height) / root.step));
+        }
+    }
+    Timer {
+        interval: 160ms; running: root.scrolling;
+        triggered => {
+            // each on its own and never to the last digit: the sum of the two
+            // was not the same number twice once both had a fraction, the page
+            // counted as moving for good and no touch opened anything
+            if (abs(root.seen-y - flick.content-y) < 0.1px && abs(root.seen-list-y - apps.viewport-y) < 0.1px) { root.scrolling = false; }
+            root.seen-y = flick.content-y;
+            root.seen-list-y = apps.viewport-y;
+        }
+    }
+
+    Wallpaper { dim: root.editing ? 0.35 : (Theme.dark ? 0.12 : 0); }
+
+    // ---- the page of tiles and, at its right, the list of all apps ----
+    property <length> drag-x: 0px;
+    property <length> page-x: (Tiles.list-open ? -root.width : 0px) + root.drag-x;
+    animate page-x { duration: root.side ? 0ms : Theme.spatial; easing: Theme.decel; }
+    property <bool> filled: false;
+    function need-list() { if (!root.filled) { root.filled = true; Tiles.fill-list(); } }
+    // apps come and go: the list is made again the next time it is asked for
+    property <bool> list-away: !Tiles.list-open && root.page-x > -1px && !root.side;
+    changed list-away => { if (self.list-away) { root.filled = false; Tiles.letters-open = false; Tiles.menu-open = false; } }
+
+    // Sideways: from the tiles to the list and back. The areas under the finger
+    // tell, not a SwipeGestureHandler around the page: that one holds every
+    // press back for 100 ms, the page never saw a quicker flick move, and
+    // the flick ended as a tap that opened the app
+    property <bool> side: false;
+    property <length> side-from;
+    pure function sideways(d: length, dy: length) -> bool {
+        return !root.editing && !root.dragging && !root.held && !Tiles.menu-open && !Tiles.letters-open
+            && abs(d) > 1.3 * abs(dy) && (Tiles.list-open ? d > 0px : d < 0px);
+    }
+    function side-move(x: length, dy: length) {
+        let d = x - root.side-from;
+        if (!root.side && abs(d) > 12px && root.sideways(d, dy)) { root.side = true; root.far = true; root.need-list(); }
+        if (root.side) { root.drag-x = Tiles.list-open ? max(0px, min(root.width, d)) : min(0px, max(-root.width, d)); }
+    }
+    // the finger is off, or the scrolling took it; true when it was a swipe
+    function side-end(x: length, dy: length, lost: bool) -> bool {
+        let d = x - root.side-from;
+        // over before it was seen moving
+        let quick = !root.side && !lost && abs(d) > 30px && root.sideways(d, dy);
+        let was = root.side || quick;
+        if (quick) { root.need-list(); }
+        root.side = false;
+        if (quick || (was && abs(root.drag-x) > 60px)) { Tiles.list-open = !Tiles.list-open; }
+        root.drag-x = 0px;
+        return was;
+    }
+
+    pages := Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height - root.inset;
+
+        flick := Flickable {
+            x: root.page-x; y: root.top; width: root.width; height: root.height - root.inset - root.top;
+            visible: root.page-x > -root.width + 0.5px;
+            interactive: !root.dragging && !root.side;
+            content-width: self.width;
+            content-height: max(self.height, 2 * root.margin + Tiles.rows * root.step + 68px);
+            changed content-y => { root.scrolling = true; root.turns = 0; Tiles.scrolled = -self.content-y; }
+
+            touch := TouchArea {
+                x: 0; y: 0; width: root.width; height: flick.content-height;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        root.turns = 0;
+                        // a finger that stops the page opens nothing
+                        root.held = false; root.far = root.scrolling;
+                        root.side-from = self.absolute-position.x + self.mouse-x;
+                        root.press = Tiles.at((self.mouse-x - root.margin) / root.step, (self.mouse-y - root.margin) / root.step);
+                        root.btn = root.press >= 0 ? root.button-at(Tiles.items[root.press], self.mouse-x, self.mouse-y) : 0;
+                    } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                        let dy = self.mouse-y - self.pressed-y;
+                        if (root.dragging) {
+                            root.dragging = false;
+                            Tiles.drag-end();
+                        } else if (root.side-end(self.absolute-position.x + self.mouse-x, dy, ev.kind == PointerEventKind.cancel)) {
+                        } else if (ev.kind == PointerEventKind.up && !root.held && !root.far && abs(self.mouse-x - self.pressed-x) <= 10px && abs(dy) <= 10px) {
+                            if (root.editing) {
+                                // another tile takes its turn; anywhere else ends it
+                                if (root.press >= 0 && root.press != root.sel) { root.sel = root.press; }
+                                else { Shell.edit-mode = false; }
+                            } else if (root.btn == 1) {
+                                Audio.prev();
+                            } else if (root.btn == 2) {
+                                Audio.toggle();
+                            } else if (root.btn == 3) {
+                                Audio.next();
+                            } else if (root.press >= 0) {
+                                let t = Tiles.items[root.press];
+                                let s = min(t.w, t.h) * root.step - root.gap;
+                                root.opened = root.press;
+                                Tiles.open(t.id,
+                                    self.absolute-position.x + root.margin + t.x * root.step + (t.w * root.step - root.gap - s) / 2,
+                                    self.absolute-position.y + root.margin + t.y * root.step, s);
+                            }
+                        }
+                        root.press = -1;
+                    }
+                }
+                moved => {
+                    if (abs(self.mouse-x - self.pressed-x) > 10px || abs(self.mouse-y - self.pressed-y) > 10px) { root.far = true; }
+                    if (root.dragging) {
+                        root.fx = self.mouse-x - root.grab-x;
+                        root.fy = self.mouse-y - root.grab-y;
+                        root.finger-y = self.mouse-y + flick.content-y;
+                        root.place();
+                    } else {
+                        root.side-move(self.absolute-position.x + self.mouse-x, self.mouse-y - self.pressed-y);
+                    }
+                }
+            }
+
+            for t[i] in Tiles.items: Rectangle {
+                property <bool> mine: root.dragging && root.sel == i;
+                x: self.mine ? root.fx : root.margin + t.x * root.step;
+                y: self.mine ? root.fy : root.margin + t.y * root.step;
+                z: root.sel == i ? 2 : 0;
+                width: t.w * root.step - root.gap; height: t.h * root.step - root.gap;
+                // pressed it gives way on the side of the finger; with an app
+                // opening it turns away around the left edge of the page, from
+                // the top down, the tile that was touched last
+                property <bool> down: root.press == i && touch.pressed && root.btn == 0 && !root.editing && !root.far && !Theme.lite;
+                property <float> turn: root.out <= 0 ? 1
+                    : Tiles.swing(root.out, root.opened == i ? 1 : 0.75 * max(0, min(1, (self.y + flick.content-y) / flick.height)) + 0.15 * t.x / root.cols);
+                visible: self.turn > 0.01;
+                property <float> give: self.down ? 0.95 : 1;
+                animate give { duration: Theme.lite ? 0ms : 120ms; easing: Theme.decel; }
+                transform-scale-x: self.give * max(0.01, self.turn);
+                transform-scale-y: self.give;
+                transform-origin: root.out > 0 ? { x: -self.x, y: self.height / 2 }
+                    : { x: self.width - max(0px, min(self.width, touch.pressed-x - self.x)), y: self.height - max(0px, min(self.height, touch.pressed-y - self.y)) };
+                // the others glide aside, the held one is under the finger
+                animate x, y { duration: self.mine || !root.editing || Theme.lite ? 0ms : 260ms; easing: Theme.decel; }
+                TileView {
+                    width: parent.width; height: parent.height; it: t; index: i;
+                    buttons: root.buttons-of(t); button: root.button-size(t);
+                    pressed-button: root.press == i && !root.far ? root.btn : 0;
+                }
+                // turned from the light
+                if root.out > 0: Rectangle { background: Theme.scrim.with-alpha(0.5 * (1 - parent.turn)); }
+                if root.press == i && root.btn == 0 && !root.editing && !root.far: Rectangle { background: Theme.state-pressed; }
+                // edit mode: the others step back
+                if root.editing && root.sel != i: Rectangle { background: Theme.scrim.with-alpha(0.42); }
+            }
+
+            // the chosen tile: off the page, or another size
+            if root.editing && root.sel >= 0 && !root.dragging: chosen := Rectangle {
+                z: 3;
+                property <TileItem> t: Tiles.items[root.sel];
+                property <length> right: root.margin + (self.t.x + self.t.w) * root.step - root.gap;
+                property <length> topy: root.margin + self.t.y * root.step;
+                property <length> bottomy: self.topy + self.t.h * root.step - root.gap;
+                x: 0; y: 0; width: 0px; height: 0px;
+                Rectangle {
+                    x: min(root.uw - 40px, parent.right - 26px); y: max(0px, parent.topy - 14px); width: 40px; height: 40px; border-radius: 20px;
+                    background: ua.pressed ? Theme.inverse-surface.with-alpha(0.8) : Theme.inverse-surface;
+                    Icon { d: Icons.close; size: 22px; tint: Theme.inverse-on-surface; }
+                    ua := TouchArea { clicked => { Shell.haptic(); let i = root.sel; root.sel = -1; Tiles.unpin-at(i); } }
+                }
+                Rectangle {
+                    x: min(root.uw - 40px, parent.right - 26px); y: max(parent.topy + 30px, parent.bottomy - 26px); width: 40px; height: 40px; border-radius: 20px;
+                    background: ra.pressed ? Theme.inverse-surface.with-alpha(0.8) : Theme.inverse-surface;
+                    // towards what the next size does: right, right and down, back up
+                    Icon { d: Icons.fwd; size: 22px; tint: Theme.inverse-on-surface; transform-rotation: chosen.t.size == 1 ? 0deg : chosen.t.size == 2 ? 90deg : chosen.t.size == 3 ? 225deg : 45deg; }
+                    ra := TouchArea { clicked => { Shell.haptic(); Tiles.resize(root.sel); } }
+                }
+            }
+
+            // under the last tile: to the list of all apps
+            if !root.editing && root.out <= 0: Rectangle {
+                transform-scale: la.pressed && !Theme.lite ? 0.92 : 1;
+                animate transform-scale { duration: 120ms; easing: Theme.decel; }
+                x: root.uw - root.margin - 48px; y: root.margin + Tiles.rows * root.step + 6px;
+                width: 48px; height: 48px; border-radius: 24px;
+                background: la.pressed ? Style.wp-ink.with-alpha(0.24) : transparent;
+                border-width: 2px; border-color: Style.wp-ink.with-alpha(0.7);
+                Icon { d: Icons.fwd; size: 24px; tint: Style.wp-ink; }
+                la := TouchArea { clicked => { Shell.haptic(); root.need-list(); Tiles.list-open = true; } }
+            }
+        }
+
+        all := Rectangle {
+            x: root.page-x + root.width; y: 0; width: root.width; height: root.height - root.inset;
+            visible: self.x < root.width - 0.5px;
+            // no blur and no second wallpaper: one veil
+            Rectangle { height: root.height; y: 0; background: Theme.surface.with-alpha(0.86); }
+            back := TouchArea {
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) { root.held = false; root.side-from = self.absolute-position.x + self.mouse-x; }
+                    else if (ev.kind != PointerEventKind.move) { root.side-end(self.absolute-position.x + self.mouse-x, self.mouse-y - self.pressed-y, ev.kind == PointerEventKind.cancel); }
+                }
+                moved => { root.side-move(self.absolute-position.x + self.mouse-x, self.mouse-y - self.pressed-y); }
+            }
+            if root.out < 0.25: Text { x: 20px; y: 40px; text: @tr("All apps"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 500; }
+            apps := ListView {
+                mouse-drag-pan-enabled: true;
+                x: 0; y: 88px; width: root.uw; height: parent.height - self.y;
+                changed viewport-y => { root.scrolling = true; }
+                for r[i] in Tiles.list: Rectangle {
+                    height: 58px;
+                    Rectangle {
+                        property <float> turn: root.out <= 0 ? 1
+                            : Tiles.swing(root.out, root.opened-row == i ? 1 : 0.85 * max(0, min(1, (parent.y + apps.viewport-y) / apps.height)));
+                        visible: self.turn > 0.01;
+                        transform-scale-x: max(0.01, self.turn);
+                        transform-origin: { x: 0px, y: 29px };
+                        background: rt.pressed ? Theme.state-pressed : transparent;
+                        if r.head != "": Rectangle {
+                            x: 20px; width: 44px; height: 44px; border-width: 2px; border-color: Theme.primary;
+                            Text { text: r.head; color: Theme.primary; font-family: Theme.display; font-size: 22px; font-weight: 500; }
+                        }
+                        if r.head == "": AppIcon { x: 20px; y: 7px; app: r.app; size: 44px; interactive: false; }
+                        if r.head == "": Text {
+                            x: 80px; width: parent.width - 136px; height: parent.height; text: r.app.name; color: Theme.on-surface;
+                            font-family: Theme.body; font-size: 17px; vertical-alignment: center; overflow: elide;
+                        }
+                        if r.head == "" && r.pinned: Icon { x: parent.width - 44px; d: Icons.pin-f; size: 18px; tint: Theme.on-surface-variant; }
+                        rt := TouchArea {
+                            property <bool> long: false;
+                            moved => {
+                                if (abs(self.mouse-x - self.pressed-x) > 10px || abs(self.mouse-y - self.pressed-y) > 10px) { root.far = true; }
+                                if (!self.long) { root.side-move(self.absolute-position.x + self.mouse-x, self.mouse-y - self.pressed-y); }
+                            }
+                            pointer-event(ev) => {
+                                if (ev.kind == PointerEventKind.down) {
+                                    self.long = false;
+                                    root.held = false; root.far = root.scrolling;
+                                    root.side-from = self.absolute-position.x + self.mouse-x;
+                                    return;
+                                }
+                                if (ev.kind == PointerEventKind.move) { return; }
+                                let dy = self.mouse-y - self.pressed-y;
+                                if (root.side-end(self.absolute-position.x + self.mouse-x, dy, ev.kind == PointerEventKind.cancel)) { return; }
+                                if (ev.kind != PointerEventKind.up || self.long || root.far || abs(self.mouse-x - self.pressed-x) > 10px || abs(dy) > 10px) { return; }
+                                if (r.head != "") { Shell.haptic(); Tiles.letters-open = true; }
+                                else { root.opened-row = i; Tiles.open(r.app.id, self.absolute-position.x + 20px, self.absolute-position.y + 7px, 44px); }
+                            }
+                        }
+                        Timer {
+                            interval: 420ms; running: rt.pressed && !rt.long && !root.far && r.head == "";
+                            triggered => { rt.long = true; Shell.haptic(); root.menu-row = r; root.sure = false; Tiles.menu-open = true; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // the tile and the row an app was last opened from
+    property <int> opened: -1;
+    property <int> opened-row: -1;
+
+    // ---- buttons on a tile ----
+    // 1 previous, 2 play or pause, 3 next: of the player while it holds
+    // something. A station has nothing before or after it
+    property <int> btn: 0;
+    pure function buttons-of(t: TileItem) -> int {
+        return root.editing || t.kind != "music" || !Audio.active || t.size == 0 ? 0 : t.size == 1 || Audio.live ? 1 : 3;
+    }
+    pure function button-size(t: TileItem) -> length { return t.size == 3 ? 56px : 44px; }
+    pure function button-at(t: TileItem, x: length, y: length) -> int {
+        let n = root.buttons-of(t);
+        let s = root.button-size(t);
+        // from the bottom right corner of the tile
+        let dx = root.margin + (t.x + t.w) * root.step - root.gap - x;
+        let dy = root.margin + (t.y + t.h) * root.step - root.gap - y;
+        if (n == 0 || dx < 0px || dy < 0px || dy > s + 14px || dx > n * (s + 6px) + 8px) { return 0; }
+        let k = max(0, min(n - 1, floor((dx - 5px) / (s + 6px))));
+        return n == 1 ? 2 : 3 - k;
+    }
+
+    // ---- moving a tile ----
+    property <int> press: -1;
+    property <bool> held: false;
+    property <bool> far: false;
+    // the tile with the buttons in edit mode
+    property <int> sel: -1;
+    property <bool> dragging: false;
+    property <length> fx; property <length> fy;
+    property <length> grab-x; property <length> grab-y;
+    property <int> cx; property <int> cy;
+    function place() {
+        let x = round((root.fx - root.margin) / root.step);
+        let y = round((root.fy - root.margin) / root.step);
+        if (x != root.cx || y != root.cy) { root.cx = x; root.cy = y; Tiles.drag-to(x, y); }
+    }
+    Timer {
+        interval: 420ms; running: touch.pressed && root.press >= 0 && !root.held && !root.far;
+        triggered => {
+            let t = Tiles.items[root.press];
+            root.held = true;
+            root.sel = root.press;
+            root.fx = root.margin + t.x * root.step; root.fy = root.margin + t.y * root.step;
+            root.grab-x = touch.mouse-x - root.fx; root.grab-y = touch.mouse-y - root.fy;
+            root.cx = t.x; root.cy = t.y;
+            root.finger-y = flick.height / 2;
+            Shell.haptic();
+            Shell.edit-mode = true;
+            root.dragging = true;
+            Tiles.drag-start(root.sel);
+        }
+    }
+    // held near the top or the bottom: the page moves along
+    property <length> finger-y;
+    property <int> edge: !root.dragging ? 0 : root.finger-y < 56px && flick.content-y < 0px ? 1
+        : root.finger-y > flick.height - 56px && flick.content-y > flick.height - flick.content-height ? -1 : 0;
+    Timer {
+        interval: 16ms; running: root.edge != 0;
+        triggered => {
+            let to = max(flick.height - flick.content-height, min(0px, flick.content-y + root.edge * 7px));
+            root.fy += flick.content-y - to;
+            flick.content-y = to;
+            root.place();
+        }
+    }
+
+    // ---- the letters: tap one, the list goes there ----
+    if Tiles.letters-open: Rectangle {
+        property <int> n: root.width > root.height ? 9 : 5;
+        property <int> lines: ceil(Tiles.letters.length / self.n);
+        property <length> s: min(64px, min((root.uw - 40px) / self.n, (root.height - root.inset - 60px) / max(1, self.lines)));
+        background: Theme.surface.with-alpha(0.94);
+        TouchArea { clicked => { Tiles.letters-open = false; } }
+        for l[i] in Tiles.letters: Rectangle {
+            x: (root.uw - parent.n * parent.s) / 2 + mod(i, parent.n) * parent.s + 2px;
+            y: 40px + max(0px, (root.height - root.inset - 40px - parent.lines * parent.s) / 2) + floor(i / parent.n) * parent.s + 2px;
+            width: parent.s - 4px; height: self.width;
+            background: l.row >= 0 ? (lt.pressed ? Theme.primary.darker(0.15) : Theme.primary) : Theme.container-high;
+            Text { text: l.l; color: l.row >= 0 ? Theme.on-primary : Theme.on-surface.with-alpha(0.38); font-family: Theme.display; font-size: parent.width * 0.42; font-weight: 500; }
+            lt := TouchArea {
+                enabled: l.row >= 0;
+                clicked => {
+                    Shell.haptic();
+                    apps.viewport-y = max(min(0px, apps.height - Tiles.list.length * 58px), -l.row * 58px);
+                    Tiles.letters-open = false;
+                }
+            }
+        }
+    }
+
+    // ---- an app held in the list ----
+    property <TileRow> menu-row;
+    property <bool> sure: false;
+    property <bool> is-app: root.menu-row.app.id != "tile:battery";
+    BottomSheet {
+        width: root.width; height: root.height;
+        open: Tiles.menu-open;
+        sheet-height: (root.sure ? 232px : 84px + (root.is-app ? 112px : 56px) + (root.menu-row.app.removable ? 56px : 0px) + 16px) + root.inset + 12px;
+        closed => { Tiles.menu-open = false; }
+        AppIcon { x: 24px; y: 28px; app: root.menu-row.app; size: 40px; interactive: false; }
+        Text { x: 78px; y: 28px; height: 40px; width: parent.width - 100px; text: root.menu-row.app.name; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500; vertical-alignment: center; overflow: elide; }
+        if !root.sure: VerticalLayout {
+            y: 84px; width: parent.width; alignment: start;
+            SheetRow {
+                icon: root.menu-row.pinned ? Icons.pin-f : Icons.pin;
+                label: root.menu-row.pinned ? @tr("Unpin from Start") : @tr("Pin to Start");
+                clicked => {
+                    Tiles.menu-open = false;
+                    if (root.menu-row.pinned) { Tiles.unpin(root.menu-row.app.id); } else { Tiles.pin(root.menu-row.app.id); }
+                    Tiles.fill-list();
+                }
+            }
+            if root.is-app: SheetRow {
+                icon: Icons.info; label: @tr("App info");
+                clicked => { Tiles.menu-open = false; Shell.app-info(root.menu-row.app.id); }
+            }
+            if root.menu-row.app.removable: SheetRow {
+                icon: Icons.trash; label: @tr("Uninstall"); danger: true;
+                clicked => { root.sure = true; }
+            }
+        }
+        // the same question as on the icon home
+        if root.sure: VerticalLayout {
+            y: 84px; width: parent.width; padding-left: 24px; padding-right: 24px; spacing: 18px; alignment: start;
+            Text {
+                text: Sys.tablet ? @tr("The app and all its data are removed from the tablet. You can install it again from the Store.") : @tr("The app and all its data are removed from the phone. You can install it again from the Store.");
+                color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+            }
+            HorizontalLayout {
+                height: 44px; spacing: 12px; alignment: end;
+                PillButton { label: @tr("Cancel"); clicked => { Tiles.menu-open = false; } }
+                PillButton { label: @tr("Uninstall"); solid: true; clicked => { Tiles.menu-open = false; Shell.uninstall(root.menu-row.app.id); root.filled = false; Tiles.list-open = false; } }
+            }
+        }
+    }
+}
+
+// The page in small, for the picture in Settings
+export component TilesMini inherits Rectangle {
+    property <length> step: (root.width - 8px) / max(1, Tiles.cols);
+    clip: true;
+    for t in Tiles.items: Rectangle {
+        x: 5px + t.x * root.step; y: t.y * root.step; width: t.w * root.step - 2px; height: t.h * root.step - 2px;
+        background: Tiles.glass ? (Theme.dark == Style.wp-light ? Theme.inverse-surface : Theme.surface).with-alpha(Tiles.alpha) : Theme.primary-container;
+        if t.has-picture: Image { width: min(parent.width, parent.height) * 0.4; height: self.width; source: t.picture; }
+        if !t.has-picture: Icon { d: t.glyph; size: min(parent.width, parent.height) * 0.4; tint: Tiles.glass ? Style.wp-ink : Theme.on-primary-container; }
+    }
+}
