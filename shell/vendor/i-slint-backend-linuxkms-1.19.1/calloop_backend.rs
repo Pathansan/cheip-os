@@ -43,7 +43,15 @@ pub fn set_clipboard_hook(f: fn(&str)) {
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 )))]
 pub fn set_touch_hook(_f: fn(i32, i32, f32, f32, u32)) {}
+#[cfg(not(all(
+    feature = "libinput",
+    not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
+)))]
 pub fn set_steady_hook(_f: fn(i32, i32, f32, f32) -> f32) {}
+#[cfg(not(all(
+    feature = "libinput",
+    not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
+)))]
 pub fn set_kb_top(_y: f32) {}
 
 #[cfg(not(feature = "libseat"))]
