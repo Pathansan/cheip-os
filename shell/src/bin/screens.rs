@@ -2866,6 +2866,40 @@ fn live_tiles(ui: &AppWindow, ctx: &mut Ctx) {
     ctx.advance(48);
     assert!(tiles.get_scrolled() > from + 40.0 && !tiles.get_list_open(), "a slanted flick does not scroll");
     ctx.advance(2500);
+    // the list left part of the way down, the page too, at places that are no
+    // round numbers: at rest a tap opens (the page once counted as moving for
+    // good, and neither the tiles nor the list answered)
+    flick(ctx, (w * 0.8, h * 0.5), (-w * 0.5, 8.0), 4);
+    ctx.advance(900);
+    assert!(tiles.get_list_open());
+    flick(ctx, (w * 0.5, h * 0.8), (4.0, -h * 0.2713), 5);
+    ctx.advance(2500);
+    flick(ctx, (w * 0.3, h * 0.5), (w * 0.5, 8.0), 4);
+    ctx.advance(900);
+    assert!(!tiles.get_list_open());
+    for part in [0.1137f32, 0.0719, 0.1371, -0.0933, 0.0577, -0.1213] {
+        flick(ctx, (w * 0.5, h * 0.5), (3.0, -h * part), 11);
+        ctx.advance(2500);
+        // (one of the three may be the gap between two tiles, or a button)
+        for y in [0.35, 0.5, 0.65] {
+            flick(ctx, (24.0, h * y), (1.0, 1.0), 3);
+            ctx.advance(900);
+            if shell.get_app_open() { break; }
+        }
+        assert!(shell.get_app_open(), "part of the way down, at {}, a tap opens nothing", tiles.get_scrolled());
+        shell.invoke_close_app();
+        ctx.advance(900);
+    }
+    // the list back at its top, where the steps further down expect it
+    flick(ctx, (w * 0.8, h * 0.5), (-w * 0.5, 8.0), 4);
+    ctx.advance(900);
+    for _ in 0..3 {
+        flick(ctx, (w * 0.5, h * 0.3), (0.0, h * 0.6), 4);
+        ctx.advance(1500);
+    }
+    flick(ctx, (w * 0.3, h * 0.5), (w * 0.5, 8.0), 4);
+    ctx.advance(900);
+    assert!(!tiles.get_list_open() && !shell.get_app_open());
     // and a tap still opens, away from the app's sign too: the corner of a tile
     for _ in 0..4 {
         flick(ctx, (w * 0.5, h * 0.3), (0.0, h * 0.6), 4);
