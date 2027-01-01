@@ -10,6 +10,7 @@ pub mod theme_file;
 pub mod ctl_appopts;
 pub mod calc;
 pub mod camera;
+pub mod loud;
 #[cfg(feature = "native")]
 pub mod vault;
 #[cfg(feature = "native")]

@@ -410,10 +410,11 @@ fn pipeline(size: (i32, i32), rot: u32, mic: bool, path: &std::path::Path) -> Re
     pipe.add_many(chain).map_err(|e| e.to_string())?;
     gst::Element::link_many(chain).map_err(|e| e.to_string())?;
     if mic {
-        let (asrc, aconv, ares, acaps, aq) = (make("alsasrc")?, make("audioconvert")?, make("audioresample")?, make("capsfilter")?, make("queue")?);
-        acaps.set_property("caps", gst::Caps::builder("audio/x-raw").field("rate", 48000i32).field("channels", 1i32).build());
+        let (asrc, aconv, ares, acaps, aq, aconv2) = (make("alsasrc")?, make("audioconvert")?, make("audioresample")?, make("capsfilter")?, make("queue")?, make("audioconvert")?);
+        acaps.set_property("caps", gst::Caps::builder("audio/x-raw").field("format", crate::camera::MIC_FORMAT).field("rate", 48000i32).field("channels", 1i32).build());
+        crate::camera::louder(&acaps);
         let aenc = make("fdkaacenc").or_else(|_| make("avenc_aac"))?;
-        let sound = [&asrc, &aconv, &ares, &acaps, &aq, &aenc];
+        let sound = [&asrc, &aconv, &ares, &acaps, &aq, &aconv2, &aenc];
         pipe.add_many(sound).map_err(|e| e.to_string())?;
         gst::Element::link_many(sound).map_err(|e| e.to_string())?;
         aenc.link(&mux).map_err(|e| e.to_string())?;

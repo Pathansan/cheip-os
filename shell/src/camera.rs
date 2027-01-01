@@ -486,7 +486,7 @@ pub fn save_jpeg(w: u32, h: u32, rgba: Vec<u8>, rot: u32, dst: &Path) -> Result<
 }
 
 #[cfg(feature = "native")]
-pub use real::{encoder, hardware_failed, Preview, Rec, Shot, Still};
+pub use real::{encoder, hardware_failed, louder, MIC_FORMAT, Preview, Rec, Shot, Still};
 
 #[cfg(feature = "native")]
 mod real {
@@ -633,6 +633,24 @@ mod real {
 
     /// The video encoder of the chip gave an error: the software one from then on
     static HARDWARE_FAILED: AtomicBool = AtomicBool::new(false);
+
+    /// 16 bits in the phone's byte order, what `louder` works on
+    pub const MIC_FORMAT: &str = if cfg!(target_endian = "little") { "S16LE" } else { "S16BE" };
+
+    /// What leaves `element`, one channel of MIC_FORMAT, at the level of a
+    /// recording (loud.rs)
+    pub fn louder(element: &gst::Element) {
+        let level = std::sync::Mutex::new(crate::loud::Loud::default());
+        let Some(pad) = element.static_pad("src") else { return };
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(gst::PadProbeData::Buffer(b)) = info.data.as_mut() {
+                if let (Ok(mut map), Ok(mut level)) = (b.make_mut().map_writable(), level.lock()) {
+                    level.run_bytes(&mut map);
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+    }
 
     /// The best video encoder there is, and the format it wants
     pub fn encoder() -> Result<(gst::Element, &'static str), String> {
@@ -796,11 +814,14 @@ mod real {
                     let aconv = make("audioconvert")?;
                     let ares = make("audioresample")?;
                     let acaps = make("capsfilter")?;
-                    acaps.set_property("caps", gst::Caps::builder("audio/x-raw").field("rate", 48000i32).field("channels", 1i32).build());
+                    acaps.set_property("caps", gst::Caps::builder("audio/x-raw").field("format", MIC_FORMAT).field("rate", 48000i32).field("channels", 1i32).build());
+                    louder(&acaps);
+                    // (the other encoder wants another format)
+                    let aconv2 = make("audioconvert")?;
                     let aq = make("queue")?;
                     let aenc = make("fdkaacenc").or_else(|_| make("avenc_aac"))?;
-                    pipe.add_many([&asrc, &aconv, &ares, &acaps, &aq, &aenc]).map_err(|e| e.to_string())?;
-                    gst::Element::link_many([&asrc, &aconv, &ares, &acaps, &aq, &aenc, &mux]).map_err(|e| e.to_string())?;
+                    pipe.add_many([&asrc, &aconv, &ares, &acaps, &aq, &aconv2, &aenc]).map_err(|e| e.to_string())?;
+                    gst::Element::link_many([&asrc, &aconv, &ares, &acaps, &aq, &aconv2, &aenc, &mux]).map_err(|e| e.to_string())?;
                 }
             } else {
                 gst::Element::link_many([&src, &caps, sink.upcast_ref()]).map_err(|e| e.to_string())?;
